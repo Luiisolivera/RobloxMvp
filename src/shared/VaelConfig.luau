@@ -46,13 +46,13 @@ VaelConfig.PhaseTitles = {
 -- Modos de prueba rápida
 VaelConfig.Debug = {
 	StandaloneSpawnInWorkspace = false,
-	StandaloneSpawnPosition = Vector3.new(0, 8, -36),
+	StandaloneSpawnPosition = Vector3.new(0, 8, 132),
 	AutoStartBossFightOnPlay = false,
 }
 
 -- Estadísticas base del boss
 VaelConfig.Scale = 3
-VaelConfig.MaxHealth = 10000
+VaelConfig.MaxHealth = 2400
 VaelConfig.AggroRadius = 100
 VaelConfig.DeaggroRadius = 135
 VaelConfig.WalkSpeed = 10

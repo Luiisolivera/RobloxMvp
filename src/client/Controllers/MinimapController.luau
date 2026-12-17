@@ -13,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Types = require(Shared:WaitForChild("Types"))
 local Config = require(Shared:WaitForChild("Config"))
 
 local CameraController = require(script.Parent:WaitForChild("CameraController"))
@@ -21,7 +22,7 @@ local MinimapController = {}
 
 export type MinimapHandle = {
 	Container: Frame,
-	SetZoneState: (inRun: boolean, phase: string, round: number, totalRounds: number) -> (),
+	SetZoneState: (inRun: boolean, phase: string, round: number, totalRounds: number, activeZone: Types.ActiveZoneInfo?) -> (),
 	SetMobileMode: (isMobile: boolean) -> (),
 	ToggleExpanded: () -> boolean,
 	CycleRadarRange: () -> number,
@@ -81,6 +82,7 @@ function MinimapController.Mount(parent: GuiObject): MinimapHandle
 	local currentPhase = "Lobby"
 	local currentRound = 1
 	local currentTotalRounds = 5
+	local currentActiveZone: Types.ActiveZoneInfo? = nil
 
 	-- Contenedor raíz del minimapa (se adapta por Scale/Constraints según móvil o PC)
 	local container = Instance.new("Frame")
@@ -402,7 +404,11 @@ function MinimapController.Mount(parent: GuiObject): MinimapHandle
 			zoneLabel.Text = string.format("TIENDA · S%d", currentRound)
 			outerStroke.Color = COLORS.ExitPortal
 		else
-			zoneLabel.Text = string.format("SALA %d/%d", currentRound, antechambers)
+			if currentActiveZone and currentActiveZone.Name ~= "" then
+				zoneLabel.Text = string.format("S%d/%d · %s", currentRound, antechambers, currentActiveZone.Name)
+			else
+				zoneLabel.Text = string.format("SALA %d/%d", currentRound, antechambers)
+			end
 			outerStroke.Color = COLORS.ArenaBoundary
 		end
 	end
@@ -422,11 +428,12 @@ function MinimapController.Mount(parent: GuiObject): MinimapHandle
 	local handle: MinimapHandle = {
 		Container = container,
 
-		SetZoneState = function(inRun: boolean, phase: string, round: number, totalRounds: number)
+		SetZoneState = function(inRun: boolean, phase: string, round: number, totalRounds: number, activeZone: Types.ActiveZoneInfo?)
 			currentInRun = inRun
 			currentPhase = phase
 			currentRound = round
 			currentTotalRounds = totalRounds
+			currentActiveZone = activeZone
 			refreshZoneText()
 		end,
 
@@ -467,12 +474,31 @@ function MinimapController.Mount(parent: GuiObject): MinimapHandle
 				localMarker.Rotation = math.deg(math.atan2(ly, lx)) + 90
 			end
 
-			-- 2. Posicionar y escalar la silueta de la Arena o del Lobby respecto al jugador
+			-- 2. Posicionar y escalar la silueta de la Arena activa o del Lobby respecto al jugador
 			local inArenaZone = currentInRun
 				or (Vector3.new(centerPos.X, 0, centerPos.Z) - Vector3.new(Config.Game.ArenaCenter.X, 0, Config.Game.ArenaCenter.Z)).Magnitude
 					< (Config.Game.ArenaRadius + 30)
 
-			if inArenaZone then
+			if inArenaZone and currentActiveZone then
+				local zoneCenter = currentActiveZone.Center
+				local delta = Vector3.new(zoneCenter.X - centerPos.X, 0, zoneCenter.Z - centerPos.Z)
+				local ax = 0.5 + (delta:Dot(rightBasis) / radarRange) * 0.5
+				local ay = 0.5 - (delta:Dot(forwardBasis) / radarRange) * 0.5
+				zoneBoundary.Position = UDim2.fromScale(ax, ay)
+				if currentActiveZone.Shape == "Rect" then
+					local sx = (currentActiveZone.HalfSizeX or Config.Game.ArenaRadius) / radarRange
+					local sz = (currentActiveZone.HalfSizeZ or Config.Game.ArenaRadius) / radarRange
+					zoneBoundary.Size = UDim2.fromScale(sx, sz)
+					zoneBoundary.Rotation = 45
+					zoneBoundaryCorner.CornerRadius = UDim.new(0, 4)
+				else
+					local diameterScale = (currentActiveZone.Radius or Config.Game.ArenaRadius) / radarRange
+					zoneBoundary.Size = UDim2.fromScale(diameterScale, diameterScale)
+					zoneBoundary.Rotation = 0
+					zoneBoundaryCorner.CornerRadius = UDim.new(1, 0)
+				end
+				zoneBoundaryStroke.Color = COLORS.ArenaBoundary
+			elseif inArenaZone then
 				local arenaCenter = Config.Game.ArenaCenter
 				local delta = Vector3.new(arenaCenter.X - centerPos.X, 0, arenaCenter.Z - centerPos.Z)
 				local ax = 0.5 + (delta:Dot(rightBasis) / radarRange) * 0.5
@@ -498,22 +524,27 @@ function MinimapController.Mount(parent: GuiObject): MinimapHandle
 			end
 
 			-- 3. Portales (Grieta del Lobby o Portal de Siguiente Sala en la Arena)
-			local demoMap = workspace:FindFirstChild("DemoMap")
-			if demoMap then
-				if not inArenaZone then
-					local lobbyFolder = demoMap:FindFirstChild("Lobby")
-					local rift = lobbyFolder and lobbyFolder:FindFirstChild("RiftPortal")
-					if rift and rift:IsA("BasePart") then
-						local u, v, clamped = projectToRadar(centerPos, rift.Position, radarRange)
-						styleAndPlaceBlip("Rift", u, v, clamped, pulse)
-					end
-				else
-					local arenaFolder = demoMap:FindFirstChild("Arena")
-					local nextPortal = arenaFolder and arenaFolder:FindFirstChild("NextRoundPortal")
-					local portalCore = nextPortal and nextPortal:FindFirstChild("PortalCore")
-					if portalCore and portalCore:IsA("BasePart") and portalCore.Transparency < 0.9 then
-						local u, v, clamped = projectToRadar(centerPos, portalCore.Position, radarRange)
-						styleAndPlaceBlip("ExitPortal", u, v, clamped, pulse)
+			if currentInRun and currentPhase == "Shop" and currentActiveZone and currentActiveZone.ExitPos then
+				local u, v, clamped = projectToRadar(centerPos, currentActiveZone.ExitPos, radarRange)
+				styleAndPlaceBlip("ExitPortal", u, v, clamped, pulse)
+			else
+				local demoMap = workspace:FindFirstChild("DemoMap")
+				if demoMap then
+					if not inArenaZone then
+						local lobbyFolder = demoMap:FindFirstChild("Lobby")
+						local rift = lobbyFolder and lobbyFolder:FindFirstChild("RiftPortal")
+						if rift and rift:IsA("BasePart") then
+							local u, v, clamped = projectToRadar(centerPos, rift.Position, radarRange)
+							styleAndPlaceBlip("Rift", u, v, clamped, pulse)
+						end
+					else
+						local arenaFolder = demoMap:FindFirstChild("Arena")
+						local nextPortal = arenaFolder and arenaFolder:FindFirstChild("NextRoundPortal")
+						local portalCore = nextPortal and nextPortal:FindFirstChild("PortalCore")
+						if portalCore and portalCore:IsA("BasePart") and portalCore.Transparency < 0.9 then
+							local u, v, clamped = projectToRadar(centerPos, portalCore.Position, radarRange)
+							styleAndPlaceBlip("ExitPortal", u, v, clamped, pulse)
+						end
 					end
 				end
 			end

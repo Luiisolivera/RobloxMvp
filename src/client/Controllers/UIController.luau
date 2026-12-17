@@ -24,6 +24,7 @@ local AbilityMath = require(Shared:WaitForChild("AbilityMath"))
 local Characters = require(Shared:WaitForChild("Definitions"):WaitForChild("Characters"))
 local Items = require(Shared:WaitForChild("Definitions"):WaitForChild("Items"))
 local Augments = require(Shared:WaitForChild("Definitions"):WaitForChild("Augments"))
+local Universes = require(Shared:WaitForChild("Definitions"):WaitForChild("Universes"))
 
 local MinimapController = require(script.Parent:WaitForChild("MinimapController"))
 
@@ -56,6 +57,7 @@ export type UICallbacks = {
 	OnBuyItem: (itemId: string) -> (),
 	OnNextRound: () -> (),
 	OnSelectCharacter: (characterId: string) -> (),
+	OnSelectUniverse: ((universeId: string) -> ())?,
 	OnCycleVision: (() -> string)?,
 }
 
@@ -95,6 +97,7 @@ local ANIME_SHOP_ORDER = {
 }
 
 local PLAYABLE_HERO_ORDER = { "JJK_Limitless", "NAR_FoxNinja" }
+local PLAYABLE_UNIVERSE_ORDER: { Types.UniverseId } = { "JJK", "Naruto" }
 
 local function addCorner(inst: GuiObject, radius: number, scale: number?): UICorner
 	local c = Instance.new("UICorner")
@@ -318,6 +321,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 	-- Estado reactivo del cliente
 	local currentCharId = Config.Hero.DefaultCharacterId
+	local currentUniverseId: Types.UniverseId = "JJK"
 	local currentHero: Types.HeroSnapshot? = nil
 	local currentDamageMult = 1.0
 	local currentCooldownMult = 1.0
@@ -675,6 +679,70 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				callbacks.OnSelectCharacter(heroId)
 			end)
 			heroSelectBtns[heroId] = btn
+		end
+	end
+
+	-- Selector de Universo en el Lobby (elige mapa/dimensión antes de cruzar la Grieta)
+	local universeSelectorFrame = Instance.new("Frame")
+	universeSelectorFrame.Name = "LobbyUniverseSelector"
+	universeSelectorFrame.LayoutOrder = 3
+	universeSelectorFrame.Size = UDim2.fromOffset(214, 0)
+	universeSelectorFrame.AutomaticSize = Enum.AutomaticSize.Y
+	universeSelectorFrame.BackgroundColor3 = T.PanelBackground
+	universeSelectorFrame.BackgroundTransparency = 0.15
+	universeSelectorFrame.BorderSizePixel = 0
+	universeSelectorFrame.Parent = leftCluster
+	addCorner(universeSelectorFrame, 10)
+	addStroke(universeSelectorFrame, T.AccentBlue, 1, 0.45)
+	addPadding(universeSelectorFrame, 7, 8, 8, 8)
+
+	local universeSelectorList = Instance.new("UIListLayout")
+	universeSelectorList.FillDirection = Enum.FillDirection.Vertical
+	universeSelectorList.SortOrder = Enum.SortOrder.LayoutOrder
+	universeSelectorList.Padding = UDim.new(0, 5)
+	universeSelectorList.Parent = universeSelectorFrame
+
+	local universeSelectorTitle = Instance.new("TextLabel")
+	universeSelectorTitle.LayoutOrder = 1
+	universeSelectorTitle.Size = UDim2.new(1, 0, 0, 18)
+	universeSelectorTitle.BackgroundTransparency = 1
+	universeSelectorTitle.TextXAlignment = Enum.TextXAlignment.Left
+	universeSelectorTitle.Text = "ELEGIR UNIVERSO (Lobby)"
+	universeSelectorTitle.TextColor3 = Color3.fromRGB(185, 225, 255)
+	universeSelectorTitle.Font = Enum.Font.GothamBold
+	universeSelectorTitle.TextSize = 12
+	universeSelectorTitle.Parent = universeSelectorFrame
+
+	local universeSelectBtns: { [string]: TextButton } = {}
+	for idx, universeId in ipairs(PLAYABLE_UNIVERSE_ORDER) do
+		local uDef = Universes[universeId]
+		if uDef then
+			local btn = Instance.new("TextButton")
+			btn.Name = "SelectUniverse_" .. universeId
+			btn.LayoutOrder = idx + 1
+			btn.Size = UDim2.new(1, 0, 0, 36)
+			btn.BackgroundColor3 = T.CardBackground
+			btn.BorderSizePixel = 0
+			btn.Text = uDef.DisplayName
+			btn.TextColor3 = Color3.fromRGB(245, 245, 255)
+			btn.Font = Enum.Font.GothamBold
+			btn.TextSize = 12
+			btn.TextTruncate = Enum.TextTruncate.AtEnd
+			btn.Selectable = true
+			btn.Parent = universeSelectorFrame
+			btn:AddTag("HudInteractive")
+			addCorner(btn, 8)
+
+			local bScale = Instance.new("UIScale")
+			bScale.Parent = btn
+
+			btn.Activated:Connect(function()
+				pulseScale(bScale)
+				if callbacks.OnSelectUniverse then
+					callbacks.OnSelectUniverse(universeId)
+				end
+			end)
+			universeSelectBtns[universeId] = btn
 		end
 	end
 
@@ -1946,6 +2014,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			visionBtn.TextSize = 11
 
 			selectorFrame.Size = UDim2.fromOffset(186, 0)
+			universeSelectorFrame.Size = UDim2.fromOffset(186, 0)
 			tooltipFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 			tooltipFrame.Position = UDim2.fromScale(0.46, 0.52)
 		else
@@ -1962,6 +2031,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			visionBtn.TextSize = 12
 
 			selectorFrame.Size = UDim2.fromOffset(214, 0)
+			universeSelectorFrame.Size = UDim2.fromOffset(214, 0)
 			tooltipFrame.AnchorPoint = Vector2.new(0.5, 1)
 			tooltipFrame.Position = UDim2.new(0.5, 0, 1, -170)
 		end
@@ -2022,6 +2092,9 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		ApplyServerState = function(state: { [string]: any })
 			currentInRun = state.InRun == true
 			currentCharId = (state.CharacterId :: string?) or Config.Hero.DefaultCharacterId
+			if typeof(state.UniverseId) == "string" and Universes[state.UniverseId :: Types.UniverseId] then
+				currentUniverseId = state.UniverseId :: Types.UniverseId
+			end
 			currentGold = (state.RunGold :: number?) or 0
 			currentFragments = (state.Fragments :: number?) or 0
 			currentDamageMult = (state.DamageMult :: number?) or 1.0
@@ -2069,7 +2142,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			local totalRounds = tonumber(state.TotalRounds) or 5
 			local antechambers = math.max(1, totalRounds - 1)
 
-			minimap.SetZoneState(currentInRun, phase, round, totalRounds)
+			minimap.SetZoneState(currentInRun, phase, round, totalRounds, state.ActiveZone :: Types.ActiveZoneInfo?)
 
 			selectorFrame.Visible = (not currentInRun or phase == "Lobby")
 			for heroId, btn in pairs(heroSelectBtns) do
@@ -2078,6 +2151,22 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				btn.BackgroundColor3 = if selected then Color3.fromRGB(54, 92, 68) else T.CardBackground
 				if hDef then
 					btn.Text = if selected then ("✓ " .. hDef.Name) else hDef.Name
+				end
+			end
+
+			universeSelectorFrame.Visible = (not currentInRun or phase == "Lobby")
+			for uId, btn in pairs(universeSelectBtns) do
+				local uDef = Universes[uId :: Types.UniverseId]
+				local selected = (uId == currentUniverseId)
+				if selected then
+					btn.BackgroundColor3 = if uId == "Naruto"
+						then Color3.fromRGB(130, 74, 34)
+						else Color3.fromRGB(62, 56, 118)
+				else
+					btn.BackgroundColor3 = T.CardBackground
+				end
+				if uDef then
+					btn.Text = if selected then ("✓ " .. uDef.DisplayName) else uDef.DisplayName
 				end
 			end
 
@@ -2099,9 +2188,14 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				progressFill.Size = UDim2.fromScale(0, 1)
 				progressText.Text = ""
 			elseif phase == "Combat" then
+				local uDef = Universes[currentUniverseId]
+				local fallbackZone = if uDef then uDef.DisplayName else "Dominio Maldito"
+				local zoneTitle = if typeof(state.ZoneName) == "string" and state.ZoneName ~= ""
+					then (state.ZoneName :: string)
+					else fallbackZone
 				phaseLabel.Text = if isCompactMobile
-					then string.format("SALA %d/%d · Dominio", round, antechambers)
-					else string.format("ANTESALA %d / %d — Dominio Maldito", round, antechambers)
+					then string.format("SALA %d/%d · %s", round, antechambers, zoneTitle)
+					else string.format("ANTESALA %d / %d — %s", round, antechambers, zoneTitle)
 				local total = math.max(1, state.EnemiesToKill or 1)
 				local killed = state.EnemiesKilled or 0
 				progressFill.BackgroundColor3 = T.AccentPrimary

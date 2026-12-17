@@ -8,8 +8,10 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Types = require(Shared:WaitForChild("Types"))
 local Config = require(Shared:WaitForChild("Config"))
 local VorakConfig = require(Shared:WaitForChild("VorakConfig"))
+local VaelConfig = require(Shared:WaitForChild("VaelConfig"))
 local AssetRegistry = require(Shared:WaitForChild("AssetRegistry"))
 local AbilityMath = require(Shared:WaitForChild("AbilityMath"))
 local Characters = require(Shared:WaitForChild("Definitions"):WaitForChild("Characters"))
@@ -21,7 +23,12 @@ local MapBuilder = require(script.Parent:WaitForChild("MapBuilder"))
 local EnemyService = require(script.Parent:WaitForChild("EnemyService"))
 local Services = script.Parent:WaitForChild("Services")
 local CombatService = require(Services:WaitForChild("CombatService"))
+local CombatUtil = require(Services:WaitForChild("Combat"):WaitForChild("CombatUtil"))
 local HeroRuntime = require(Services:WaitForChild("Combat"):WaitForChild("HeroRuntime"))
+local MapsFolder = script.Parent:WaitForChild("Maps")
+local NarutoFolder = MapsFolder:WaitForChild("Naruto")
+local NarutoLayout = require(NarutoFolder:WaitForChild("NarutoLayout"))
+local NarutoStage = require(NarutoFolder:WaitForChild("NarutoStage"))
 
 -- Inicializar carpetas de assets predefinidos sin sobrescribir modelos existentes en Studio
 AssetRegistry.EnsureAssetFolders()
@@ -55,16 +62,25 @@ local selectCharacterRemote = Instance.new("RemoteEvent")
 selectCharacterRemote.Name = "SelectCharacter"
 selectCharacterRemote.Parent = remotes
 
+local selectUniverseRemote = Instance.new("RemoteEvent")
+selectUniverseRemote.Name = "SelectUniverse"
+selectUniverseRemote.Parent = remotes
+
 local stateUpdateRemote = Instance.new("RemoteEvent")
 stateUpdateRemote.Name = "GameStateUpdate"
 stateUpdateRemote.Parent = remotes
 
--- Construir mapa
+-- Construir mapa base (Lobby + Arena JJK)
 local mapRefs = MapBuilder.Build()
 
--- Universo activo por defecto (JJK para el MVP inicial)
-local ACTIVE_UNIVERSE_ID = "JJK"
-local activeUniverse = Universes[ACTIVE_UNIVERSE_ID]
+-- Universos jugables desde el Lobby
+local PLAYABLE_UNIVERSES: { [string]: boolean } = {
+	JJK = true,
+	Naruto = true,
+}
+local selectedUniverseId: Types.UniverseId = "JJK"
+local activeUniverse = Universes[selectedUniverseId]
+mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
 
 -- Estado por jugador
 type PlayerState = {
@@ -88,6 +104,10 @@ local runState = {
 	Phase = "Lobby", -- "Lobby" | "Combat" | "Boss" | "Shop"
 	Round = 0,
 	TotalRounds = activeUniverse.TotalRounds,
+	UniverseId = selectedUniverseId :: Types.UniverseId,
+	ZoneId = "",
+	ZoneName = "",
+	ActiveZone = nil :: Types.ActiveZoneInfo?,
 	EnemiesToKill = 0,
 	EnemiesKilled = 0,
 	EnemiesSpawned = 0,
@@ -140,6 +160,10 @@ local function pushState(player: Player, extra: { [string]: any }?)
 		Phase = runState.Phase,
 		Round = runState.Round,
 		TotalRounds = runState.TotalRounds,
+		UniverseId = activeUniverse.Id,
+		UniverseDisplayName = activeUniverse.DisplayName,
+		ZoneName = runState.ZoneName,
+		ActiveZone = runState.ActiveZone,
 		IsFinalBoss = runState.IsFinalBoss,
 		EnemiesKilled = runState.EnemiesKilled,
 		EnemiesToKill = runState.EnemiesToKill,
@@ -233,18 +257,165 @@ local function teleportPlayer(player: Player, pos: Vector3)
 	end
 end
 
+local narutoStageModel: Model? = nil
+local narutoNextPortalPart: Part? = nil
+local narutoNextPrompt: ProximityPrompt? = nil
+local buildingNarutoStage = false
+
+local handleNextRoundRequest: (player: Player) -> ()
+
+local function ensureNarutoStage(): Model
+	if narutoStageModel and narutoStageModel.Parent then
+		return narutoStageModel
+	end
+	if buildingNarutoStage then
+		while buildingNarutoStage do
+			task.wait(0.05)
+		end
+		if narutoStageModel and narutoStageModel.Parent then
+			return narutoStageModel
+		end
+	end
+
+	buildingNarutoStage = true
+	broadcastState({ BannerMessage = "Construyendo Valle del Chakra (Naruto)..." })
+	local built = NarutoStage.Build({
+		Origin = NarutoLayout.DEFAULT_ORIGIN,
+		ApplyLighting = false,
+		CreateSpawnLocation = false,
+	})
+
+	local portalPart = Instance.new("Part")
+	portalPart.Name = "NarutoNextRoundPortal"
+	portalPart.Shape = Enum.PartType.Ball
+	portalPart.Anchored = true
+	portalPart.CanCollide = false
+	portalPart.Size = Vector3.new(8, 12, 3)
+	portalPart.Color = Color3.fromRGB(70, 255, 175)
+	portalPart.Material = Enum.Material.Neon
+	portalPart.Transparency = 1
+	portalPart.Parent = built
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Siguiente Sala"
+	prompt.ObjectText = "Valle del Chakra"
+	prompt.HoldDuration = 0.2
+	prompt.MaxActivationDistance = 14
+	prompt.Enabled = false
+	prompt.Parent = portalPart
+	prompt.Triggered:Connect(function(player: Player)
+		handleNextRoundRequest(player)
+	end)
+
+	narutoStageModel = built
+	narutoNextPortalPart = portalPart
+	narutoNextPrompt = prompt
+	buildingNarutoStage = false
+	return built
+end
+
 local function setNextPortalEnabled(enabled: boolean)
-	local core = mapRefs.NextRoundPortal:FindFirstChild("PortalCore") :: BasePart?
-	if core then
-		core.Transparency = enabled and 0.15 or 1
+	local demoCore = mapRefs.NextRoundPortal:FindFirstChild("PortalCore") :: BasePart?
+	if activeUniverse.Id == "Naruto" then
+		if demoCore then
+			demoCore.Transparency = 1
+		end
+		mapRefs.NextRoundPrompt.Enabled = false
+
+		if narutoNextPortalPart and narutoNextPrompt then
+			local exitPos = if runState.ActiveZone then runState.ActiveZone.ExitPos else nil
+			if enabled and exitPos then
+				narutoNextPortalPart.Position = exitPos
+				narutoNextPortalPart.Transparency = 0.15
+				narutoNextPrompt.Enabled = true
+			else
+				narutoNextPortalPart.Transparency = 1
+				narutoNextPrompt.Enabled = false
+			end
+		end
+		return
+	end
+
+	if narutoNextPortalPart and narutoNextPrompt then
+		narutoNextPortalPart.Transparency = 1
+		narutoNextPrompt.Enabled = false
+	end
+	if demoCore then
+		demoCore.Transparency = enabled and 0.15 or 1
 	end
 	mapRefs.NextRoundPrompt.Enabled = enabled
+end
+
+local function getActiveZoneEntryPos(roundNum: number): Vector3
+	if activeUniverse.Id == "Naruto" then
+		local zoneId = NarutoStage.GetZoneIdForRound(roundNum)
+		return NarutoStage.GetZoneEntryPosition(zoneId, NarutoLayout.DEFAULT_ORIGIN)
+	end
+	return Config.Game.ArenaCenter + Vector3.new(0, 0, 26)
+end
+
+local function activateZoneForRound(roundNum: number, teleportAllInRun: boolean)
+	if activeUniverse.Id == "Naruto" then
+		local stage = ensureNarutoStage()
+		if roundNum > 1 then
+			local prevZoneId = NarutoStage.GetZoneIdForRound(roundNum - 1)
+			NarutoStage.SetZoneGatesLocked(stage, prevZoneId, false, false)
+		end
+
+		local zoneId = NarutoStage.GetZoneIdForRound(roundNum)
+		local zoneInfo = NarutoStage.GetZoneBounds(zoneId, NarutoLayout.DEFAULT_ORIGIN, false)
+		CombatUtil.SetArenaBounds({
+			Shape = zoneInfo.Shape,
+			Center = zoneInfo.Center,
+			Radius = zoneInfo.Radius,
+			HalfSizeX = zoneInfo.HalfSizeX,
+			HalfSizeZ = zoneInfo.HalfSizeZ,
+		})
+		NarutoStage.SetZoneGatesLocked(stage, zoneId, roundNum > 1, roundNum < activeUniverse.FinalBossRound)
+		runState.ZoneId = zoneId
+		runState.ZoneName = zoneInfo.Name
+		runState.ActiveZone = zoneInfo
+
+		if teleportAllInRun then
+			local entryPos = getActiveZoneEntryPos(roundNum)
+			for _, p in ipairs(Players:GetPlayers()) do
+				local pst = playerStates[p]
+				if pst and pst.InRun then
+					teleportPlayer(p, entryPos)
+				end
+			end
+		end
+		return
+	end
+
+	CombatUtil.ResetArenaBounds()
+	runState.ZoneId = "DemoArena"
+	runState.ZoneName = activeUniverse.DisplayName
+	runState.ActiveZone = {
+		Id = "DemoArena",
+		Name = activeUniverse.DisplayName,
+		Shape = "Circle",
+		Center = Config.Game.ArenaCenter,
+		Radius = Config.Game.ArenaRadius,
+	}
 end
 
 local function getRandomArenaSpawnPos(): Vector3
 	local angle = math.random() * math.pi * 2
 	local dist = math.random(22, Config.Game.ArenaRadius - 10)
 	return Config.Game.ArenaCenter + Vector3.new(math.cos(angle) * dist, 0, math.sin(angle) * dist)
+end
+
+local function getEnemySpawnPosForRound(roundNum: number): Vector3
+	if activeUniverse.Id == "Naruto" then
+		local stage = ensureNarutoStage()
+		local zoneId = NarutoStage.GetZoneIdForRound(roundNum)
+		local spawns = NarutoStage.GetZoneEnemySpawns(stage, zoneId)
+		local chosen = spawns[math.random(1, #spawns)]
+		local jitter = Vector3.new(math.random(-3, 3), 0, math.random(-3, 3))
+		return CombatUtil.ClampToArena(chosen + jitter, 5)
+	end
+	return getRandomArenaSpawnPos()
 end
 
 local function resetPlayerRunState(player: Player)
@@ -280,9 +451,14 @@ local function endRunDefeat(player: Player)
 
 	if not anyAliveInRun then
 		EnemyService.ClearAll()
+		CombatUtil.ResetArenaBounds()
+		MapBuilder.SetupLighting()
 		runState.Active = false
 		runState.Phase = "Lobby"
 		runState.Round = 0
+		runState.ZoneId = ""
+		runState.ZoneName = ""
+		runState.ActiveZone = nil
 		runState.IsFinalBoss = false
 		setNextPortalEnabled(false)
 	end
@@ -300,9 +476,14 @@ end
 local function completeRunVictory()
 	local finalRound = runState.Round
 	EnemyService.ClearAll()
+	CombatUtil.ResetArenaBounds()
+	MapBuilder.SetupLighting()
 	runState.Active = false
 	runState.Phase = "Lobby"
 	runState.Round = 0
+	runState.ZoneId = ""
+	runState.ZoneName = ""
+	runState.ActiveZone = nil
 	runState.BossHealth = 0
 	runState.IsFinalBoss = false
 	setNextPortalEnabled(false)
@@ -334,6 +515,14 @@ local function finishAntechamber(roundNum: number)
 	runState.BossHealth = 0
 	runState.Phase = "Shop"
 	runState.IsFinalBoss = false
+
+	if activeUniverse.Id == "Naruto" then
+		local stage = ensureNarutoStage()
+		local zoneId = NarutoStage.GetZoneIdForRound(roundNum)
+		NarutoStage.SetZoneGatesLocked(stage, zoneId, roundNum > 1, false)
+		runState.ActiveZone = NarutoStage.GetZoneBounds(zoneId, NarutoLayout.DEFAULT_ORIGIN, true)
+	end
+
 	setNextPortalEnabled(true)
 
 	local roomScale = 1 + (roundNum - 1) * Config.Hero.XpRoomScale
@@ -363,12 +552,32 @@ local function spawnBossForRound(roundNum: number, isFinal: boolean)
 
 	-- Para el Jefe Final usamos un escalado mayor de ronda efectiva para que esté a la altura de un héroe Nivel 15
 	local effectiveScaleRound = if isFinal then roundNum + 3 else roundNum
-	local bossPos = Config.Game.ArenaCenter + Vector3.new(0, 0, -28)
-	local useVorakBoss = isFinal and ACTIVE_UNIVERSE_ID == "JJK"
+	local bossPos = if activeUniverse.Id == "Naruto"
+		then NarutoStage.GetBossSpawn(ensureNarutoStage(), NarutoStage.GetZoneIdForRound(roundNum), NarutoLayout.DEFAULT_ORIGIN)
+		else Config.Game.ArenaCenter + Vector3.new(0, 0, -28)
+	local useVorakBoss = isFinal and activeUniverse.Id == "JJK"
+	local useVaelBoss = isFinal and activeUniverse.Id == "Naruto"
 
 	local bossModel: Model
 	if useVorakBoss then
 		bossModel = EnemyService.SpawnVorakBoss(
+			bossPos,
+			function(player: Player, rewards: { Gold: number, Fragments: number, Xp: number })
+				local st = getOrCreateState(player)
+				if st.InRun then
+					st.RunGold += rewards.Gold
+					st.Fragments += rewards.Fragments
+				end
+			end,
+			function(_, _)
+				if not runState.Active or runState.Round ~= roundNum then
+					return
+				end
+				completeRunVictory()
+			end
+		)
+	elseif useVaelBoss then
+		bossModel = EnemyService.SpawnVaelBoss(
 			bossPos,
 			function(player: Player, rewards: { Gold: number, Fragments: number, Xp: number })
 				local st = getOrCreateState(player)
@@ -415,7 +624,10 @@ local function spawnBossForRound(roundNum: number, isFinal: boolean)
 	local hum = bossModel:FindFirstChildOfClass("Humanoid")
 	if hum then
 		local titlePrefix = if isFinal then "JEFE FINAL: " else "MINIJEFE: "
-		local displayBossName = if useVorakBoss then VorakConfig.Identity.DisplayName else Config.Rounds.BossEnemy.Name
+		local displayBossName = if useVorakBoss
+			then VorakConfig.Identity.DisplayName
+			elseif useVaelBoss then VaelConfig.BossName
+			else Config.Rounds.BossEnemy.Name
 		runState.BossName = titlePrefix .. displayBossName
 		runState.BossMaxHealth = hum.MaxHealth
 		runState.BossHealth = hum.Health
@@ -427,6 +639,7 @@ local function spawnBossForRound(roundNum: number, isFinal: boolean)
 
 	local msg = if useVorakBoss
 		then "¡SALA FINAL — VORAK, EL SOBERANO DE CENIZA HA DESPERTADO!"
+		elseif useVaelBoss then "¡SALA FINAL — VAEL, EL SOBERANO DEL ABISMO HA DESPERTADO!"
 		elseif isFinal then "¡SALA FINAL — DERROTA AL JEFE FINAL CON TU KIT AL MÁXIMO!"
 		else string.format("¡MINIJEFE DE LA ANTESALA %d!", roundNum)
 	broadcastState({ BannerMessage = msg })
@@ -434,8 +647,6 @@ end
 
 startRound = function(roundNum: number)
 	EnemyService.ClearAll()
-	setNextPortalEnabled(false)
-
 	runState.Active = true
 	runState.Round = roundNum
 	runState.TotalRounds = activeUniverse.TotalRounds
@@ -444,6 +655,9 @@ startRound = function(roundNum: number)
 	runState.BossHealth = 0
 	runState.BossMaxHealth = 0
 	runState.BossName = ""
+
+	setNextPortalEnabled(false)
+	activateZoneForRound(roundNum, activeUniverse.Id == "Naruto" and roundNum > 1)
 
 	-- Sala 5: Jefe Final directo; garantiza Nivel 15 para tener todas las habilidades al máximo
 	if roundNum >= activeUniverse.FinalBossRound then
@@ -465,9 +679,10 @@ startRound = function(roundNum: number)
 
 	broadcastState({
 		BannerMessage = string.format(
-			"ANTESALA %d / %d — ¡Derrota a los enemigos!",
+			"ANTESALA %d / %d — %s",
 			roundNum,
-			activeUniverse.FinalBossRound - 1
+			activeUniverse.FinalBossRound - 1,
+			if runState.ZoneName ~= "" then runState.ZoneName else "¡Derrota a los enemigos!"
 		),
 	})
 
@@ -483,7 +698,7 @@ startRound = function(roundNum: number)
 				and #EnemyService.GetActiveEnemies() < Config.Rounds.MaxSimultaneousEnemies
 			then
 				runState.EnemiesSpawned += 1
-				EnemyService.SpawnEnemy(false, thisRound, getRandomArenaSpawnPos(), function(enemyModel, _)
+				EnemyService.SpawnEnemy(false, thisRound, getEnemySpawnPosForRound(thisRound), function(enemyModel, _)
 					if not runState.Active or runState.Round ~= thisRound then
 						return
 					end
@@ -532,6 +747,31 @@ selectCharacterRemote.OnServerEvent:Connect(function(player: Player, rawCharId: 
 	pushState(player, { BannerMessage = "Héroe seleccionado: " .. charDef.Name })
 end)
 
+-- Seleccionar universo/mapa en el Lobby antes de abrir la Grieta
+selectUniverseRemote.OnServerEvent:Connect(function(player: Player, rawUniverseId: unknown)
+	if typeof(rawUniverseId) ~= "string" then
+		return
+	end
+	local uid = rawUniverseId :: string
+	if not PLAYABLE_UNIVERSES[uid] then
+		return
+	end
+	if runState.Active then
+		pushState(player, { BannerMessage = "No puedes cambiar de universo durante una run activa." })
+		return
+	end
+	local st = getOrCreateState(player)
+	if st.InRun then
+		return
+	end
+	selectedUniverseId = uid :: Types.UniverseId
+	activeUniverse = Universes[selectedUniverseId]
+	runState.UniverseId = selectedUniverseId
+	runState.TotalRounds = activeUniverse.TotalRounds
+	mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
+	broadcastState({ BannerMessage = "Universo seleccionado: " .. activeUniverse.DisplayName })
+end)
+
 -- Entrar a la Grieta desde el Lobby
 mapRefs.RiftPrompt.Triggered:Connect(function(player: Player)
 	local st = getOrCreateState(player)
@@ -556,7 +796,14 @@ mapRefs.RiftPrompt.Triggered:Connect(function(player: Player)
 	end
 
 	applyPlayerCharacterStats(player, true)
-	teleportPlayer(player, Config.Game.ArenaCenter + Vector3.new(0, 0, 26))
+
+	if activeUniverse.Id == "Naruto" then
+		ensureNarutoStage()
+		NarutoStage.ApplyLighting()
+	end
+
+	local targetRound = if runState.Active then runState.Round else 1
+	teleportPlayer(player, getActiveZoneEntryPos(targetRound))
 
 	if not runState.Active then
 		startRound(1)
@@ -566,7 +813,7 @@ mapRefs.RiftPrompt.Triggered:Connect(function(player: Player)
 end)
 
 -- Pasar a la siguiente sala (desde portal o botón en tienda)
-local function handleNextRoundRequest(player: Player)
+handleNextRoundRequest = function(player: Player)
 	local st = getOrCreateState(player)
 	if not st.InRun or runState.Phase ~= "Shop" then
 		return
@@ -719,7 +966,29 @@ local function onCharacterAdded(player: Player, char: Model)
 		HeroRuntime.Start(player, st.CharacterId)
 		HeroRuntime.EnsureMinLevel(player, Config.Hero.MaxLevel)
 		applyPlayerCharacterStats(player, true)
-		teleportPlayer(player, Config.Game.ArenaCenter + Vector3.new(0, 0, 26))
+		teleportPlayer(player, getActiveZoneEntryPos(activeUniverse.FinalBossRound))
+		if not runState.Active then
+			startRound(activeUniverse.FinalBossRound)
+		else
+			pushState(player)
+		end
+	elseif VaelConfig.Debug.AutoStartBossFightOnPlay and not st.InRun then
+		selectedUniverseId = "Naruto"
+		activeUniverse = Universes.Naruto
+		runState.UniverseId = "Naruto"
+		runState.TotalRounds = activeUniverse.TotalRounds
+		mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
+
+		st.InRun = true
+		if not Characters[st.CharacterId] or not Characters[st.CharacterId].KitModule then
+			st.CharacterId = Config.Hero.DefaultCharacterId
+		end
+		ensureNarutoStage()
+		NarutoStage.ApplyLighting()
+		HeroRuntime.Start(player, st.CharacterId)
+		HeroRuntime.EnsureMinLevel(player, Config.Hero.MaxLevel)
+		applyPlayerCharacterStats(player, true)
+		teleportPlayer(player, getActiveZoneEntryPos(activeUniverse.FinalBossRound))
 		if not runState.Active then
 			startRound(activeUniverse.FinalBossRound)
 		else

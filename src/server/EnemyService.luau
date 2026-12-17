@@ -7,18 +7,26 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local AssetRegistry = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("AssetRegistry"))
 local VorakController = require(script.Parent:WaitForChild("VorakController"))
+local VaelController = require(script.Parent:WaitForChild("VaelController"))
+local CombatUtil = require(script.Parent:WaitForChild("Services"):WaitForChild("Combat"):WaitForChild("CombatUtil"))
 
 local EnemyService = {}
 
 local enemiesFolder: Folder
 local activeEnemies: { Model } = {}
 local activeVorakBosses: { VorakController.VorakInstance } = {}
+local activeVaelBosses: { VaelController.VaelInstance } = {}
 
 local function getEnemiesFolder(): Folder
 	if not enemiesFolder or not enemiesFolder.Parent then
-		enemiesFolder = Instance.new("Folder")
-		enemiesFolder.Name = "ActiveEnemies"
-		enemiesFolder.Parent = workspace
+		local existing = workspace:FindFirstChild("ActiveEnemies")
+		if existing and existing:IsA("Folder") then
+			enemiesFolder = existing
+		else
+			enemiesFolder = Instance.new("Folder")
+			enemiesFolder.Name = "ActiveEnemies"
+			enemiesFolder.Parent = workspace
+		end
 	end
 	return enemiesFolder
 end
@@ -135,10 +143,10 @@ function EnemyService.SpawnEnemy(
 	local attackDamage = math.floor(stats.BaseDamage * damageMult)
 	local modelName = isBoss and ("Boss_R" .. roundNum) or ("Enemy_R" .. roundNum)
 
-	local model: Model
-	local root: BasePart
-	local head: BasePart
-	local humanoid: Humanoid
+	local optModel: Model? = nil
+	local optRoot: BasePart? = nil
+	local optHead: BasePart? = nil
+	local optHumanoid: Humanoid? = nil
 	local core: BasePart? = nil
 
 	local commonTemplate = if not isBoss then getCommonEnemyTemplate() else nil
@@ -146,16 +154,16 @@ function EnemyService.SpawnEnemy(
 		local preparedModel, preparedRoot, preparedHead, preparedHum =
 			prepareTemplateEnemy(commonTemplate, modelName, spawnPos, maxHealth, stats.WalkSpeed)
 		if preparedModel and preparedRoot and preparedHead and preparedHum then
-			model = preparedModel
-			root = preparedRoot
-			head = preparedHead
-			humanoid = preparedHum
+			optModel = preparedModel
+			optRoot = preparedRoot
+			optHead = preparedHead
+			optHumanoid = preparedHum
 		end
 	end
 
-	if not model then
-		model = Instance.new("Model")
-		model.Name = modelName
+	if not optModel then
+		local builtModel = Instance.new("Model")
+		builtModel.Name = modelName
 
 		local rootPart = Instance.new("Part")
 		rootPart.Name = "HumanoidRootPart"
@@ -163,17 +171,16 @@ function EnemyService.SpawnEnemy(
 		rootPart.Position = spawnPos + Vector3.new(0, 3.2 * scale, 0)
 		rootPart.Transparency = 1
 		rootPart.CanCollide = false
-		rootPart.Parent = model
-		root = rootPart
+		rootPart.Parent = builtModel
 
 		local torso = Instance.new("Part")
 		torso.Name = "Torso"
 		torso.Size = Vector3.new(2.2, 2.2, 1.2) * scale
-		torso.CFrame = root.CFrame
+		torso.CFrame = rootPart.CFrame
 		torso.Color = Color3.fromRGB(28, 24, 38)
 		torso.Material = Enum.Material.SmoothPlastic
-		torso.Parent = model
-		weldParts(root, torso)
+		torso.Parent = builtModel
+		weldParts(rootPart, torso)
 
 		-- Núcleo neón en el pecho
 		local corePart = Instance.new("Part")
@@ -183,7 +190,7 @@ function EnemyService.SpawnEnemy(
 		corePart.Color = stats.Color
 		corePart.Material = Enum.Material.Neon
 		corePart.CanCollide = false
-		corePart.Parent = model
+		corePart.Parent = builtModel
 		weldParts(torso, corePart)
 		core = corePart
 
@@ -193,20 +200,19 @@ function EnemyService.SpawnEnemy(
 		headPart.CFrame = torso.CFrame * CFrame.new(0, 1.9 * scale, 0)
 		headPart.Color = Color3.fromRGB(36, 30, 48)
 		headPart.Material = Enum.Material.SmoothPlastic
-		headPart.Parent = model
+		headPart.Parent = builtModel
 		weldParts(torso, headPart)
-		head = headPart
 
 		-- Visor / ojos neón
 		local eyes = Instance.new("Part")
 		eyes.Name = "Eyes"
 		eyes.Size = Vector3.new(1.1, 0.35, 0.25) * scale
-		eyes.CFrame = head.CFrame * CFrame.new(0, 0.1 * scale, -0.72 * scale)
+		eyes.CFrame = headPart.CFrame * CFrame.new(0, 0.1 * scale, -0.72 * scale)
 		eyes.Color = stats.Color
 		eyes.Material = Enum.Material.Neon
 		eyes.CanCollide = false
-		eyes.Parent = model
-		weldParts(head, eyes)
+		eyes.Parent = builtModel
+		weldParts(headPart, eyes)
 
 		-- Brazos y piernas simples para silueta de personaje
 		local limbs = {
@@ -223,7 +229,7 @@ function EnemyService.SpawnEnemy(
 			limb.Color = Color3.fromRGB(32, 28, 42)
 			limb.Material = Enum.Material.SmoothPlastic
 			limb.CanCollide = false
-			limb.Parent = model
+			limb.Parent = builtModel
 			weldParts(torso, limb)
 		end
 
@@ -241,9 +247,18 @@ function EnemyService.SpawnEnemy(
 		hum.WalkSpeed = stats.WalkSpeed
 		hum.HipHeight = 2.0 * scale
 		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-		hum.Parent = model
-		humanoid = hum
+		hum.Parent = builtModel
+
+		optModel = builtModel
+		optRoot = rootPart
+		optHead = headPart
+		optHumanoid = hum
 	end
+
+	local model = optModel :: Model
+	local root = optRoot :: BasePart
+	local head = optHead :: BasePart
+	local humanoid = optHumanoid :: Humanoid
 
 	model:SetAttribute("IsEnemy", true)
 	model:SetAttribute("IsBoss", isBoss)
@@ -305,8 +320,8 @@ function EnemyService.SpawnEnemy(
 				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
 				if char and hrp and hum and hum.Health > 0 then
-					-- Solo perseguir jugadores que estén en la arena
-					if (hrp.Position - Config.Game.ArenaCenter).Magnitude <= Config.Game.ArenaRadius + 15 then
+					-- Solo perseguir jugadores que estén en la zona de combate activa
+					if CombatUtil.IsInsideArena(hrp.Position, 20) then
 						local d = (hrp.Position - root.Position).Magnitude
 						if d < nearestDist then
 							nearestDist = d
@@ -421,6 +436,35 @@ function EnemyService.SpawnVorakBoss(
 	return instance.Model
 end
 
+-- Spawnea a Vael, el Soberano del Abismo dentro de ActiveEnemies e integra sus recompensas y ciclo de vida
+function EnemyService.SpawnVaelBoss(
+	spawnPos: Vector3,
+	onPlayerReward: ((player: Player, rewards: { Gold: number, Fragments: number, Xp: number }) -> ())?,
+	onDied: (enemy: Model, isBoss: boolean) -> ()
+): Model
+	local instance: VaelController.VaelInstance
+	instance = VaelController.Spawn({
+		SpawnPosition = spawnPos,
+		Parent = getEnemiesFolder(),
+		OnPlayerReward = onPlayerReward,
+		OnDied = function(bossModel: Model)
+			local enemyIdx = table.find(activeEnemies, bossModel)
+			if enemyIdx then
+				table.remove(activeEnemies, enemyIdx)
+			end
+			local vaelIdx = table.find(activeVaelBosses, instance)
+			if vaelIdx then
+				table.remove(activeVaelBosses, vaelIdx)
+			end
+			onDied(bossModel, true)
+		end,
+	})
+
+	table.insert(activeEnemies, instance.Model)
+	table.insert(activeVaelBosses, instance)
+	return instance.Model
+end
+
 function EnemyService.GetActiveEnemies(): { Model }
 	return activeEnemies
 end
@@ -432,6 +476,13 @@ function EnemyService.ClearAll()
 			vorakInst.Destroy()
 		end
 		table.remove(activeVorakBosses, i)
+	end
+	for i = #activeVaelBosses, 1, -1 do
+		local vaelInst = activeVaelBosses[i]
+		if vaelInst then
+			vaelInst.Destroy()
+		end
+		table.remove(activeVaelBosses, i)
 	end
 	for i = #activeEnemies, 1, -1 do
 		local enemy = activeEnemies[i]

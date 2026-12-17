@@ -179,6 +179,18 @@ export type UniverseThemeDef = {
 	FinalBossRound: number,
 }
 
+-- Información de la zona de combate activa (enviada al cliente para Minimapa y HUD)
+export type ActiveZoneInfo = {
+	Id: string,
+	Name: string,
+	Shape: "Circle" | "Rect",
+	Center: Vector3,
+	Radius: number?,
+	HalfSizeX: number?,
+	HalfSizeZ: number?,
+	ExitPos: Vector3?,
+}
+
 export type PartyVisibility = "Public" | "Private"
 
 export type PartyInfo = {

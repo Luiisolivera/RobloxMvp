@@ -96,7 +96,9 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 	local phase3Triggered = false
 	local ultimateUsesThisPhase = 0
 	local destroyed = false
-	local currentTarget: Player? = nil
+	local isInvulnerable = false
+	local invulnerableLockedHp = humanoid.Health
+	local activeForceField: ForceField? = nil
 
 	local cooldownUntil: { [string]: number } = {
 		Domain = 0,
@@ -108,38 +110,87 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 
 	-- Gestión determinista de tareas, conexiones y daños
 	local activeThreads: { thread } = {}
+	local attackThreads: { thread } = {}
 	local connections: { RBXScriptConnection } = {}
 	local participants: { [Player]: boolean } = {}
 	local activeSlows: { [Humanoid]: number } = {}
+	local slowTokens: { [Humanoid]: number } = {}
 	local activeTempInstances: { Instance } = {}
 
 	-- Navegación
 	local currentWaypoints: { PathWaypoint } = {}
 	local waypointIndex = 1
 	local nextPathTime = 0
+	local computingPath = false
 
 	-- Pose procedural (interpolación suave de Motor6D)
-	local poseBlend = 0
 	local wingOpenAmount = 0
 	local targetWingOpen = 0
 	local currentPose = "Idle"
 
-	local function trackThread(t: thread): thread
-		table.insert(activeThreads, t)
-		return t
+	local function removeThread(list: { thread }, th: thread)
+		local idx = table.find(list, th)
+		if idx then
+			table.remove(list, idx)
+		end
 	end
 
 	local function safeDelay(seconds: number, fn: () -> ()): thread
-		local t = task.delay(seconds, function()
+		local th: thread
+		th = task.delay(seconds, function()
+			removeThread(activeThreads, th)
 			if not destroyed and state ~= "Dead" then
 				fn()
 			end
 		end)
-		return trackThread(t)
+		table.insert(activeThreads, th)
+		return th
 	end
 
-	local function registerTempInstance(inst: Instance)
-		table.insert(activeTempInstances, inst)
+	local function safeAttackDelay(seconds: number, fn: () -> ()): thread
+		local th: thread
+		th = task.delay(seconds, function()
+			removeThread(attackThreads, th)
+			if not destroyed and state ~= "Dead" then
+				fn()
+			end
+		end)
+		table.insert(attackThreads, th)
+		return th
+	end
+
+	local function cancelAttackThreads()
+		local running = coroutine.running()
+		for _, t in ipairs(attackThreads) do
+			if t ~= running then
+				pcall(task.cancel, t)
+			end
+		end
+		table.clear(attackThreads)
+	end
+
+	local function setInvulnerable(enabled: boolean)
+		isInvulnerable = enabled
+		invulnerableLockedHp = math.max(1, humanoid.Health)
+		model:SetAttribute("VaelInvulnerable", enabled)
+
+		if enabled then
+			if not activeForceField then
+				local ff = Instance.new("ForceField")
+				ff.Name = "VaelPhaseShield"
+				ff.Visible = false
+				ff.Parent = model
+				activeForceField = ff
+				table.insert(activeTempInstances, ff)
+			end
+		else
+			if activeForceField then
+				if activeForceField.Parent then
+					activeForceField:Destroy()
+				end
+				activeForceField = nil
+			end
+		end
 	end
 
 	local function broadcast(eventType: string, payload: { [string]: any }?)
@@ -215,19 +266,50 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
 	end
 
-	local function hasLineOfSight(targetPos: Vector3): boolean
-		local origin = hrp.Position + Vector3.new(0, 4, 0)
-		local direction = targetPos - origin
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
+	local losParams = RaycastParams.new()
+	losParams.FilterType = Enum.RaycastFilterType.Exclude
+
+	local groundRayParams = RaycastParams.new()
+	groundRayParams.FilterType = Enum.RaycastFilterType.Exclude
+	groundRayParams.RespectCanCollide = true
+
+	local function buildWorldExcludeFilter(): { Instance }
 		local excludeList: { Instance } = { model }
 		for _, p in ipairs(Players:GetPlayers()) do
 			if p.Character then
 				table.insert(excludeList, p.Character)
 			end
 		end
-		params.FilterDescendantsInstances = excludeList
-		local result = workspace:Raycast(origin, direction, params)
+		for _, folderName in ipairs({ "ActiveEnemies", "ActiveAllies", "VaelClientEffects" }) do
+			local f = workspace:FindFirstChild(folderName)
+			if f then
+				table.insert(excludeList, f)
+			end
+		end
+		return excludeList
+	end
+
+	local function getGroundY(worldXZ: Vector3): number
+		groundRayParams.FilterDescendantsInstances = buildWorldExcludeFilter()
+		local rayOrigin = Vector3.new(worldXZ.X, hrp.Position.Y + 12, worldXZ.Z)
+		local hit = workspace:Raycast(rayOrigin, Vector3.new(0, -45, 0), groundRayParams)
+		if hit then
+			return hit.Position.Y
+		end
+		return hrp.Position.Y - (3.30 * VaelConfig.Scale)
+	end
+
+	local function registerNearbyParticipants()
+		for _, entry in ipairs(getAlivePlayersInRadius(hrp.Position, VaelConfig.DeaggroRadius)) do
+			participants[entry.Player] = true
+		end
+	end
+
+	local function hasLineOfSight(targetPos: Vector3): boolean
+		local origin = hrp.Position + Vector3.new(0, 4, 0)
+		local direction = targetPos - origin
+		losParams.FilterDescendantsInstances = buildWorldExcludeFilter()
+		local result = workspace:Raycast(origin, direction, losParams)
 		return result == nil
 	end
 
@@ -236,7 +318,9 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		boxCFrame: CFrame,
 		boxSize: Vector3,
 		damage: number,
-		onHitPlayer: ((player: Player, char: Model, pHrp: BasePart, pHum: Humanoid) -> ())?
+		onHitPlayer: ((player: Player, char: Model, pHrp: BasePart, pHum: Humanoid) -> ())?,
+		maxFlatRadius: number?,
+		radiusCenter: Vector3?
 	): { Player }
 		local params = OverlapParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
@@ -245,6 +329,7 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		local parts = workspace:GetPartBoundsInBox(boxCFrame, boxSize, params)
 		local hitPlayersMap: { [Player]: boolean } = {}
 		local hitList: { Player } = {}
+		local checkCenter = radiusCenter or boxCFrame.Position
 
 		for _, part in ipairs(parts) do
 			local char = part:FindFirstAncestorOfClass("Model")
@@ -254,8 +339,26 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 					local pHum = char:FindFirstChildOfClass("Humanoid")
 					local pHrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 					if pHum and pHrp and pHum.Health > 0 then
+						if maxFlatRadius and flatDistance(checkCenter, pHrp.Position) > maxFlatRadius then
+							continue
+						end
+						if char:GetAttribute("Invulnerable") == true then
+							continue
+						end
+
 						hitPlayersMap[player] = true
 						participants[player] = true
+
+						local dodgeChance = (char:GetAttribute("DodgeChance") :: number?) or 0
+						if dodgeChance > 0 and math.random() < dodgeChance then
+							local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+							local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
+							if effectRemote and effectRemote:IsA("RemoteEvent") then
+								effectRemote:FireAllClients("Dodge", { Position = pHrp.Position })
+							end
+							continue
+						end
+
 						table.insert(hitList, player)
 						pHum:TakeDamage(damage)
 						if onHitPlayer then
@@ -274,13 +377,19 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		if not activeSlows[pHum] then
 			activeSlows[pHum] = originalSpeed
 		end
+		local myToken = (slowTokens[pHum] or 0) + 1
+		slowTokens[pHum] = myToken
 		pHum.WalkSpeed = math.max(2, originalSpeed * (1 - slowFactor))
 
-		safeDelay(duration, function()
+		task.delay(duration, function()
+			if slowTokens[pHum] ~= myToken then
+				return
+			end
 			if pHum.Parent and activeSlows[pHum] then
 				pHum.WalkSpeed = activeSlows[pHum]
-				activeSlows[pHum] = nil
 			end
+			activeSlows[pHum] = nil
+			slowTokens[pHum] = nil
 		end)
 	end
 
@@ -291,7 +400,7 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		state = "Recovery"
 		currentPose = "Idle"
 		setCoreIntensity(false)
-		safeDelay(duration, function()
+		safeAttackDelay(duration, function()
 			if state == "Recovery" then
 				state = "Chase"
 			end
@@ -307,7 +416,8 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		local cfg = VaelConfig.Attacks.Domain
 		local radius = cfg.Radius or 30
 		local cdMult = VaelConfig.PhaseModifiers[currentPhase].CooldownMultiplier
-		cooldownUntil.Domain = os.clock() + cfg.Cooldown * cdMult
+		local atkSpeedMult = math.clamp((model:GetAttribute("AttackSpeedMult") :: number?) or 1, 0.4, 2)
+		cooldownUntil.Domain = os.clock() + (cfg.Cooldown * cdMult) / atkSpeedMult
 		globalLockoutUntil = os.clock() + VaelConfig.Navigation.GlobalAttackLockout
 
 		state = "Telegraph"
@@ -317,15 +427,17 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 
 		local impactTime = workspace:GetServerTimeNow() + cfg.Telegraph
 		local centerPos = hrp.Position
+		local groundY = getGroundY(centerPos)
 		broadcast("AttackTelegraph", {
 			AttackId = "Domain",
 			Center = centerPos,
+			GroundY = groundY,
 			Radius = radius,
 			TelegraphDuration = cfg.Telegraph,
 			ImpactTime = impactTime,
 		})
 
-		safeDelay(cfg.Telegraph, function()
+		safeAttackDelay(cfg.Telegraph, function()
 			if state == "Dead" or destroyed then
 				return
 			end
@@ -334,21 +446,20 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 
 			local boxSize = Vector3.new(radius * 2, 22, radius * 2)
 			applyBoxHitbox(CFrame.new(centerPos), boxSize, cfg.Damage, function(_player, _char, pHrp, pHum)
-				if flatDistance(centerPos, pHrp.Position) <= radius then
-					applySlowToHumanoid(pHum, cfg.SlowFactor or 0.65, cfg.SlowDuration or 1.5)
-					pHrp.AssemblyLinearVelocity = Vector3.new(pHrp.AssemblyLinearVelocity.X * 0.25, -45, pHrp.AssemblyLinearVelocity.Z * 0.25)
-				end
-			end)
+				applySlowToHumanoid(pHum, cfg.SlowFactor or 0.65, cfg.SlowDuration or 1.5)
+				pHrp.AssemblyLinearVelocity = Vector3.new(pHrp.AssemblyLinearVelocity.X * 0.25, -45, pHrp.AssemblyLinearVelocity.Z * 0.25)
+			end, radius, centerPos)
 
 			broadcast("AttackImpact", {
 				AttackId = "Domain",
 				Center = centerPos,
+				GroundY = groundY,
 				Radius = radius,
 				ShakeIntensity = cfg.CameraShakeIntensity,
 				ShakeDuration = cfg.CameraShakeDuration,
 			})
 
-			safeDelay(cfg.ActiveDuration, function()
+			safeAttackDelay(cfg.ActiveDuration, function()
 				enterRecovery(cfg.RecoveryDuration)
 			end)
 		end)
@@ -360,7 +471,8 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		local boxSize = cfg.BoxSize or Vector3.new(12, 12, 18)
 		local forwardOffset = cfg.ForwardOffset or 10
 		local cdMult = VaelConfig.PhaseModifiers[currentPhase].CooldownMultiplier
-		cooldownUntil.HeavyPunch = os.clock() + cfg.Cooldown * cdMult
+		local atkSpeedMult = math.clamp((model:GetAttribute("AttackSpeedMult") :: number?) or 1, 0.4, 2)
+		cooldownUntil.HeavyPunch = os.clock() + (cfg.Cooldown * cdMult) / atkSpeedMult
 		globalLockoutUntil = os.clock() + VaelConfig.Navigation.GlobalAttackLockout
 
 		state = "Telegraph"
@@ -371,17 +483,19 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 
 		local aimCFrame = hrp.CFrame
 		local hitboxCFrame = aimCFrame * CFrame.new(0, 0, -forwardOffset)
+		local groundY = getGroundY(hitboxCFrame.Position)
 		local impactTime = workspace:GetServerTimeNow() + cfg.Telegraph
 
 		broadcast("AttackTelegraph", {
 			AttackId = "HeavyPunch",
 			HitboxCFrame = hitboxCFrame,
+			GroundY = groundY,
 			BoxSize = boxSize,
 			TelegraphDuration = cfg.Telegraph,
 			ImpactTime = impactTime,
 		})
 
-		safeDelay(cfg.Telegraph, function()
+		safeAttackDelay(cfg.Telegraph, function()
 			if state == "Dead" or destroyed then
 				return
 			end
@@ -397,12 +511,13 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 			broadcast("AttackImpact", {
 				AttackId = "HeavyPunch",
 				HitboxCFrame = hitboxCFrame,
+				GroundY = groundY,
 				BoxSize = boxSize,
 				ShakeIntensity = cfg.CameraShakeIntensity,
 				ShakeDuration = cfg.CameraShakeDuration,
 			})
 
-			safeDelay(cfg.ActiveDuration, function()
+			safeAttackDelay(cfg.ActiveDuration, function()
 				enterRecovery(cfg.RecoveryDuration)
 			end)
 		end)
@@ -413,7 +528,8 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		local cfg = VaelConfig.Attacks.Singularity
 		local radius = cfg.Radius or 14
 		local cdMult = VaelConfig.PhaseModifiers[currentPhase].CooldownMultiplier
-		cooldownUntil.Singularity = os.clock() + cfg.Cooldown * cdMult
+		local atkSpeedMult = math.clamp((model:GetAttribute("AttackSpeedMult") :: number?) or 1, 0.4, 2)
+		cooldownUntil.Singularity = os.clock() + (cfg.Cooldown * cdMult) / atkSpeedMult
 		globalLockoutUntil = os.clock() + VaelConfig.Navigation.GlobalAttackLockout
 
 		state = "Telegraph"
@@ -423,7 +539,8 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		setCoreIntensity(true)
 
 		local spawnPos = (hrp.CFrame * CFrame.new(2.2, 2.5, -4.5)).Position
-		local destination = Vector3.new(targetPos.X, hrp.Position.Y - 2, targetPos.Z)
+		local destGroundY = getGroundY(targetPos)
+		local destination = Vector3.new(targetPos.X, destGroundY + 2.0, targetPos.Z)
 		local travelDist = (destination - spawnPos).Magnitude
 		local speed = cfg.ProjectileSpeed or 38
 		local travelTime = math.clamp(travelDist / speed, 0.35, 1.35)
@@ -433,34 +550,34 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 			AttackId = "Singularity",
 			StartPos = spawnPos,
 			TargetPos = destination,
+			GroundY = destGroundY,
 			Radius = radius,
 			TelegraphDuration = cfg.Telegraph,
 			TravelDuration = travelTime,
 			ImpactTime = impactTime,
 		})
 
-		safeDelay(cfg.Telegraph, function()
+		safeAttackDelay(cfg.Telegraph, function()
 			if state == "Dead" or destroyed then
 				return
 			end
 			state = "Attack"
 
-			safeDelay(travelTime, function()
+			safeAttackDelay(travelTime, function()
 				if state == "Dead" or destroyed then
 					return
 				end
 				local boxSize = Vector3.new(radius * 2, 20, radius * 2)
 				local knockForce = cfg.KnockbackForce or 55
 				applyBoxHitbox(CFrame.new(destination), boxSize, cfg.Damage, function(_player, _char, pHrp, _pHum)
-					if flatDistance(destination, pHrp.Position) <= radius then
-						local outDir = flatDirection(destination, pHrp.Position, Vector3.new(0, 0, -1))
-						pHrp.AssemblyLinearVelocity = outDir * knockForce + Vector3.new(0, 26, 0)
-					end
-				end)
+					local outDir = flatDirection(destination, pHrp.Position, Vector3.new(0, 0, -1))
+					pHrp.AssemblyLinearVelocity = outDir * knockForce + Vector3.new(0, 26, 0)
+				end, radius, destination)
 
 				broadcast("AttackImpact", {
 					AttackId = "Singularity",
 					Center = destination,
+					GroundY = destGroundY,
 					Radius = radius,
 					ShakeIntensity = cfg.CameraShakeIntensity,
 					ShakeDuration = cfg.CameraShakeDuration,
@@ -476,7 +593,8 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		local cfg = VaelConfig.Attacks.Ultimate
 		local radius = cfg.Radius or 55
 		local cdMult = VaelConfig.PhaseModifiers[currentPhase].CooldownMultiplier
-		cooldownUntil.Ultimate = os.clock() + cfg.Cooldown * cdMult
+		local atkSpeedMult = math.clamp((model:GetAttribute("AttackSpeedMult") :: number?) or 1, 0.4, 2)
+		cooldownUntil.Ultimate = os.clock() + (cfg.Cooldown * cdMult) / atkSpeedMult
 		ultimateUsesThisPhase += 1
 		globalLockoutUntil = os.clock() + cfg.Telegraph + cfg.RecoveryDuration
 
@@ -487,17 +605,19 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		setCoreIntensity(true)
 
 		local centerPos = hrp.Position
+		local groundY = getGroundY(centerPos)
 		local impactTime = workspace:GetServerTimeNow() + cfg.Telegraph
 
 		broadcast("AttackTelegraph", {
 			AttackId = "Ultimate",
 			Center = centerPos,
+			GroundY = groundY,
 			Radius = radius,
 			TelegraphDuration = cfg.Telegraph,
 			ImpactTime = impactTime,
 		})
 
-		safeDelay(cfg.Telegraph, function()
+		safeAttackDelay(cfg.Telegraph, function()
 			if state == "Dead" or destroyed then
 				return
 			end
@@ -507,22 +627,21 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 			local boxSize = Vector3.new(radius * 2, 32, radius * 2)
 			local knockForce = cfg.KnockbackForce or 120
 			applyBoxHitbox(CFrame.new(centerPos), boxSize, cfg.Damage, function(_player, _char, pHrp, _pHum)
-				if flatDistance(centerPos, pHrp.Position) <= radius then
-					local outDir = flatDirection(centerPos, pHrp.Position, Vector3.new(0, 0, -1))
-					pHrp.AssemblyLinearVelocity = outDir * knockForce + Vector3.new(0, 44, 0)
-				end
-			end)
+				local outDir = flatDirection(centerPos, pHrp.Position, Vector3.new(0, 0, -1))
+				pHrp.AssemblyLinearVelocity = outDir * knockForce + Vector3.new(0, 44, 0)
+			end, radius, centerPos)
 
 			broadcast("AttackImpact", {
 				AttackId = "Ultimate",
 				Center = centerPos,
+				GroundY = groundY,
 				Radius = radius,
 				ShakeIntensity = cfg.CameraShakeIntensity,
 				ShakeDuration = cfg.CameraShakeDuration,
 			})
 
 			-- Ventana de recuperación inmóvil de 2 segundos para castigo
-			safeDelay(cfg.ActiveDuration, function()
+			safeAttackDelay(cfg.ActiveDuration, function()
 				enterRecovery(cfg.RecoveryDuration)
 			end)
 		end)
@@ -535,6 +654,12 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		if state == "Dead" or destroyed then
 			return
 		end
+		if isInvulnerable and humanoid.Health < invulnerableLockedHp and humanoid.Health > 0 then
+			humanoid.Health = invulnerableLockedHp
+			return
+		end
+
+		registerNearbyParticipants()
 		local ratio = humanoid.Health / math.max(1, humanoid.MaxHealth)
 
 		if not phase2Triggered and ratio <= VaelConfig.Phase2Health then
@@ -552,9 +677,11 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 			phase3Triggered = true
 			currentPhase = 3
 			ultimateUsesThisPhase = 0
+			cancelAttackThreads()
 			state = "PhaseTransition"
 			currentPose = "Phase3Awaken"
 			humanoid:MoveTo(hrp.Position)
+			setInvulnerable(true)
 			applyPhaseVisuals(3)
 			broadcast("PhaseChanged", {
 				NewPhase = 3,
@@ -562,6 +689,7 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 			})
 
 			safeDelay(1.1, function()
+				setInvulnerable(false)
 				if state == "PhaseTransition" then
 					state = "Chase"
 					currentPose = "Idle"
@@ -583,6 +711,8 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		end
 		destroyed = true
 		state = "Dead"
+		setInvulnerable(false)
+		cancelAttackThreads()
 
 		for _, t in ipairs(activeThreads) do
 			pcall(task.cancel, t)
@@ -600,6 +730,7 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 			end
 		end
 		table.clear(activeSlows)
+		table.clear(slowTokens)
 
 		for _, inst in ipairs(activeTempInstances) do
 			if inst.Parent then
@@ -613,13 +744,22 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		end
 	end
 
+	table.insert(connections, model.AncestryChanged:Connect(function(_, parent)
+		if not parent and not destroyed then
+			cleanupAndDestroy()
+		end
+	end))
+
 	table.insert(connections, humanoid.Died:Connect(function()
 		if state == "Dead" then
 			return
 		end
 		state = "Dead"
 		currentPose = "Dead"
+		setInvulnerable(false)
+		cancelAttackThreads()
 		humanoid:MoveTo(hrp.Position)
+		registerNearbyParticipants()
 
 		-- Entregar recompensas una sola vez por jugador participante
 		for player, _ in pairs(participants) do
@@ -643,8 +783,6 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 	-- LOOP PRINCIPAL: IA + NAVEGACIÓN HÍBRIDA + ANIMACIÓN PROCEDURAL
 	--------------------------------------------------------------------
 	local function updateProceduralRig(dt: number, now: number)
-		local targetBlend = if currentPose == "Idle" then 0 else 1
-		poseBlend += (targetBlend - poseBlend) * math.min(1, dt * 8)
 		wingOpenAmount += (targetWingOpen - wingOpenAmount) * math.min(1, dt * 3.5)
 
 		local breath = math.sin(now * 1.8) * 0.04
@@ -675,11 +813,18 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 			rShoulderOffset = CFrame.Angles(math.rad(-30), 0, math.rad(40))
 		end
 
-		rig.RootJoint.C0 = rig.BaseC0[rig.RootJoint] * rootOffset
-		rig.LeftShoulder.C0 = rig.BaseC0[rig.LeftShoulder] * lShoulderOffset
-		rig.RightShoulder.C0 = rig.BaseC0[rig.RightShoulder] * rShoulderOffset
-		rig.LeftWingMotor.C0 = rig.BaseC0[rig.LeftWingMotor] * CFrame.Angles(0, -wingOpenAmount * 0.65, -wingOpenAmount * 0.25)
-		rig.RightWingMotor.C0 = rig.BaseC0[rig.RightWingMotor] * CFrame.Angles(0, wingOpenAmount * 0.65, wingOpenAmount * 0.25)
+		local poseAlpha = math.min(1, dt * 10)
+		rig.RootJoint.C0 = rig.RootJoint.C0:Lerp(rig.BaseC0[rig.RootJoint] * rootOffset, poseAlpha)
+		rig.LeftShoulder.C0 = rig.LeftShoulder.C0:Lerp(rig.BaseC0[rig.LeftShoulder] * lShoulderOffset, poseAlpha)
+		rig.RightShoulder.C0 = rig.RightShoulder.C0:Lerp(rig.BaseC0[rig.RightShoulder] * rShoulderOffset, poseAlpha)
+		rig.LeftWingMotor.C0 = rig.LeftWingMotor.C0:Lerp(
+			rig.BaseC0[rig.LeftWingMotor] * CFrame.Angles(0, -wingOpenAmount * 0.65, -wingOpenAmount * 0.25),
+			poseAlpha
+		)
+		rig.RightWingMotor.C0 = rig.RightWingMotor.C0:Lerp(
+			rig.BaseC0[rig.RightWingMotor] * CFrame.Angles(0, wingOpenAmount * 0.65, wingOpenAmount * 0.25),
+			poseAlpha
+		)
 	end
 
 	local function selectAndRunAttack(targetHrp: BasePart, dist: number): boolean
@@ -732,9 +877,13 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 			return
 		end
 
+		local displacedUntil = (model:GetAttribute("DisplacedUntil") :: number?) or 0
+		if now < displacedUntil then
+			return
+		end
+
 		local nearby = getAlivePlayersInRadius(hrp.Position, VaelConfig.DeaggroRadius)
 		if #nearby == 0 then
-			currentTarget = nil
 			if state ~= "Idle" then
 				state = "Idle"
 				humanoid:MoveTo(hrp.Position)
@@ -743,9 +892,10 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 			return
 		end
 
+		registerNearbyParticipants()
+
 		if state == "Idle" then
 			if nearby[1].Distance <= VaelConfig.AggroRadius then
-				currentTarget = nearby[1].Player
 				state = "Chase"
 				broadcast("BossEngaged", { Title = VaelConfig.PhaseTitles[currentPhase] })
 			else
@@ -753,14 +903,14 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 			end
 		end
 
-		-- Chase: persecución lenta e imponente
+		-- Chase: persecución lenta e imponente respetando StatusEffects
 		local targetEntry = nearby[1]
-		currentTarget = targetEntry.Player
 		local targetHrp = targetEntry.HRP
 		local dist = targetEntry.Distance
 
-		local speedMult = VaelConfig.PhaseModifiers[currentPhase].WalkSpeedMultiplier
-		humanoid.WalkSpeed = VaelConfig.WalkSpeed * speedMult
+		local phaseSpeedMult = VaelConfig.PhaseModifiers[currentPhase].WalkSpeedMultiplier
+		local statusSpeedMult = math.clamp((model:GetAttribute("SpeedMult") :: number?) or 1, 0.25, 2)
+		humanoid.WalkSpeed = VaelConfig.WalkSpeed * phaseSpeedMult * statusSpeedMult
 
 		facePosition(targetHrp.Position)
 
@@ -771,22 +921,30 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		if hasLineOfSight(targetHrp.Position) then
 			humanoid:MoveTo(targetHrp.Position)
 		else
-			if now >= nextPathTime then
+			if now >= nextPathTime and not computingPath then
 				nextPathTime = now + VaelConfig.Navigation.PathRecalculateInterval
-				local path = PathfindingService:CreatePath({
-					AgentRadius = VaelConfig.Navigation.PathAgentRadius,
-					AgentHeight = VaelConfig.Navigation.PathAgentHeight,
-					AgentCanJump = false,
-				})
-				local ok = pcall(function()
-					path:ComputeAsync(hrp.Position, targetHrp.Position)
+				computingPath = true
+				local startPos = hrp.Position
+				local goalPos = targetHrp.Position
+				task.spawn(function()
+					local path = PathfindingService:CreatePath({
+						AgentRadius = VaelConfig.Navigation.PathAgentRadius,
+						AgentHeight = VaelConfig.Navigation.PathAgentHeight,
+						AgentCanJump = false,
+					})
+					local ok = pcall(function()
+						path:ComputeAsync(startPos, goalPos)
+					end)
+					if not destroyed and state ~= "Dead" then
+						if ok and path.Status == Enum.PathStatus.Success then
+							currentWaypoints = path:GetWaypoints()
+							waypointIndex = 2
+						else
+							currentWaypoints = {}
+						end
+					end
+					computingPath = false
 				end)
-				if ok and path.Status == Enum.PathStatus.Success then
-					currentWaypoints = path:GetWaypoints()
-					waypointIndex = 2
-				else
-					currentWaypoints = {}
-				end
 			end
 
 			if #currentWaypoints > 0 and waypointIndex <= #currentWaypoints then
@@ -800,6 +958,8 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 			end
 		end
 	end))
+
+	broadcast("BossSpawned", { Title = VaelConfig.PhaseTitles[1] })
 
 	return {
 		Model = model,

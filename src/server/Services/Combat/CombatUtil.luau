@@ -10,8 +10,51 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 
 local CombatUtil = {}
 
+export type ArenaBounds = {
+	Shape: "Circle" | "Rect",
+	Center: Vector3,
+	Radius: number?,
+	HalfSizeX: number?,
+	HalfSizeZ: number?,
+}
+
 -- Radio extra de impacto para jefes (son más grandes)
 CombatUtil.BOSS_HIT_BONUS = 2.5
+
+-- Límites activos de la sala actual (se actualizan dinámicamente según el universo y la zona)
+local activeBounds: ArenaBounds = {
+	Shape = "Circle",
+	Center = Config.Game.ArenaCenter,
+	Radius = Config.Game.ArenaRadius,
+}
+
+function CombatUtil.SetArenaBounds(bounds: ArenaBounds)
+	activeBounds = bounds
+end
+
+function CombatUtil.ResetArenaBounds()
+	activeBounds = {
+		Shape = "Circle",
+		Center = Config.Game.ArenaCenter,
+		Radius = Config.Game.ArenaRadius,
+	}
+end
+
+function CombatUtil.GetArenaBounds(): ArenaBounds
+	return activeBounds
+end
+
+function CombatUtil.IsInsideArena(pos: Vector3, extraMargin: number?): boolean
+	local margin = extraMargin or 0
+	local center = activeBounds.Center
+	if activeBounds.Shape == "Rect" then
+		local hx = (activeBounds.HalfSizeX or Config.Game.ArenaRadius) + margin
+		local hz = (activeBounds.HalfSizeZ or Config.Game.ArenaRadius) + margin
+		return math.abs(pos.X - center.X) <= hx and math.abs(pos.Z - center.Z) <= hz
+	end
+	local radius = (activeBounds.Radius or Config.Game.ArenaRadius) + margin
+	return Vector3.new(pos.X - center.X, 0, pos.Z - center.Z).Magnitude <= radius
+end
 
 function CombatUtil.GetRoot(model: Model): BasePart?
 	local root = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
@@ -50,11 +93,21 @@ function CombatUtil.ClampToRange(origin: Vector3, target: Vector3, range: number
 	return Vector3.new(origin.X + offset.X, origin.Y, origin.Z + offset.Z)
 end
 
--- Mantiene una posición dentro de la arena circular actual
+-- Mantiene una posición dentro de la zona de combate activa (circular o rectangular)
 function CombatUtil.ClampToArena(pos: Vector3, margin: number): Vector3
-	local center = Config.Game.ArenaCenter
+	local center = activeBounds.Center
+	if activeBounds.Shape == "Rect" then
+		local hx = math.max(4, (activeBounds.HalfSizeX or Config.Game.ArenaRadius) - margin)
+		local hz = math.max(4, (activeBounds.HalfSizeZ or Config.Game.ArenaRadius) - margin)
+		return Vector3.new(
+			math.clamp(pos.X, center.X - hx, center.X + hx),
+			pos.Y,
+			math.clamp(pos.Z, center.Z - hz, center.Z + hz)
+		)
+	end
+
 	local offset = Vector3.new(pos.X - center.X, 0, pos.Z - center.Z)
-	local maxRadius = Config.Game.ArenaRadius - margin
+	local maxRadius = math.max(4, (activeBounds.Radius or Config.Game.ArenaRadius) - margin)
 	if offset.Magnitude > maxRadius then
 		offset = offset.Unit * maxRadius
 	end

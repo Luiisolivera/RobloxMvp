@@ -5,7 +5,9 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local NarutoLayout = require(script.Parent:WaitForChild("NarutoLayout"))
 local NarutoProps = require(script.Parent:WaitForChild("NarutoProps"))
 
@@ -13,9 +15,20 @@ local Palette = NarutoLayout.Palette
 
 export type BuildOptions = {
 	Origin: Vector3?,
+	ApplyLighting: boolean?, -- por defecto true en uso autónomo; GameServer pasa false y alterna al entrar/salir
+	CreateSpawnLocation: boolean?, -- por defecto false para no chocar con LobbySpawn (Neutral = true)
 }
 
 local NarutoStage = {}
+
+-- Orden de zonas de combate correspondiente a las 5 rondas de Universes.Naruto
+NarutoStage.ROUND_ZONES = {
+	"Naruto_Z1",
+	"Naruto_Z2",
+	"Naruto_Z3",
+	"Naruto_Z4",
+	"Naruto_Z5",
+}
 
 -- Crea una parte anclada genérica sin asignarle Parent todavía
 local function makePart(size: Vector3, cframe: CFrame, props: { [string]: any }?): Part
@@ -104,12 +117,19 @@ local function replaceTerrainMaterial(origin: Vector3, xMin: number, xMax: numbe
 	workspace.Terrain:ReplaceMaterial(region, 4, src, dst)
 end
 
--- Limpia únicamente el modelo NarutoStage previo y el terreno dentro del área del escenario
+-- Limpia únicamente el modelo NarutoStage previo, sus efectos de iluminación y el terreno dentro del área del escenario
 function NarutoStage.Clear(origin: Vector3?)
 	local orig = origin or NarutoLayout.DEFAULT_ORIGIN
 	local existing = workspace:FindFirstChild("NarutoStage")
 	if existing then
 		existing:Destroy()
+	end
+
+	for _, effectName in ipairs({ "NarutoColorCorrection", "NarutoBloom", "NarutoSunRays" }) do
+		local eff = Lighting:FindFirstChild(effectName)
+		if eff then
+			eff:Destroy()
+		end
 	end
 
 	-- Limpiar solo la región del escenario para no dañar otras zonas del place
@@ -453,6 +473,22 @@ local function buildZoneMarkers(orig: Vector3, z: NarutoLayout.ZoneDef, markersF
 			local m = makeMarker(orig, "PlayerSpawn_" .. tostring(i), off.X, 0, off.Z, z.Id, "NarutoPlayerSpawn")
 			m.Parent = markersFolder
 		end
+
+		-- Puntos despejados del patio de Z1 para permitir combate de la Ronda 1
+		local z1EnemyCoords = {
+			{ 0, 55 },
+			{ 0, 82 },
+			{ -18, 52 },
+			{ 18, 52 },
+			{ -14, 88 },
+			{ 14, 88 },
+			{ -44, 66 },
+			{ 44, 66 },
+		}
+		for i, coord in ipairs(z1EnemyCoords) do
+			local m = makeMarker(orig, "EnemySpawn_" .. tostring(i), coord[1], 0, coord[2], z.Id, "NarutoEnemySpawn")
+			m.Parent = markersFolder
+		end
 	elseif z.ZoneType == "Combat" then
 		local rx = (z.MaxX - z.MinX) * 0.5 - 12
 		local rf = (z.MaxF - z.MinF) * 0.5 - 14
@@ -478,20 +514,29 @@ local function buildZoneMarkers(orig: Vector3, z: NarutoLayout.ZoneDef, markersF
 end
 
 -- Pobla estructuras y props específicos de cada zona (respetando la regla de oclusión en +X y f mínimo)
-local function populateZoneGeometry(orig: Vector3, z: NarutoLayout.ZoneDef, structuresFolder: Folder, propsFolder: Folder)
+local function populateZoneGeometry(orig: Vector3, z: NarutoLayout.ZoneDef, structuresFolder: Folder, propsFolder: Folder, createSpawnLocation: boolean?)
 	local rng = Random.new(NarutoLayout.SEED + #z.Id * 17)
 
 	if z.Id == "Naruto_Z1" then
-		-- SpawnLocation oficial de la antesala
-		local spawnLoc = Instance.new("SpawnLocation")
-		spawnLoc.Name = "NarutoSpawn"
-		spawnLoc.Anchored = true
-		spawnLoc.Neutral = true
-		spawnLoc.Size = Vector3.new(12, 1, 12)
-		spawnLoc.CFrame = NarutoLayout.ToCFrame(orig, 0, 0.5, 14, 0)
-		spawnLoc.Material = Enum.Material.Slate
-		spawnLoc.Color = Palette.CobbleDark
-		spawnLoc.Parent = structuresFolder
+		-- Plataforma visual de entrada; solo crea SpawnLocation si se solicita explícitamente para no chocar con LobbySpawn
+		local pad = makePart(Vector3.new(12, 1, 12), NarutoLayout.ToCFrame(orig, 0, 0.5, 14, 0), {
+			Name = "NarutoSpawnPad",
+			Material = Enum.Material.Slate,
+			Color = Palette.CobbleDark,
+		})
+		pad.Parent = structuresFolder
+
+		if createSpawnLocation == true then
+			local spawnLoc = Instance.new("SpawnLocation")
+			spawnLoc.Name = "NarutoSpawn"
+			spawnLoc.Anchored = true
+			spawnLoc.Neutral = true
+			spawnLoc.Size = Vector3.new(12, 1, 12)
+			spawnLoc.CFrame = NarutoLayout.ToCFrame(orig, 0, 0.5, 14, 0)
+			spawnLoc.Material = Enum.Material.Slate
+			spawnLoc.Color = Palette.CobbleDark
+			spawnLoc.Parent = structuresFolder
+		end
 
 		-- Gran Puerta de Konoha cerrando el fondo en f = 110
 		local gate = NarutoProps.KonohaGate(NarutoLayout.ToCFrame(orig, 0, 0, 110, 0), 140)
@@ -694,7 +739,7 @@ local function populateZoneGeometry(orig: Vector3, z: NarutoLayout.ZoneDef, stru
 end
 
 -- Construye una zona individual y la inserta por subcarpetas pequeñas para no congelar Studio
-function NarutoStage.BuildZone(stage: Model, zoneId: string, origin: Vector3?): Model
+function NarutoStage.BuildZone(stage: Model, zoneId: string, origin: Vector3?, createSpawnLocation: boolean?): Model
 	local baseOrig = origin or NarutoLayout.DEFAULT_ORIGIN
 	local orig = baseOrig + Vector3.new(0, NarutoLayout.GROUND_Y, 0)
 	local z = NarutoLayout.Zones[zoneId]
@@ -721,7 +766,7 @@ function NarutoStage.BuildZone(stage: Model, zoneId: string, origin: Vector3?): 
 	local markersFolder = Instance.new("Folder")
 	markersFolder.Name = "Markers"
 
-	populateZoneGeometry(orig, z, structuresFolder, propsFolder)
+	populateZoneGeometry(orig, z, structuresFolder, propsFolder, createSpawnLocation)
 	buildZoneBounds(orig, z, boundsFolder)
 	buildZoneMarkers(orig, z, markersFolder)
 
@@ -772,9 +817,13 @@ end
 function NarutoStage.Build(options: BuildOptions?): Model
 	local orig = (options and options.Origin) or NarutoLayout.DEFAULT_ORIGIN
 	local geomOrig = orig + Vector3.new(0, NarutoLayout.GROUND_Y, 0)
+	local shouldApplyLighting = if options and options.ApplyLighting ~= nil then options.ApplyLighting else true
+	local createSpawnLocation = (options ~= nil and options.CreateSpawnLocation == true)
 
 	NarutoStage.Clear(orig)
-	NarutoStage.ApplyLighting()
+	if shouldApplyLighting then
+		NarutoStage.ApplyLighting()
+	end
 	NarutoStage.BuildTerrain(orig)
 
 	local stage = Instance.new("Model")
@@ -783,11 +832,109 @@ function NarutoStage.Build(options: BuildOptions?): Model
 	stage.Parent = workspace
 
 	for _, zoneId in ipairs(NarutoLayout.ZoneOrder) do
-		NarutoStage.BuildZone(stage, zoneId, orig)
+		NarutoStage.BuildZone(stage, zoneId, orig, createSpawnLocation)
 	end
 
 	buildBackdrop(stage, geomOrig)
 	return stage
+end
+
+-- Mapea la ronda (1..5) al ID de zona correspondiente en NarutoStage
+function NarutoStage.GetZoneIdForRound(roundNum: number): string
+	local idx = math.clamp(roundNum, 1, #NarutoStage.ROUND_ZONES)
+	return NarutoStage.ROUND_ZONES[idx]
+end
+
+-- Posición segura de entrada para teletransportar jugadores al iniciar una zona
+function NarutoStage.GetZoneEntryPosition(zoneId: string, origin: Vector3?): Vector3
+	local orig = origin or NarutoLayout.DEFAULT_ORIGIN
+	local entryFByZone: { [string]: number } = {
+		Naruto_Z1 = 14,
+		Naruto_Z2 = 186,
+		Naruto_Z3 = 396,
+		Naruto_Z4 = 616,
+		Naruto_Z5 = 844,
+	}
+	local z = NarutoLayout.Zones[zoneId]
+	local entryF = entryFByZone[zoneId] or (if z then z.MinF + 16 else 14)
+	return NarutoLayout.ToWorld(orig, 0, NarutoLayout.GROUND_Y + 3, entryF)
+end
+
+-- Posición mundial del portal de salida de la zona (nil en la sala del jefe final)
+function NarutoStage.GetZoneExitPosition(zoneId: string, origin: Vector3?): Vector3?
+	local orig = origin or NarutoLayout.DEFAULT_ORIGIN
+	local z = NarutoLayout.Zones[zoneId]
+	if not z or not z.ExitWidth then
+		return nil
+	end
+	return NarutoLayout.ToWorld(orig, 0, NarutoLayout.GROUND_Y + 4, z.MaxF - 2)
+end
+
+-- Devuelve los límites mundiales de la zona para CombatUtil, EnemyService y MinimapController
+function NarutoStage.GetZoneBounds(zoneId: string, origin: Vector3?, includeExit: boolean?): Types.ActiveZoneInfo
+	local orig = origin or NarutoLayout.DEFAULT_ORIGIN
+	local z = NarutoLayout.Zones[zoneId]
+	assert(z ~= nil, "Zona desconocida en NarutoLayout: " .. tostring(zoneId))
+	return {
+		Id = z.Id,
+		Name = z.DisplayName,
+		Shape = z.Shape,
+		Center = NarutoLayout.ToWorld(orig, z.CenterX, NarutoLayout.GROUND_Y + 3, z.CenterF),
+		Radius = z.Radius,
+		HalfSizeX = (z.MaxX - z.MinX) * 0.5,
+		HalfSizeZ = (z.MaxF - z.MinF) * 0.5,
+		ExitPos = if includeExit then NarutoStage.GetZoneExitPosition(zoneId, orig) else nil,
+	}
+end
+
+-- Obtiene los puntos de spawn de enemigos dentro de la zona construida
+function NarutoStage.GetZoneEnemySpawns(stage: Model, zoneId: string): { Vector3 }
+	local spawns: { Vector3 } = {}
+	local zoneModel = stage:FindFirstChild(zoneId)
+	local markers = if zoneModel then zoneModel:FindFirstChild("Markers") else nil
+	if markers then
+		for _, child in ipairs(markers:GetChildren()) do
+			if child:IsA("BasePart") and string.sub(child.Name, 1, 11) == "EnemySpawn_" then
+				table.insert(spawns, child.Position + Vector3.new(0, 1, 0))
+			end
+		end
+	end
+	if #spawns == 0 then
+		table.insert(spawns, NarutoStage.GetZoneBounds(zoneId).Center)
+	end
+	return spawns
+end
+
+-- Obtiene la posición de spawn del jefe en la zona (o su centro como respaldo)
+function NarutoStage.GetBossSpawn(stage: Model, zoneId: string, origin: Vector3?): Vector3
+	local zoneModel = stage:FindFirstChild(zoneId)
+	local markers = if zoneModel then zoneModel:FindFirstChild("Markers") else nil
+	local bossMarker = if markers then markers:FindFirstChild("BossSpawn") else nil
+	if bossMarker and bossMarker:IsA("BasePart") then
+		return bossMarker.Position + Vector3.new(0, 1, 0)
+	end
+	return NarutoStage.GetZoneBounds(zoneId, origin).Center
+end
+
+-- Bloquea o desbloquea las compuertas físicas de entrada/salida de una zona
+function NarutoStage.SetZoneGatesLocked(stage: Model, zoneId: string, lockEntry: boolean, lockExit: boolean)
+	local zoneModel = stage:FindFirstChild(zoneId)
+	local bounds = if zoneModel then zoneModel:FindFirstChild("Bounds") else nil
+	if not bounds then
+		return
+	end
+
+	local entryGate = bounds:FindFirstChild("ZoneGate_Entry")
+	if entryGate and entryGate:IsA("BasePart") then
+		entryGate.CanCollide = lockEntry
+		entryGate.Transparency = if lockEntry then 0.55 else 1
+	end
+
+	local exitGate = bounds:FindFirstChild("ZoneGate_Exit")
+	if exitGate and exitGate:IsA("BasePart") then
+		exitGate.CanCollide = lockExit
+		exitGate.Transparency = if lockExit then 0.55 else 1
+	end
 end
 
 return NarutoStage

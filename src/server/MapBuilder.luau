@@ -21,10 +21,26 @@ local function createPart(props: { [string]: any }, parent: Instance): Part
 end
 
 function MapBuilder.SetupLighting()
+	-- Limpiar efectos de iluminación de universos alternativos (ej. Naruto)
+	for _, effectName in ipairs({ "NarutoColorCorrection", "NarutoBloom", "NarutoSunRays" }) do
+		local eff = Lighting:FindFirstChild(effectName)
+		if eff then
+			eff:Destroy()
+		end
+	end
+	local existingAtmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+	if existingAtmosphere then
+		existingAtmosphere:Destroy()
+	end
+
 	Lighting.Ambient = Color3.fromRGB(70, 65, 95)
 	Lighting.OutdoorAmbient = Color3.fromRGB(95, 90, 125)
 	Lighting.Brightness = 2.0
 	Lighting.ClockTime = 17.5
+	Lighting.GeographicLatitude = 41.733
+	Lighting.ExposureCompensation = 0
+	Lighting.EnvironmentDiffuseScale = 1
+	Lighting.EnvironmentSpecularScale = 1
 	Lighting.FogColor = Color3.fromRGB(28, 22, 48)
 	Lighting.FogEnd = 450
 end

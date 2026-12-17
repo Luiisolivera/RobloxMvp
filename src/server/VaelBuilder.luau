@@ -8,6 +8,7 @@
 --   - Dos enormes alas demoníacas negras desgarradas articuladas con Motor6D.
 --   - Corona gravitacional flotante detrás de la cabeza con anillos secundarios para Fase 3.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -112,6 +113,7 @@ local function createMotor(
 	c1: CFrame,
 	baseC0Map: { [Motor6D]: CFrame }
 ): Motor6D
+	part1.CFrame = part0.CFrame * c0 * c1:Inverse()
 	local motor = Instance.new("Motor6D")
 	motor.Name = name
 	motor.Part0 = part0
@@ -760,6 +762,7 @@ function VaelBuilder.Build(spawnPosition: Vector3): VaelRig
 	humanoid.MaxHealth = VaelConfig.MaxHealth
 	humanoid.Health = VaelConfig.MaxHealth
 	humanoid.WalkSpeed = VaelConfig.WalkSpeed
+	humanoid.HipHeight = 0
 	humanoid.JumpPower = 0
 	humanoid.UseJumpPower = true
 	humanoid.AutoRotate = false
@@ -776,6 +779,38 @@ function VaelBuilder.Build(spawnPosition: Vector3): VaelRig
 	model.PrimaryPart = hrp
 	-- Escala exacta x3
 	model:ScaleTo(VaelConfig.Scale)
+
+	-- Recapturar C0 ya escalado x3 para que las poses procedurales no colapsen brazos/alas
+	for motor in pairs(baseC0Map) do
+		baseC0Map[motor] = motor.C0
+	end
+
+	-- Raycast al suelo real para apoyar los pies del coloso x3 sin hundirlo ni dejarlo flotando
+	local groundParams = RaycastParams.new()
+	groundParams.FilterType = Enum.RaycastFilterType.Exclude
+	groundParams.RespectCanCollide = true
+	local filterList: { Instance } = { model }
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Character then
+			table.insert(filterList, p.Character)
+		end
+	end
+	for _, folderName in ipairs({ "ActiveEnemies", "ActiveAllies", "VaelClientEffects" }) do
+		local f = workspace:FindFirstChild(folderName)
+		if f then
+			table.insert(filterList, f)
+		end
+	end
+	groundParams.FilterDescendantsInstances = filterList
+
+	local groundHit = workspace:Raycast(
+		Vector3.new(spawnPosition.X, spawnPosition.Y + 14, spawnPosition.Z),
+		Vector3.new(0, -45, 0),
+		groundParams
+	)
+	local groundY = if groundHit then groundHit.Position.Y else spawnPosition.Y
+	local groundOffset = 3.30 * VaelConfig.Scale
+	model:PivotTo(CFrame.new(spawnPosition.X, groundY + groundOffset, spawnPosition.Z))
 
 	return {
 		Model = model,

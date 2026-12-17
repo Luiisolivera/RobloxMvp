@@ -19,8 +19,8 @@ export type HouseOptions = {
 local NarutoProps = {}
 
 -- Crea una parte anclada sin asignarle Parent todavía (el llamador la inserta al final)
-local function makePart(className: string, size: Vector3, cframe: CFrame, props: { [string]: any }?): BasePart
-	local part = Instance.new(className) :: BasePart
+local function makePart(className: "Part" | "WedgePart", size: Vector3, cframe: CFrame, props: { [string]: any }?): BasePart
+	local part: BasePart = if className == "WedgePart" then Instance.new("WedgePart") else Instance.new("Part")
 	part.Anchored = true
 	part.Size = size
 	part.CFrame = cframe
@@ -568,7 +568,7 @@ end
 
 -- Casa tradicional de Konoha (frente mirando hacia +Z local)
 function NarutoProps.House(cf: CFrame, opts: HouseOptions?): Model
-	local o = opts or {}
+	local o: HouseOptions = opts or {}
 	local w = o.Width or 22
 	local d = o.Depth or 16
 	local floors = o.Floors or 2

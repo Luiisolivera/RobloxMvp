@@ -145,6 +145,23 @@ local Enemies: { [string]: Types.EnemyArchetypeDef } = {
 		FragmentReward = 75,
 		PrimaryColor = Color3.fromRGB(190, 20, 50),
 	},
+
+	-- NARUTO
+	Naruto_AbyssSovereign_Boss = {
+		Id = "Naruto_AbyssSovereign_Boss",
+		Name = "Vael, el Soberano del Abismo (Jefe Final)",
+		Universe = "Naruto",
+		Tier = "FinalBoss",
+		TemplateName = "VaelProcedural",
+		BaseHealth = 2400,
+		BaseDamage = 45,
+		WalkSpeed = 10,
+		AttackRange = 30,
+		AttackCooldown = 4,
+		GoldReward = 350,
+		FragmentReward = 35,
+		PrimaryColor = Color3.fromRGB(125, 55, 210),
+	},
 }
 
 return Enemies
