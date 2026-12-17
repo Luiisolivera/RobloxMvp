@@ -1,11 +1,27 @@
 --!strict
--- Controlador modular de efectos visuales (VFX) en cliente para habilidades por universo,
--- estelas de Dash (ej. gas del Equipo de Maniobras 3D) e indicadores de telegrafía de jefes.
--- Propietario sugerido: Rol 4 (Especialista de UI, Cámara, VFX, Animaciones y Audio).
+-- Controlador modular de efectos visuales (VFX) en cliente: despacha efectos de habilidades por personaje,
+-- proyectiles de ataque básico, estelas de Dash (ej. Equipo de Maniobras 3D) y números flotantes de daño.
+-- Propietario: Rol 4 (Especialista de UI, Cámara, VFX, Animaciones y Audio).
 
 local TweenService = game:GetService("TweenService")
 
+local LimitlessVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("JJK_Limitless"))
+local FoxNinjaVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("NAR_FoxNinja"))
+
 local VFXController = {}
+
+local basicProjectiles: { [number]: BasePart } = {}
+
+local function getVfxFolder(): Folder
+	local existing = workspace:FindFirstChild("ClientVFX")
+	if existing and existing:IsA("Folder") then
+		return existing
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "ClientVFX"
+	folder.Parent = workspace
+	return folder
+end
 
 -- Genera una estela rápida de viento/gas al ejecutar un Dash de movilidad
 function VFXController.SpawnDashTrail(origin: Vector3, direction: Vector3, distance: number)
@@ -13,12 +29,13 @@ function VFXController.SpawnDashTrail(origin: Vector3, direction: Vector3, dista
 	trail.Name = "DashGasTrailVFX"
 	trail.Anchored = true
 	trail.CanCollide = false
+	trail.CastShadow = false
 	trail.Material = Enum.Material.Neon
 	trail.Color = Color3.fromRGB(215, 240, 255)
 	trail.Transparency = 0.35
 	trail.Size = Vector3.new(1.8, 1.2, distance)
 	trail.CFrame = CFrame.lookAt(origin + direction * (distance * 0.5), origin + direction * distance)
-	trail.Parent = workspace
+	trail.Parent = getVfxFolder()
 
 	local tween = TweenService:Create(
 		trail,
@@ -29,6 +46,183 @@ function VFXController.SpawnDashTrail(origin: Vector3, direction: Vector3, dista
 	tween.Completed:Connect(function()
 		trail:Destroy()
 	end)
+end
+
+-- Proyectil ligero para el ataque básico (click izquierdo)
+function VFXController.SpawnBasicAttack(
+	castId: number,
+	origin: Vector3,
+	direction: Vector3,
+	speed: number,
+	range: number,
+	color: Color3
+)
+	local bolt = Instance.new("Part")
+	bolt.Name = "BasicAttackBoltVFX"
+	bolt.Anchored = true
+	bolt.CanCollide = false
+	bolt.CastShadow = false
+	bolt.Material = Enum.Material.Neon
+	bolt.Color = color
+	bolt.Size = Vector3.new(1.1, 0.7, 2.8)
+	bolt.CFrame = CFrame.lookAt(origin, origin + direction)
+	bolt.Parent = getVfxFolder()
+	basicProjectiles[castId] = bolt
+
+	local duration = range / math.max(1, speed)
+	local targetCF = CFrame.lookAt(origin + direction * range, origin + direction * (range + 4))
+	local tween = TweenService:Create(
+		bolt,
+		TweenInfo.new(duration, Enum.EasingStyle.Linear),
+		{ CFrame = targetCF, Transparency = 0.7 }
+	)
+	tween:Play()
+	tween.Completed:Connect(function()
+		if basicProjectiles[castId] == bolt then
+			basicProjectiles[castId] = nil
+		end
+		if bolt.Parent then
+			bolt:Destroy()
+		end
+	end)
+end
+
+function VFXController.SpawnBasicImpact(castId: number, position: Vector3)
+	local existing = basicProjectiles[castId]
+	local color = Color3.fromRGB(120, 200, 255)
+	if existing then
+		color = existing.Color
+		basicProjectiles[castId] = nil
+		if existing.Parent then
+			existing:Destroy()
+		end
+	end
+
+	local spark = Instance.new("Part")
+	spark.Name = "BasicImpactVFX"
+	spark.Shape = Enum.PartType.Ball
+	spark.Anchored = true
+	spark.CanCollide = false
+	spark.CastShadow = false
+	spark.Material = Enum.Material.Neon
+	spark.Color = color
+	spark.Size = Vector3.new(1.2, 1.2, 1.2)
+	spark.Position = position
+	spark.Parent = getVfxFolder()
+
+	local pop = TweenService:Create(
+		spark,
+		TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(3.4, 3.4, 3.4), Transparency = 1 }
+	)
+	pop:Play()
+	pop.Completed:Connect(function()
+		spark:Destroy()
+	end)
+end
+
+-- Número flotante de daño sobre el enemigo golpeado
+function VFXController.SpawnDamageNumber(worldPos: Vector3, amount: number)
+	local anchor = Instance.new("Part")
+	anchor.Name = "DamageNumberAnchor"
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+	anchor.Position = worldPos + Vector3.new(math.random(-15, 15) / 10, 0, math.random(-15, 15) / 10)
+	anchor.Parent = getVfxFolder()
+
+	local gui = Instance.new("BillboardGui")
+	gui.Size = if amount >= 120 then UDim2.new(0, 120, 0, 44) else UDim2.new(0, 90, 0, 34)
+	gui.AlwaysOnTop = true
+	gui.Parent = anchor
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = "-" .. tostring(amount)
+	lbl.TextColor3 = if amount >= 120
+		then Color3.fromRGB(225, 125, 255)
+		else Color3.fromRGB(255, 235, 95)
+	lbl.TextStrokeTransparency = 0.15
+	lbl.Font = Enum.Font.GothamBlack
+	lbl.TextScaled = true
+	lbl.Parent = gui
+
+	local rise = TweenService:Create(
+		anchor,
+		TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Position = anchor.Position + Vector3.new(0, 3.5, 0) }
+	)
+	local fade = TweenService:Create(
+		lbl,
+		TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ TextTransparency = 1, TextStrokeTransparency = 1 }
+	)
+	rise:Play()
+	fade:Play()
+	rise.Completed:Connect(function()
+		anchor:Destroy()
+	end)
+end
+
+-- Enrutador de eventos del Remote AbilityEffect (solo efectos visuales; cooldowns/rechazos los maneja UI)
+function VFXController.HandleEffect(kind: string, data: { [string]: any })
+	if kind == "Hit" then
+		VFXController.SpawnDamageNumber(data.Position, data.Damage)
+		return
+	elseif kind == "Dash" then
+		VFXController.SpawnDashTrail(data.Origin, data.Direction, data.Distance or 22)
+		return
+	elseif kind == "Dodge" then
+		FoxNinjaVFX.SpawnSubstitutionDodge(data.Position)
+		return
+	elseif kind == "ClonePoof" then
+		FoxNinjaVFX.SpawnSmokePuff(data.Position, data.Spawn == true)
+		return
+	end
+
+	local abilityId = data.AbilityId
+	if data.Kind == "BasicAttack" and kind == "Cast" then
+		VFXController.SpawnBasicAttack(
+			data.CastId or 0,
+			data.Origin,
+			data.Direction,
+			data.Speed,
+			data.Range,
+			data.Color or Color3.fromRGB(120, 200, 255)
+		)
+	elseif kind == "Impact" and basicProjectiles[data.CastId or -1] then
+		VFXController.SpawnBasicImpact(data.CastId, data.Position)
+	elseif abilityId == "LapseBlue" and kind == "Cast" then
+		LimitlessVFX.SpawnBlue(data.Position, data.Radius, data.Duration)
+	elseif abilityId == "ReversalRed" then
+		if kind == "Cast" then
+			LimitlessVFX.SpawnRedProjectile(data.CastId or 0, data.Origin, data.Direction, data.Speed, data.Range)
+		elseif kind == "Impact" then
+			LimitlessVFX.SpawnRedImpact(data.CastId or 0, data.Position, data.Radius, data.Converged == true)
+		end
+	elseif abilityId == "HollowPurple" then
+		if kind == "Charge" then
+			LimitlessVFX.SpawnPurpleCharge(data.Position, data.Direction, data.Duration)
+		elseif kind == "Cast" then
+			LimitlessVFX.SpawnPurpleCast(data.Origin, data.Direction, data.Speed, data.Range, data.Radius)
+		end
+	elseif abilityId == "Rasengan" then
+		if kind == "Cast" then
+			FoxNinjaVFX.SpawnRasenganCharge(
+				data.CasterUserId or 0,
+				data.Origin,
+				data.Direction,
+				data.Duration or 0.36,
+				data.Odama == true
+			)
+		elseif kind == "Impact" then
+			FoxNinjaVFX.SpawnRasenganImpact(data.Position, data.Radius or 9.5, data.Odama == true)
+		end
+	elseif abilityId == "KuramaMode" and kind == "Cast" then
+		FoxNinjaVFX.SpawnKuramaActivation(data.Position)
+	end
 end
 
 return VFXController

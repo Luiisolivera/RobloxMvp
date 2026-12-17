@@ -18,13 +18,12 @@
      1. **Dominio Maldito (*Jujutsu Kaisen*)**
      2. **Planeta Devastado (*Dragon Ball*)**
      3. **Mazmorra de Maná (*Black Clover*)**
-3. **Incursión de 10 Rondas (Pisos):**
-   - **Pisos 1–3:** Salas procedurales de combate contra enemigos comunes/élites del universo + posibles misiones secundarias.
-   - **Piso 4:** **Primer Minijefe** + Tienda Entre Salas.
-   - **Pisos 5–6:** Salas procedurales con mayor densidad de élites y misiones secundarias.
-   - **Piso 7:** **Segundo Minijefe** + Tienda Entre Salas.
-   - **Pisos 8–9:** Salas de alta intensidad previas al clímax + última Tienda Entre Salas.
-   - **Piso 10:** **Jefe Final del Universo** con mecánicas únicas de su personaje.
+3. **Incursión de 5 Salas (4 Antesalas + Sala del Jefe Final):**
+   - **Antesala 1:** Sala procedural de combate contra enemigos comunes/élites (nivelación natural a **Nivel 4**) + Tienda Entre Salas.
+   - **Antesala 2:** Sala procedural + **Primer Minijefe** (nivelación natural a **Nivel 8**) + Tienda Entre Salas.
+   - **Antesala 3:** Sala procedural con mayor densidad de enemigos (nivelación natural a **Nivel 11**) + Tienda Entre Salas.
+   - **Antesala 4:** Sala procedural de alta intensidad + **Segundo Minijefe** (calibrada para alcanzar **Nivel 15** con todas las habilidades maxeadas) + última Tienda Entre Salas.
+   - **Sala 5 (Jefe Final):** **Jefe Final del Universo** contra el escuadrón en **Nivel 15** con su kit completo y Aumentos comprados.
 4. **Resolución de la Run:**
    - Al morir todo el equipo o derrotar al Jefe Final, se reinician el nivel de run, el `Oro` y los ítems temporales, pero todos los jugadores **conservan sus `Fragmentos Dimensionales`** para gastar en el Lobby.
 
@@ -32,19 +31,22 @@
 
 ## 3. Sistema de Personajes y Combate
 
-### Estructura de Kit por Personaje
+### Estructura de Kit por Personaje (Sistema Estilo Dota 2)
 Cada héroe cuenta con:
-- **Pasiva (`Passive`):** Efecto automático que define su estilo de juego.
-- **Habilidad Normal 1 (`Skill1` — Click Izquierdo / `Q`):** Herramienta principal de daño constante y bajo enfriamiento.
-- **Habilidad Normal 2 (`Skill2` — `E`):** Control de masas, movilidad táctica o daño en área de enfriamiento medio.
-- **Definitiva (`Ultimate` — `R`):** Técnica icónica de alto impacto y enfriamiento largo.
-- **Subida de Nivel en Run:** En cada piso superado el personaje sube de nivel (Nivel 1 → Nivel 10), incrementando su Vida Máxima y Poder de Ataque base.
+- **Habilidad Innata (`Innate`):** Activa desde el Nivel 1 sin gastar puntos y **mejora automáticamente con cada nivel de héroe** (ej. *Seis Ojos*: reduce el coste de maná de 10% en Nv. 1 hasta 34.5% en Nv. 15).
+- **Ataque Básico (`BasicAttack` — Click Izquierdo):** Disparo/golpe base sin coste de maná disponible desde el inicio.
+- **Pasiva (`Passive` — 4 rangos, sube con `Ctrl+F`):** Efecto automático que escala por rangos (ej. *Infinito*: ralentiza movimiento y ataque en radio creciente).
+- **Habilidad Normal 1 (`Skill1` — `Q`, 4 rangos, sube con `Ctrl+Q`):** Herramienta principal de control o daño constante.
+- **Habilidad Normal 2 (`Skill2` — `E`, 4 rangos, sube con `Ctrl+E`):** Control de masas, repulsión/movilidad o explosión táctica.
+- **Definitiva (`Ultimate` — `R`, 3 rangos en niveles 4/8/12, sube con `Ctrl+R`):** Técnica icónica de alto impacto.
+- **Progresión en Run (Nivel 1 → Nivel 15):** Matar enemigos y despejar cada una de las 4 Antesalas otorga XP; cada nivel concede **1 Punto de Habilidad** (15 puntos totales = `4 + 4 + 4 + 3`, permitiendo enfrentar al Jefe Final con todo el kit maxeado), además de escalar Vida Máxima, Maná Máximo, Regeneración de Maná y Poder de Habilidad.
+- **Aumentos del Héroe (`Definitions/Augments.luau`):** Mejoras exclusivas de cada personaje estilo *Dota 2* compradas con `Oro` en la Tienda Entre Salas (ej. *Seis Ojos: Claridad*, *Seis Ojos: Eficiencia*, *Convergencia Azul-Rojo*).
 
 ### Plantel Base del MVP (10 Personajes — >= 3 por Universo)
 Definidos en `src/shared/Definitions/Characters.luau`:
 - **Jujutsu Kaisen (4):**
   1. `JJK_Vessel` — *Recipiente Maldito* (Pasiva: Destello Negro | Puño Divergente | Onda de Impacto | Ráfaga de Destello Negro).
-  2. `JJK_Limitless` — *Hechicero del Infinito* (Pasiva: Barrera del Infinito | Atracción Azul | Repulsión Roja | Vacío Púrpura).
+  2. `JJK_Limitless` — *Hechicero del Infinito* (**Implementado completo** — Innata: Seis Ojos | Básico: Pulso Maldito | Pasiva: Infinito | Skill1: Azul | Skill2: Rojo | Ultimate: Púrpura).
   3. `JJK_Shadows` — *Domador de Diez Sombras* (Pasiva: Paso Sombrío | Lobos de Jade | Descarga de Nue | Jardín Quimera Sombrío).
   4. `JJK_StrawDoll` — *Hechicera de Resonancia* (Pasiva: Clavos Malditos | Ráfaga de Clavos | Horquilla Explosiva | Resonancia Letal).
 - **Dragon Ball (3):**
@@ -55,6 +57,8 @@ Definidos en `src/shared/Definitions/Characters.luau`:
   8. `BC_AntiMagic` — *Caballero de Antimagia* (Pasiva: Determinación Sin Maná | Corte de Antimagia | Embestida del Toro Negro | Divisor Negro).
   9. `BC_WindSpirit` — *Elegido del Viento* (Pasiva: Bendición de Bell | Hoz de Viento | Tornado Ascendente | Tormenta Espiritual).
   10. `BC_DarkSlash` — *Capitán de la Oscuridad* (Pasiva: Lectura de Ki | Tajo Oscuro | Agujero Negro | Corte Dimensional: Equinoccio).
+- **Naruto (Héroe #2 Implementado):**
+  11. `NAR_FoxNinja` — *Shinobi del Zorro* (**Implementado completo** — Innata: Vitalidad del Zorro `+2.0 → +9.7 HP/s` | Básico: Kunai de Chakra | Pasiva: Sustitución `5%/10%/12%/16%` esquiva | Skill1: Clones de Sombra `1/2/3/4` al `20%` daño y `10%` vida | Skill2: Rasengan con carga/arrastre y explosión | Ultimate: Modo Kurama `+35%/+55%/+80%` potencia total).
 
 ---
 

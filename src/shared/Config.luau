@@ -11,16 +11,49 @@ Config.Game = {
 	BaseWalkSpeed = 20,
 }
 
--- Personaje simple con 1 sola habilidad principal
-Config.Ability = {
+-- [Cambio documentado — Rol 2, Héroe Gojo] La antigua habilidad única de demo ("Corte Dimensional")
+-- se reemplaza por el sistema de héroes: ataque básico + Pasiva + Skill1 + Skill2 + Ultimate + Innata.
+
+-- Ataque básico por defecto para personajes que aún no definen BasicAttack propio
+Config.DefaultBasicAttack = {
+	Id = "DimensionalStrike",
 	Name = "Corte Dimensional",
-	KeyHint = "E / Click",
-	BaseDamage = 28,
-	BaseCooldown = 1.25,
-	ProjectileSpeed = 95,
-	ProjectileRange = 85,
-	HitRadius = 7.5,
-	Knockback = 24,
+	Damage = 16,
+	Cooldown = 0.5,
+	Range = 55,
+	ProjectileSpeed = 110,
+	HitRadius = 5,
+	Color = Color3.fromRGB(90, 210, 255),
+}
+
+-- Progresión del héroe dentro de la run (nivel 1 -> 15, 1 punto de habilidad por nivel)
+Config.Hero = {
+	DefaultCharacterId = "JJK_Limitless", -- Temporal hasta que Rol 1 conecte la selección de héroe
+	MaxLevel = 15,
+	-- Valores por defecto si el personaje no define maná propio
+	DefaultBaseMana = 250,
+	DefaultManaPerLevel = 20,
+	DefaultManaRegen = 5,
+	DefaultManaRegenPerLevel = 0.4,
+	DefaultPowerPerLevel = 0.05,
+	-- Requisitos de nivel por rango (regla de Dota adaptada a 15 niveles)
+	BasicRequiredLevels = { 1, 3, 5, 7 },
+	UltimateRequiredLevels = { 4, 8, 12 },
+	-- Experiencia: XP necesaria para pasar del nivel L al L+1 = Base + PerLevel * (L - 1)
+	XpToNextBase = 100,
+	XpToNextPerLevel = 15,
+	XpPerCommonKill = 40,
+	XpPerBossKill = 160,
+	XpPerRoomClear = 80,
+	XpRoomScale = 0.25, -- +25% de XP por cada antesala superada
+	-- Nivel mínimo garantizado al limpiar cada antesala (la 4ª deja a todos en nivel 15 para el Jefe Final)
+	MinLevelAfterRoom = { 4, 8, 11, 15 },
+	-- Resistencia a control de masas por tipo de enemigo (1 = efecto completo)
+	CrowdControl = {
+		Common = { Slow = 1.0, Pull = 1.0, Knockback = 1.0 },
+		Elite = { Slow = 0.75, Pull = 0.5, Knockback = 0.6 },
+		Boss = { Slow = 0.5, Pull = 0.0, Knockback = 0.25 },
+	},
 }
 
 -- Configuración de Rondas y Enemigos

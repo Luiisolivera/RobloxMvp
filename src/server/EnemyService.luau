@@ -6,11 +6,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local AssetRegistry = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("AssetRegistry"))
+local VorakController = require(script.Parent:WaitForChild("VorakController"))
 
 local EnemyService = {}
 
 local enemiesFolder: Folder
 local activeEnemies: { Model } = {}
+local activeVorakBosses: { VorakController.VorakInstance } = {}
 
 local function getEnemiesFolder(): Folder
 	if not enemiesFolder or not enemiesFolder.Parent then
@@ -81,7 +83,7 @@ local function prepareTemplateEnemy(
 	spawnPos: Vector3,
 	maxHealth: number,
 	walkSpeed: number
-): (Model, BasePart, BasePart, Humanoid)?
+): (Model?, BasePart?, BasePart?, Humanoid?)
 	local model = template:Clone()
 	model.Name = modelName
 
@@ -89,7 +91,7 @@ local function prepareTemplateEnemy(
 	local root = (model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart) :: BasePart?
 	if not humanoid or not root or not root:IsA("BasePart") then
 		model:Destroy()
-		return nil
+		return nil, nil, nil, nil
 	end
 
 	local headPart = model:FindFirstChild("Head")
@@ -255,6 +257,11 @@ function EnemyService.SpawnEnemy(
 
 	model.PrimaryPart = root
 	model.Parent = getEnemiesFolder()
+	-- [Cambio documentado — Rol 2, Héroe Gojo] Fijar la autoridad de red en el servidor evita saltos visuales
+	-- al desplazar enemigos con habilidades de control (Atracción Azul / Repulsión Roja).
+	pcall(function()
+		root:SetNetworkOwner(nil)
+	end)
 	table.insert(activeEnemies, model)
 
 	local dead = false
@@ -276,9 +283,20 @@ function EnemyService.SpawnEnemy(
 	end)
 
 	-- Bucle de IA (perseguir al jugador más cercano y atacar cuerpo a cuerpo)
+	-- [Cambio documentado — Rol 2, Héroe Gojo] Lee atributos escritos por StatusEffects:
+	--   SpeedMult (0..1), AttackSpeedMult (0..1), DisplacedUntil (os.clock).
 	task.spawn(function()
 		local lastAttack = 0
 		while model.Parent and humanoid.Health > 0 do
+			local speedMult = math.clamp((model:GetAttribute("SpeedMult") :: number?) or 1, 0.05, 2)
+			humanoid.WalkSpeed = stats.WalkSpeed * speedMult
+
+			local displacedUntil = (model:GetAttribute("DisplacedUntil") :: number?) or 0
+			if os.clock() < displacedUntil then
+				task.wait(0.1)
+				continue
+			end
+
 			local nearestChar: Model? = nil
 			local nearestDist = math.huge
 
@@ -298,6 +316,24 @@ function EnemyService.SpawnEnemy(
 				end
 			end
 
+			-- [Cambio documentado — Rol 2, Héroe Naruto] También considerar aliados invocados (ej. Clones de Sombra)
+			local alliesFolder = workspace:FindFirstChild("ActiveAllies")
+			if alliesFolder then
+				for _, ally in ipairs(alliesFolder:GetChildren()) do
+					if ally:IsA("Model") then
+						local aRoot = ally:FindFirstChild("HumanoidRootPart") :: BasePart?
+						local aHum = ally:FindFirstChildOfClass("Humanoid")
+						if aRoot and aHum and aHum.Health > 0 then
+							local d = (aRoot.Position - root.Position).Magnitude
+							if d < nearestDist then
+								nearestDist = d
+								nearestChar = ally
+							end
+						end
+					end
+				end
+			end
+
 			if nearestChar then
 				local targetRoot = nearestChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 				local targetHum = nearestChar:FindFirstChildOfClass("Humanoid")
@@ -307,9 +343,23 @@ function EnemyService.SpawnEnemy(
 					else
 						humanoid:MoveTo(root.Position)
 						local now = os.clock()
-						if now - lastAttack >= stats.AttackCooldown then
+						local atkSpeedMult = math.clamp((model:GetAttribute("AttackSpeedMult") :: number?) or 1, 0.1, 2)
+						local effectiveAttackCooldown = stats.AttackCooldown / atkSpeedMult
+						if now - lastAttack >= effectiveAttackCooldown then
 							lastAttack = now
-							targetHum:TakeDamage(attackDamage)
+							-- [Cambio documentado — Rol 2, Héroe Naruto] Probabilidad de esquivar (Pasiva Sustitución)
+							local dodgeChance = (nearestChar:GetAttribute("DodgeChance") :: number?) or 0
+							if dodgeChance > 0 and math.random() < dodgeChance then
+								local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+								local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
+								if effectRemote and effectRemote:IsA("RemoteEvent") then
+									effectRemote:FireAllClients("Dodge", {
+										Position = targetRoot.Position,
+									})
+								end
+							else
+								targetHum:TakeDamage(attackDamage)
+							end
 							-- Flash visual de ataque
 							if core then
 								core.Color = Color3.fromRGB(255, 255, 255)
@@ -342,17 +392,57 @@ function EnemyService.SpawnEnemy(
 	return model
 end
 
+-- Spawnea a Vorak, el Soberano de Ceniza dentro de ActiveEnemies e integra sus recompensas y ciclo de vida
+function EnemyService.SpawnVorakBoss(
+	spawnPos: Vector3,
+	onPlayerReward: ((player: Player, rewards: { Gold: number, Fragments: number, Xp: number }) -> ())?,
+	onDied: (enemy: Model, isBoss: boolean) -> ()
+): Model
+	local instance: VorakController.VorakInstance
+	instance = VorakController.Spawn({
+		SpawnPosition = spawnPos,
+		Parent = getEnemiesFolder(),
+		OnPlayerReward = onPlayerReward,
+		OnDied = function(bossModel: Model)
+			local enemyIdx = table.find(activeEnemies, bossModel)
+			if enemyIdx then
+				table.remove(activeEnemies, enemyIdx)
+			end
+			local vorakIdx = table.find(activeVorakBosses, instance)
+			if vorakIdx then
+				table.remove(activeVorakBosses, vorakIdx)
+			end
+			onDied(bossModel, true)
+		end,
+	})
+
+	table.insert(activeEnemies, instance.Model)
+	table.insert(activeVorakBosses, instance)
+	return instance.Model
+end
+
 function EnemyService.GetActiveEnemies(): { Model }
 	return activeEnemies
 end
 
 function EnemyService.ClearAll()
+	for i = #activeVorakBosses, 1, -1 do
+		local vorakInst = activeVorakBosses[i]
+		if vorakInst then
+			vorakInst.Destroy()
+		end
+		table.remove(activeVorakBosses, i)
+	end
 	for i = #activeEnemies, 1, -1 do
 		local enemy = activeEnemies[i]
 		if enemy and enemy.Parent then
 			enemy:Destroy()
 		end
 		table.remove(activeEnemies, i)
+	end
+	local alliesFolder = workspace:FindFirstChild("ActiveAllies")
+	if alliesFolder then
+		alliesFolder:ClearAllChildren()
 	end
 end
 

@@ -1,0 +1,105 @@
+--!strict
+-- Utilidades de combate en servidor: búsqueda de enemigos, distancias en el plano y simulación de proyectiles
+-- (solo hitbox; el render del proyectil ocurre en el cliente vía VFXController).
+-- Propietario: Rol 2 (Combate, Héroes e Ítems Anime).
+
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+local CombatUtil = {}
+
+-- Radio extra de impacto para jefes (son más grandes)
+CombatUtil.BOSS_HIT_BONUS = 2.5
+
+function CombatUtil.GetRoot(model: Model): BasePart?
+	local root = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+	if root and root:IsA("BasePart") then
+		return root
+	end
+	return nil
+end
+
+function CombatUtil.IsAlive(model: Model): boolean
+	if not model.Parent then
+		return false
+	end
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	return hum ~= nil and hum.Health > 0
+end
+
+function CombatUtil.IsBoss(model: Model): boolean
+	return model:GetAttribute("IsBoss") == true
+end
+
+function CombatUtil.Flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+function CombatUtil.FlatDistance(a: Vector3, b: Vector3): number
+	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+end
+
+-- Limita un punto del cursor al alcance máximo desde el origen (en el plano horizontal)
+function CombatUtil.ClampToRange(origin: Vector3, target: Vector3, range: number): Vector3
+	local offset = Vector3.new(target.X - origin.X, 0, target.Z - origin.Z)
+	if offset.Magnitude > range then
+		offset = offset.Unit * range
+	end
+	return Vector3.new(origin.X + offset.X, origin.Y, origin.Z + offset.Z)
+end
+
+-- Mantiene una posición dentro de la arena circular actual
+function CombatUtil.ClampToArena(pos: Vector3, margin: number): Vector3
+	local center = Config.Game.ArenaCenter
+	local offset = Vector3.new(pos.X - center.X, 0, pos.Z - center.Z)
+	local maxRadius = Config.Game.ArenaRadius - margin
+	if offset.Magnitude > maxRadius then
+		offset = offset.Unit * maxRadius
+	end
+	return Vector3.new(center.X + offset.X, pos.Y, center.Z + offset.Z)
+end
+
+-- Devuelve los enemigos vivos cuyo centro está dentro del radio (en el plano)
+function CombatUtil.GetEnemiesInRadius(enemies: { Model }, center: Vector3, radius: number): { Model }
+	local result: { Model } = {}
+	for _, enemy in ipairs(enemies) do
+		if CombatUtil.IsAlive(enemy) then
+			local root = CombatUtil.GetRoot(enemy)
+			if root then
+				local r = radius + (if CombatUtil.IsBoss(enemy) then CombatUtil.BOSS_HIT_BONUS else 0)
+				if CombatUtil.FlatDistance(root.Position, center) <= r then
+					table.insert(result, enemy)
+				end
+			end
+		end
+	end
+	return result
+end
+
+-- Simula un proyectil en línea recta por pasos. `onStep(pos)` devuelve true para detenerlo.
+-- Devuelve la posición final donde se detuvo.
+function CombatUtil.SimulateProjectile(
+	origin: Vector3,
+	direction: Vector3,
+	speed: number,
+	range: number,
+	onStep: (pos: Vector3) -> boolean
+): Vector3
+	local traveled = 0
+	local pos = origin
+	while traveled < range do
+		pos = origin + direction * traveled
+		if onStep(pos) then
+			return pos
+		end
+		local dt = RunService.Heartbeat:Wait()
+		traveled += speed * dt
+	end
+	pos = origin + direction * range
+	onStep(pos)
+	return pos
+end
+
+return CombatUtil
