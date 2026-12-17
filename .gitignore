@@ -1,0 +1,19 @@
+# Archivos locales y binarios temporales de Roblox Studio
+*.rbxl.lock
+*.rbxlx.lock
+RiftDemo.rbxlx
+SalvandoDimensiones_Offline.rbxlx
+
+# Gestores de paquetes Luau (se regeneran con wally / aftman / rokit si se usan)
+/Packages/
+/ServerPackages/
+/DevPackages/
+sourcemap.json
+
+# Entorno Python / Sistema Operativo / Editores
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
