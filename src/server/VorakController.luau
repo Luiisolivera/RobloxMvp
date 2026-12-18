@@ -5,7 +5,6 @@
 -- workspace:GetPartBoundsInBox + OverlapParams (daño único por jugador por golpe),
 -- poses procedurales por Motor6D y limpieza determinista de hilos/eventos al morir.
 
-local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,6 +12,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local VorakConfig = require(Shared:WaitForChild("VorakConfig"))
 local VorakBuilder = require(script.Parent:WaitForChild("VorakBuilder"))
+local NpcMovement = require(script.Parent.Services.NpcMovement)
 
 export type BossState = "Idle" | "Chase" | "Telegraph" | "Attack" | "Recovery" | "PhaseTransition" | "Dead"
 
@@ -111,6 +111,9 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 	-- ESTADO INTERNO Y REGISTRO DE LIMPIEZA DETERMINISTA
 	--------------------------------------------------------------------
 	local spawnOrigin = hrp.Position
+	local facing = NpcMovement.CreateFacing(hrp)
+	local navigator = NpcMovement.CreateNavigator(model, humanoid, hrp,
+		VorakConfig.Stats.PathAgentRadius, VorakConfig.Stats.PathAgentHeight, false)
 	local currentState: BossState = "Idle"
 	local currentPhase = 1
 	local triggeredPhases: { [number]: boolean } = {
@@ -275,31 +278,6 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 		return list
 	end
 
-	-- Comprueba si hay línea de visión directa hacia el objetivo sin muros sólidos de por medio
-	local function hasLineOfSight(targetChar: Model, targetRoot: BasePart): boolean
-		local losParams = RaycastParams.new()
-		losParams.FilterType = Enum.RaycastFilterType.Exclude
-		losParams.RespectCanCollide = true
-
-		local excludeList: { Instance } = { model, targetChar }
-		local enemiesFolder = workspace:FindFirstChild("ActiveEnemies")
-		if enemiesFolder then
-			table.insert(excludeList, enemiesFolder)
-		end
-		local alliesFolder = workspace:FindFirstChild("ActiveAllies")
-		if alliesFolder then
-			table.insert(excludeList, alliesFolder)
-		end
-		losParams.FilterDescendantsInstances = excludeList
-
-		local delta = targetRoot.Position - hrp.Position
-		if delta.Magnitude <= 1.5 then
-			return true
-		end
-		local hit = workspace:Raycast(hrp.Position, delta, losParams)
-		return hit == nil
-	end
-
 	--------------------------------------------------------------------
 	-- ANIMACIONES OPCIONALES Y POSES PROCEDURALES CON MOTOR6D
 	--------------------------------------------------------------------
@@ -363,9 +341,10 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 			chainLinkOffset = CFrame.Angles(math.sin(t * 1.8) * 0.05, 0, math.rad(4))
 		elseif currentState == "Chase" then
 			local velFlat = Vector3.new(hrp.AssemblyLinearVelocity.X, 0, hrp.AssemblyLinearVelocity.Z).Magnitude
-			walkCycleTime += dt * math.max(3.5, velFlat * 0.42)
-			local swing = math.sin(walkCycleTime) * 0.52
-			local bob = math.abs(math.cos(walkCycleTime)) * 0.35
+			walkCycleTime += dt * velFlat * 0.52
+			local stride = math.clamp(velFlat / VorakConfig.Stats.WalkSpeed, 0, 1)
+			local swing = math.sin(walkCycleTime) * 0.52 * stride
+			local bob = math.abs(math.cos(walkCycleTime)) * 0.35 * stride
 
 			rootOffset = CFrame.new(0, bob, 0) * CFrame.Angles(math.rad(-5), math.sin(walkCycleTime) * 0.06, 0)
 			rLegOffset = CFrame.Angles(-swing, 0, 0)
@@ -451,11 +430,6 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 			lerpMotor(cm, chainLinkOffset, poseAlpha)
 		end
 
-		-- Fijar orientación en el plano horizontal durante Telegraph, Attack y Recovery
-		if currentState == "Telegraph" or currentState == "Attack" or currentState == "Recovery" then
-			local pos = hrp.Position
-			hrp.CFrame = CFrame.lookAt(pos, pos + lockedFacingDir)
-		end
 	end
 
 	--------------------------------------------------------------------
@@ -583,7 +557,8 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 		humanoid.AutoRotate = false
 		humanoid.WalkSpeed = 0
 		humanoid:MoveTo(hrp.Position)
-		hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + lockedFacingDir)
+		navigator.Stop()
+		NpcMovement.Face(facing, lockedFacingDir)
 
 		-- Precalcular la geometría exacta que compartirán el telégrafo en cliente y la hitbox en servidor
 		local serverNow = workspace:GetServerTimeNow()
@@ -780,6 +755,7 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 			end
 
 			activeAttackId = nil
+			facing.Enabled = false
 			humanoid.AutoRotate = true
 			stateActionThread = nil
 
@@ -903,6 +879,8 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 			return
 		end
 		cleanedUp = true
+		navigator.Destroy()
+		facing.Enabled = false
 
 		if activeMarkerConn then
 			activeMarkerConn:Disconnect()
@@ -941,6 +919,8 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 
 		setInvulnerable(false)
 		setState("Dead")
+		navigator.Destroy()
+		facing.Enabled = false
 		humanoid.WalkSpeed = 0
 		humanoid:MoveTo(hrp.Position)
 		playOptionalAnimation("Death")
@@ -1024,89 +1004,43 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 		updateProceduralPose(dt)
 	end))
 
-	-- Bucle de navegación y decisión para los estados Idle y Chase
-	local cachedWaypoints: { PathWaypoint } = {}
-	local currentWaypointIdx = 1
-	local nextPathRecalcAt = 0
-
-	spawnTracked(function()
-		while model.Parent and currentState ~= "Dead" do
-			if currentState == "Idle" then
-				humanoid.WalkSpeed = 0
-				local aggroTargets = getAlivePlayersInRadius(VorakConfig.Stats.AggroRadius)
-				if #aggroTargets > 0 then
-					cachedWaypoints = {}
-					setState("Chase")
-				end
-			elseif currentState == "Chase" then
-				local speedMult = math.clamp((model:GetAttribute("SpeedMult") :: number?) or 1.0, 0.2, 2.0)
-				humanoid.WalkSpeed = VorakConfig.Stats.WalkSpeed * speedMult
-				humanoid.AutoRotate = true
-
-				local targets = getAlivePlayersInRadius(VorakConfig.Stats.DisengageRadius)
-				if #targets == 0 then
-					-- Todos murieron o se alejaron: volver limpiamente a Idle
-					cachedWaypoints = {}
-					humanoid.WalkSpeed = 0
-					humanoid:MoveTo(hrp.Position)
-					setState("Idle")
-				else
-					local primary = targets[1]
-					local chosenAttack = selectReadyAttack(primary.Distance)
-
-					if chosenAttack then
-						cachedWaypoints = {}
-						startAttackSequence(chosenAttack, primary.Root)
-					else
-						-- Navegación: movimiento directo con línea de visión o PathfindingService cada 0.4-0.6 s
-						if hasLineOfSight(primary.Character, primary.Root) then
-							cachedWaypoints = {}
-							humanoid:MoveTo(primary.Root.Position)
-						else
-							local now = os.clock()
-							if now >= nextPathRecalcAt or #cachedWaypoints == 0 then
-								local interval = VorakConfig.Stats.PathRecalcMin
-									+ math.random() * (VorakConfig.Stats.PathRecalcMax - VorakConfig.Stats.PathRecalcMin)
-								nextPathRecalcAt = now + interval
-
-								local path = PathfindingService:CreatePath({
-									AgentRadius = VorakConfig.Stats.PathAgentRadius,
-									AgentHeight = VorakConfig.Stats.PathAgentHeight,
-									AgentCanJump = false,
-								})
-								local ok = pcall(function()
-									path:ComputeAsync(hrp.Position, primary.Root.Position)
-								end)
-
-								if ok and path.Status == Enum.PathStatus.Success then
-									cachedWaypoints = path:GetWaypoints()
-									currentWaypointIdx = if #cachedWaypoints >= 2 then 2 else 1
-								else
-									cachedWaypoints = {}
-								end
-							end
-
-							local wp = cachedWaypoints[currentWaypointIdx]
-							if wp then
-								if flatDistance(hrp.Position, wp.Position) <= VorakConfig.Stats.WaypointReachDistance then
-									currentWaypointIdx += 1
-									wp = cachedWaypoints[currentWaypointIdx]
-								end
-							end
-
-							if wp then
-								humanoid:MoveTo(wp.Position)
-							else
-								humanoid:MoveTo(primary.Root.Position)
-							end
-						end
-					end
-				end
-			end
-
-			task.wait(VorakConfig.Stats.StateTickInterval)
+	-- IA a frecuencia fija; la pose y la física se actualizan por separado.
+	local nextThink = 0
+	registerConnection(RunService.Heartbeat:Connect(function()
+		local now = os.clock()
+		if now < nextThink or (currentState ~= "Idle" and currentState ~= "Chase") then
+			return
 		end
-	end)
+		nextThink = now + 0.12
+		local radius = if currentState == "Idle" then VorakConfig.Stats.AggroRadius else VorakConfig.Stats.DisengageRadius
+		local targets = getAlivePlayersInRadius(radius)
+		local primary = targets[1]
+		if not primary then
+			navigator.Stop()
+			humanoid.WalkSpeed = 0
+			if currentState ~= "Idle" then
+				setState("Idle")
+			end
+			return
+		end
+		if now < ((model:GetAttribute("DisplacedUntil") :: number?) or 0) then
+			navigator.Stop()
+			return
+		end
+		if currentState == "Idle" then
+			setState("Chase")
+		end
+		local speed = VorakConfig.Stats.WalkSpeed * math.clamp((model:GetAttribute("SpeedMult") :: number?) or 1, 0.2, 2)
+		if humanoid.WalkSpeed ~= speed then
+			humanoid.WalkSpeed = speed
+		end
+		local attack = selectReadyAttack(primary.Distance)
+		if attack then
+			startAttackSequence(attack, primary.Root)
+		else
+			navigator.Go(primary.Root.Position, primary.Character)
+		end
+	end))
 
 	-- Anunciar aparición de Vorak a todos los clientes conectados
 	remote:FireAllClients("BossSpawned", {

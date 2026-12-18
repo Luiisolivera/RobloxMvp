@@ -57,10 +57,12 @@ export type UICallbacks = {
 	OnRankUpClicked: (slot: Types.UpgradableSlot) -> (),
 	OnBuyItem: (itemId: string) -> (),
 	OnNextRound: () -> (),
+	OnLeavePreview: () -> (),
 	OnSelectCharacter: (characterId: string) -> (),
 	OnSelectSkin: ((skinId: string) -> ())?,
 	OnSelectUniverse: ((universeId: string) -> ())?,
 	OnCycleVision: (() -> string)?,
+	OnToggleSprint: () -> boolean,
 }
 
 type SkillWidgetRefs = {
@@ -85,6 +87,7 @@ export type HUDHandle = {
 	IsHoldingMobileAttack: () -> boolean,
 	ToggleMinimapExpanded: () -> (),
 	SetVisionButtonText: (label: string) -> (),
+	SetSprinting: (enabled: boolean) -> (),
 	ShowBanner: (msg: string) -> (),
 	StartCooldown: (slot: string, duration: number) -> (),
 	ApplyServerState: (state: { [string]: any }) -> (),
@@ -120,7 +123,7 @@ local function buildPlayableHeroOrder(): { string }
 end
 
 local PLAYABLE_HERO_ORDER = buildPlayableHeroOrder()
-local PLAYABLE_UNIVERSE_ORDER: { Types.UniverseId } = { "JJK", "Naruto" }
+local PLAYABLE_UNIVERSE_ORDER: { Types.UniverseId } = { "BlackClover", "JJK", "Naruto" }
 
 local function addCorner(inst: GuiObject, radius: number, scale: number?): UICorner
 	local c = Instance.new("UICorner")
@@ -360,6 +363,27 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	safeRoot.Parent = screenGui
 	addPadding(safeRoot, 6, 6, 8, 8)
 
+	local leavePreviewBtn = Instance.new("TextButton")
+	leavePreviewBtn.Name = "LeaveDungeonPreview"
+	leavePreviewBtn.AnchorPoint = Vector2.new(0.5, 0)
+	leavePreviewBtn.Position = UDim2.fromScale(0.5, 0.24)
+	leavePreviewBtn.Size = UDim2.new(0.72, 0, 0, 46)
+	leavePreviewBtn.BackgroundColor3 = T.CardBackground
+	leavePreviewBtn.TextColor3 = Color3.new(1, 1, 1)
+	leavePreviewBtn.Font = Enum.Font.GothamBold
+	leavePreviewBtn.TextSize = 16
+	leavePreviewBtn.Text = "Volver al lobby"
+	leavePreviewBtn.Visible = false
+	leavePreviewBtn.Selectable = true
+	leavePreviewBtn.ZIndex = 25
+	leavePreviewBtn.Parent = safeRoot
+	addCorner(leavePreviewBtn, 9)
+	local leaveSize = Instance.new("UISizeConstraint")
+	leaveSize.MinSize = Vector2.new(150, 46)
+	leaveSize.MaxSize = Vector2.new(280, 46)
+	leaveSize.Parent = leavePreviewBtn
+	leavePreviewBtn.Activated:Connect(callbacks.OnLeavePreview)
+
 	-- Estado reactivo del cliente
 	local currentCharId = Config.Hero.DefaultCharacterId
 	local currentSkinId = ""
@@ -543,6 +567,26 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	addStroke(visionBtn, T.AccentBlue, 1, 0.5)
 	local visionBtnScale = Instance.new("UIScale")
 	visionBtnScale.Parent = visionBtn
+
+	local sprintBtn = Instance.new("TextButton")
+	sprintBtn.Name = "SprintToggle"
+	sprintBtn.LayoutOrder = 4
+	sprintBtn.Size = UDim2.fromOffset(106, 44)
+	sprintBtn.BackgroundColor3 = T.CardBackground
+	sprintBtn.TextColor3 = Color3.fromRGB(245, 245, 255)
+	sprintBtn.Text = "Correr"
+	sprintBtn.Font = Enum.Font.GothamBold
+	sprintBtn.TextSize = 14
+	sprintBtn.Visible = false
+	sprintBtn.Parent = rightCluster
+	sprintBtn:AddTag("HudInteractive")
+	addCorner(sprintBtn, 8)
+	addStroke(sprintBtn, T.AccentBlue, 1, 0.5)
+
+	local function setSprinting(enabled: boolean)
+		sprintBtn.Text = if enabled then "Caminar" else "Correr"
+		sprintBtn.BackgroundColor3 = if enabled then Color3.fromRGB(39, 90, 117) else T.CardBackground
+	end
 
 	--------------------------------------------------------------------
 	-- 3. COLUMNA SUPERIOR IZQUIERDA: ESTADO MÓVIL + SELECTOR DE HÉROE EN LOBBY
@@ -2000,6 +2044,11 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			visionBtn.Text = "👁 " .. newLabel
 		end
 	end)
+	sprintBtn.Activated:Connect(function()
+		if not shopFrame.Visible and not noticeFrame.Visible then
+			setSprinting(callbacks.OnToggleSprint())
+		end
+	end)
 
 	local function syncSkillWidgetSet(widgetMap: { [string]: SkillWidgetRefs }, isMobileSet: boolean)
 		local charDef = Characters[currentCharId]
@@ -2163,6 +2212,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		pcDock.Visible = not shouldUseMobile
 		mobileStatusCard.Visible = shouldUseMobile
 		mobileActionCluster.Visible = shouldUseMobile
+		sprintBtn.Visible = preferred == Enum.PreferredInput.Touch
 		minimap.SetMobileMode(shouldUseMobile)
 
 		if shouldUseMobile then
@@ -2246,6 +2296,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		SetVisionButtonText = function(label: string)
 			visionBtn.Text = "👁 " .. label
 		end,
+		SetSprinting = setSprinting,
 
 		ShowBanner = showBanner,
 
@@ -2306,6 +2357,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 			local phase = tostring(state.Phase or "Lobby")
 			currentPhase = phase
+			leavePreviewBtn.Visible = state.InRun == true and (phase == "AwaitingMiniBoss" or phase == "PreviewCleared")
 			local round = tonumber(state.Round) or 1
 			local totalRounds = tonumber(state.TotalRounds) or 5
 			local antechambers = math.max(1, totalRounds - 1)
@@ -2351,7 +2403,9 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 			shopFrame.Visible = (currentInRun and phase == "Shop")
 			if shopFrame.Visible then
-				nextRoundBtn.Text = if round >= antechambers
+				nextRoundBtn.Text = if state.DungeonPrototype and round == 2
+					then "Ir a la sala del minijefe  →"
+					elseif round >= antechambers
 					then "Entrar a la Sala del JEFE FINAL  →"
 					else string.format("Ir a la Antesala %d / %d  →", round + 1, antechambers)
 				rebuildShopCards()
@@ -2380,6 +2434,15 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				progressFill.BackgroundColor3 = T.AccentPrimary
 				progressFill.Size = UDim2.fromScale(math.clamp(killed / total, 0, 1), 1)
 				progressText.Text = string.format("Enemigos: %d / %d", killed, total)
+			elseif phase == "PreviewCleared" then
+				phaseLabel.Text = "RONDA 3 — Megicula derrotada"
+				progressFill.Size = UDim2.fromScale(1, 1)
+				progressText.Text = "Recompensa recibida"
+			elseif phase == "AwaitingMiniBoss" then
+				phaseLabel.Text = "RONDA 3 — Sala del minijefe"
+				progressFill.BackgroundColor3 = T.AccentPrimary
+				progressFill.Size = UDim2.fromScale(0, 1)
+				progressText.Text = "Encuentro pendiente de diseño"
 			elseif phase == "Boss" then
 				phaseLabel.Text = tostring(state.BossName or "JEFE")
 				local maxHp = math.max(1, state.BossMaxHealth or 1)

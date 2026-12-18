@@ -120,6 +120,7 @@ local function dealDamage(player: Player, enemy: Model, amount: number): boolean
 	if not hum or not root then
 		return false
 	end
+	amount *= (enemy:GetAttribute("HeroDamageScale") :: number?) or 1
 	hum:TakeDamage(amount)
 	fireAll("Hit", {
 		Position = root.Position + Vector3.new(0, 2.5, 0),
@@ -267,6 +268,7 @@ local function castBasicAttack(
 	local buffMult = HeroRuntime.GetPowerBuffMult(st)
 	local damage = AbilityMath.ComputeDamage(st.CharDef, st.Level, basic.Damage, run.DamageMult * buffMult)
 	local boltColor = if buffMult > 1.01 then Color3.fromRGB(255, 205, 55) else basic.Color
+	fireOne(player, "AttackMotion", { Direction = dir, Character = player.Character })
 
 	local equippedSkinId = (player:GetAttribute("EquippedSkinId") :: string?) or ""
 	fireAll("Cast", {
@@ -373,8 +375,7 @@ function CombatService.HandleCast(player: Player, rawSlot: unknown, rawAim: unkn
 	local charDef = st.CharDef
 	local ctx = buildCastContext(player, st, parts, run, slot, ability.Id, rank, rankDef, aimPoint, dir, manaCost)
 
-	-- Girar al personaje hacia el objetivo
-	parts.Root.CFrame = CFrame.lookAt(parts.Root.Position, parts.Root.Position + dir)
+	fireOne(player, "AttackMotion", { Direction = dir, Character = player.Character })
 
 	task.spawn(function()
 		local ok, err = pcall(castFn, ctx)

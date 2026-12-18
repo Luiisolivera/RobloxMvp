@@ -1,0 +1,64 @@
+{
+  "name": "BossReloj_Moveset",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": { "StreamingEnabled": false }
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": {
+        "$className": "Folder",
+        "BossRelojConfig": { "$path": "../../src/shared/BossRelojConfig.luau" },
+        "Config": { "$path": "../../src/shared/Config.luau" }
+      },
+      "ReposoBossReloj": { "$path": "../../art/BossReloj/ReposoBossReloj.rbxmx" },
+      "AtaquesBossReloj": { "$path": "../../art/BossReloj/AtaquesBossReloj.rbxmx" },
+      "ThirdParty": {
+        "$className": "Folder",
+        "spr": { "$path": "../../vendor/roblox/spr.lua" },
+        "CameraShaker": { "$path": "../../vendor/roblox/CameraShaker" }
+      },
+      "RelojPreviewAction": { "$className": "RemoteEvent" }
+    },
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "BossRelojAsset": { "$path": "../../art/BossReloj/BossReloj.rbxmx" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Preview": { "$path": "Preview.server.luau" },
+      "BossRelojService": { "$path": "../../src/server/BossRelojService.luau" },
+      "Services": {
+        "$className": "Folder",
+        "BossRelojMeteorTargets": { "$path": "../../src/server/Services/BossRelojMeteorTargets.luau" },
+        "Combat": {
+          "$className": "Folder",
+          "CombatUtil": { "$path": "../../src/server/Services/Combat/CombatUtil.luau" }
+        }
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "Client": {
+          "$className": "Folder",
+          "Preview": { "$path": "Preview.client.luau" },
+          "BossRelojMotion": { "$path": "../../src/client/BossRelojMotion.client.luau" },
+          "Controllers": {
+            "$className": "Folder",
+            "CameraController": { "$path": "../../src/client/Controllers/CameraController.luau" },
+            "BossRelojGait": { "$path": "../../src/client/Controllers/BossRelojGait.luau" },
+            "VFX": {
+              "$className": "Folder",
+              "BossRelojVFX": { "$path": "../../src/client/Controllers/VFX/BossRelojVFX.luau" },
+              "BossRelojMeteorVFX": { "$path": "../../src/client/Controllers/VFX/BossRelojMeteorVFX.luau" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

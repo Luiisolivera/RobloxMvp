@@ -9,9 +9,11 @@ local Types = require(Shared:WaitForChild("Types"))
 local Config = require(Shared:WaitForChild("Config"))
 local AssetRegistry = require(Shared:WaitForChild("AssetRegistry"))
 local Enemies = require(Shared:WaitForChild("Definitions"):WaitForChild("Enemies"))
+local MidRankDemonConfig = require(Shared:WaitForChild("MidRankDemonConfig"))
 local VorakController = require(script.Parent:WaitForChild("VorakController"))
 local VaelController = require(script.Parent:WaitForChild("VaelController"))
 local AppearanceService = require(script.Parent:WaitForChild("Services"):WaitForChild("AppearanceService"))
+local MidRankDemonService = require(script.Parent:WaitForChild("MidRankDemonService"))
 local CombatUtil = require(script.Parent:WaitForChild("Services"):WaitForChild("Combat"):WaitForChild("CombatUtil"))
 
 local EnemyService = {}
@@ -20,6 +22,7 @@ local enemiesFolder: Folder
 local activeEnemies: { Model } = {}
 local activeVorakBosses: { VorakController.VorakInstance } = {}
 local activeVaelBosses: { VaelController.VaelInstance } = {}
+local activeMidRankDemons: { MidRankDemonService.DemonInstance } = {}
 
 local function getEnemiesFolder(): Folder
 	if not enemiesFolder or not enemiesFolder.Parent then
@@ -558,11 +561,81 @@ function EnemyService.SpawnVaelBoss(
 	return instance.Model
 end
 
+-- Spawnea un Demonio de Rango Medio con IA de melee o arquero y fase 1..3.
+function EnemyService.SpawnMidRankDemon(
+	variant: MidRankDemonConfig.Variant,
+	phase: MidRankDemonConfig.Phase,
+	spawnPos: Vector3,
+	damageCycleMultiplier: number,
+	onDied: (enemy: Model, isBoss: boolean) -> (),
+	canTarget: ((Player) -> boolean)?
+): Model
+	local instance: MidRankDemonService.DemonInstance
+	instance = MidRankDemonService.Spawn({
+		Variant = variant,
+		Phase = phase,
+		SpawnPosition = spawnPos,
+		Parent = getEnemiesFolder(),
+		DamageCycleMultiplier = damageCycleMultiplier,
+		CanTarget = canTarget,
+		OnDied = function(demonModel: Model)
+			local enemyIdx = table.find(activeEnemies, demonModel)
+			if enemyIdx then
+				table.remove(activeEnemies, enemyIdx)
+			end
+			local instanceIdx = table.find(activeMidRankDemons, instance)
+			if instanceIdx then
+				table.remove(activeMidRankDemons, instanceIdx)
+			end
+			onDied(demonModel, phase == 3)
+		end,
+	})
+	table.insert(activeEnemies, instance.Model)
+	table.insert(activeMidRankDemons, instance)
+	return instance.Model
+end
+
+function EnemyService.SpawnMegicula(position: Vector3, center: Vector3): Model
+	local model = require(script.Parent.Megicula.Model).build(position)
+	model:SetAttribute("RunOnly", true)
+	model:SetAttribute("ArenaCenter", center)
+	table.insert(activeEnemies, model)
+	model.Destroying:Once(function()
+		local index = table.find(activeEnemies, model)
+		if index then table.remove(activeEnemies, index) end
+	end)
+	model.Parent = getEnemiesFolder()
+	return model
+end
+
+function EnemyService.SpawnBossReloj(position: Vector3, onDied: (Model) -> (),
+	isInRun: (Player) -> boolean, publishDeath: (Vector3) -> ()): Model
+	local service = require(script.Parent.BossRelojService)
+	local model = service.Spawn(position, getEnemiesFolder(), function(dead: Model)
+		local index = table.find(activeEnemies, dead)
+		if index then table.remove(activeEnemies, index) end
+		onDied(dead)
+	end, isInRun, publishDeath)
+	table.insert(activeEnemies, model)
+	model.Destroying:Once(function()
+		local index = table.find(activeEnemies, model)
+		if index then table.remove(activeEnemies, index) end
+	end)
+	return model
+end
+
 function EnemyService.GetActiveEnemies(): { Model }
 	return activeEnemies
 end
 
 function EnemyService.ClearAll()
+	for i = #activeMidRankDemons, 1, -1 do
+		local demonInst = activeMidRankDemons[i]
+		if demonInst then
+			demonInst.Destroy()
+		end
+		table.remove(activeMidRankDemons, i)
+	end
 	for i = #activeVorakBosses, 1, -1 do
 		local vorakInst = activeVorakBosses[i]
 		if vorakInst then
@@ -578,11 +651,10 @@ function EnemyService.ClearAll()
 		table.remove(activeVaelBosses, i)
 	end
 	for i = #activeEnemies, 1, -1 do
-		local enemy = activeEnemies[i]
+		local enemy = table.remove(activeEnemies, i)
 		if enemy and enemy.Parent then
 			enemy:Destroy()
 		end
-		table.remove(activeEnemies, i)
 	end
 	local alliesFolder = workspace:FindFirstChild("ActiveAllies")
 	if alliesFolder then

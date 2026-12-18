@@ -19,6 +19,7 @@ local Skins = require(Shared:WaitForChild("Definitions"):WaitForChild("Skins"))
 local Items = require(Shared:WaitForChild("Definitions"):WaitForChild("Items"))
 local Augments = require(Shared:WaitForChild("Definitions"):WaitForChild("Augments"))
 local Universes = require(Shared:WaitForChild("Definitions"):WaitForChild("Universes"))
+local MidRankDemonConfig = require(Shared:WaitForChild("MidRankDemonConfig"))
 
 local MapBuilder = require(script.Parent:WaitForChild("MapBuilder"))
 local EnemyService = require(script.Parent:WaitForChild("EnemyService"))
@@ -60,6 +61,10 @@ local nextRoundRemote = Instance.new("RemoteEvent")
 nextRoundRemote.Name = "NextRound"
 nextRoundRemote.Parent = remotes
 
+local leavePreviewRemote = Instance.new("RemoteEvent")
+leavePreviewRemote.Name = "LeaveDungeonPreview"
+leavePreviewRemote.Parent = remotes
+
 local selectCharacterRemote = Instance.new("RemoteEvent")
 selectCharacterRemote.Name = "SelectCharacter"
 selectCharacterRemote.Parent = remotes
@@ -81,10 +86,11 @@ local mapRefs = MapBuilder.Build()
 
 -- Universos jugables desde el Lobby
 local PLAYABLE_UNIVERSES: { [string]: boolean } = {
+	BlackClover = true,
 	JJK = true,
 	Naruto = true,
 }
-local selectedUniverseId: Types.UniverseId = "JJK"
+local selectedUniverseId: Types.UniverseId = "BlackClover"
 local activeUniverse = Universes[selectedUniverseId]
 mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
 
@@ -105,12 +111,22 @@ type PlayerState = {
 
 local playerStates: { [Player]: PlayerState } = {}
 
--- Estado global de la incursión (4 Antesalas + Sala 5 Jefe Final)
+local function isInRun(player: Player): boolean
+	local state = playerStates[player]
+	return state ~= nil and state.InRun
+end
+
+local function getTotalRounds(): number
+	if activeUniverse.Id == "BlackClover" then return activeUniverse.TotalRounds end
+	return if Config.DungeonPrototype.Enabled then Config.DungeonPrototype.MinibossRound else activeUniverse.TotalRounds
+end
+
+-- Estado global de la incursión
 local runState = {
 	Active = false,
-	Phase = "Lobby", -- "Lobby" | "Combat" | "Boss" | "Shop"
+	Phase = "Lobby", -- "Lobby" | "Combat" | "Boss" | "Shop" | "AwaitingMiniBoss"
 	Round = 0,
-	TotalRounds = activeUniverse.TotalRounds,
+	TotalRounds = getTotalRounds(),
 	UniverseId = selectedUniverseId :: Types.UniverseId,
 	ZoneId = "",
 	ZoneName = "",
@@ -189,6 +205,7 @@ local function pushState(player: Player, extra: { [string]: any }?)
 		Phase = runState.Phase,
 		Round = runState.Round,
 		TotalRounds = runState.TotalRounds,
+		DungeonPrototype = Config.DungeonPrototype.Enabled,
 		UniverseId = activeUniverse.Id,
 		UniverseDisplayName = activeUniverse.DisplayName,
 		ZoneName = runState.ZoneName,
@@ -231,10 +248,8 @@ local function applyPlayerCharacterStats(player: Player, fullHeal: boolean)
 	local newMax = if charDef
 		then AbilityMath.GetMaxHealth(charDef, level, st.MaxHPBonus)
 		else Config.Game.BasePlayerHealth + st.MaxHPBonus
-	local baseSpeed = if charDef then charDef.BaseWalkSpeed else Config.Game.BaseWalkSpeed
-
 	hum.MaxHealth = newMax
-	hum.WalkSpeed = baseSpeed + st.WalkSpeedBonus
+	hum:SetAttribute("MoveBonus", st.WalkSpeedBonus)
 	if fullHeal then
 		hum.Health = newMax
 	elseif newMax > oldMax and hum.Health > 0 then
@@ -447,9 +462,26 @@ local function getEnemySpawnPosForRound(roundNum: number): Vector3
 	return getRandomArenaSpawnPos()
 end
 
+local function chooseMidRankDemon(roundNum: number, isElite: boolean?): (MidRankDemonConfig.Variant, MidRankDemonConfig.Phase, number)
+	local scenario = MidRankDemonConfig.GetScenario(roundNum, isElite)
+	local scenarioConfig = MidRankDemonConfig.Scenarios[scenario]
+	local variant: MidRankDemonConfig.Variant = if math.random() <= scenarioConfig.MeleeChance then "Melee" else "Archer"
+	local phase: MidRankDemonConfig.Phase
+	if scenario == "Early" then
+		phase = 1
+	elseif scenario == "Elite" then
+		phase = 3
+	else
+		phase = if math.random() < 0.3 then 2 else 1
+	end
+	local cycleMultiplier = scenarioConfig.DamageCycleMultiplier * (1 + math.max(0, roundNum - 2) * 0.08)
+	return variant, phase, cycleMultiplier
+end
+
 local function resetPlayerRunState(player: Player)
 	local st = getOrCreateState(player)
 	st.InRun = false
+	player:SetAttribute("InDungeon", false)
 	st.RunGold = 0
 	st.DamageMult = 1.0
 	st.CooldownMult = 1.0
@@ -461,7 +493,7 @@ end
 
 local startRound: (roundNum: number) -> ()
 
-local function endRunDefeat(player: Player)
+local function endRunDefeat(player: Player, leaving: boolean?)
 	local st = getOrCreateState(player)
 	local lostGold = st.RunGold
 	local reachedRound = runState.Round
@@ -492,6 +524,7 @@ local function endRunDefeat(player: Player)
 		setNextPortalEnabled(false)
 	end
 
+	if leaving then return end
 	pushState(player, {
 		DefeatNotice = {
 			Victory = false,
@@ -623,7 +656,8 @@ local function spawnBossForRound(roundNum: number, isFinal: boolean)
 			end
 		)
 	else
-		bossModel = EnemyService.SpawnEnemy(true, effectiveScaleRound, bossPos, function(_, _)
+		local demonVariant, demonPhase, demonDamageCycle = chooseMidRankDemon(roundNum, true)
+		bossModel = EnemyService.SpawnMidRankDemon(demonVariant, demonPhase, bossPos, demonDamageCycle, function(enemyModel, _)
 			if not runState.Active or runState.Round ~= roundNum then
 				return
 			end
@@ -634,7 +668,8 @@ local function spawnBossForRound(roundNum: number, isFinal: boolean)
 			for _, player in ipairs(Players:GetPlayers()) do
 				local st = getOrCreateState(player)
 				if st.InRun then
-					st.RunGold += math.floor(Config.Rounds.BossEnemy.GoldReward * (1 + (roundNum - 1) * 0.35))
+					local reward = (enemyModel:GetAttribute("GoldReward") :: number?) or Config.Rounds.BossEnemy.GoldReward
+					st.RunGold += math.floor(reward * (1 + (roundNum - 1) * 0.35))
 					st.Fragments += Config.Rounds.BossEnemy.FragmentReward
 					if not isFinal then
 						HeroRuntime.AddXp(player, bossXp)
@@ -647,7 +682,7 @@ local function spawnBossForRound(roundNum: number, isFinal: boolean)
 			else
 				finishAntechamber(roundNum)
 			end
-		end)
+		end, isInRun)
 	end
 
 	local hum = bossModel:FindFirstChildOfClass("Humanoid")
@@ -656,7 +691,7 @@ local function spawnBossForRound(roundNum: number, isFinal: boolean)
 		local displayBossName = if useVorakBoss
 			then VorakConfig.Identity.DisplayName
 			elseif useVaelBoss then VaelConfig.BossName
-			else Config.Rounds.BossEnemy.Name
+			else string.format("Demonio %s — Fase %d", if bossModel:GetAttribute("DemonVariant") == "Archer" then "Arquero" else "Cuerpo a Cuerpo", (bossModel:GetAttribute("DemonPhase") :: number?) or 3)
 		runState.BossName = titlePrefix .. displayBossName
 		runState.BossMaxHealth = hum.MaxHealth
 		runState.BossHealth = hum.Health
@@ -678,7 +713,7 @@ startRound = function(roundNum: number)
 	EnemyService.ClearAll()
 	runState.Active = true
 	runState.Round = roundNum
-	runState.TotalRounds = activeUniverse.TotalRounds
+	runState.TotalRounds = getTotalRounds()
 	runState.EnemiesKilled = 0
 	runState.EnemiesSpawned = 0
 	runState.BossHealth = 0
@@ -687,6 +722,84 @@ startRound = function(roundNum: number)
 
 	setNextPortalEnabled(false)
 	activateZoneForRound(roundNum, activeUniverse.Id == "Naruto" and roundNum > 1)
+
+	-- Cierre temporal de Black Clover después de Megicula.
+	if Config.DungeonPrototype.Enabled and activeUniverse.Id == "BlackClover" and roundNum == 4 then
+		runState.Phase = "Boss"
+		runState.IsFinalBoss = true
+		runState.EnemiesToKill = 1
+		runState.BossName = "Jefe del Reloj"
+		local floorPosition = Config.Game.ArenaCenter - Vector3.new(0, 6, 12)
+		local model = EnemyService.SpawnBossReloj(floorPosition, function()
+			if not runState.Active or runState.Round ~= 4 or runState.Phase ~= "Boss" then return end
+			for _, member in Players:GetPlayers() do
+				if isInRun(member) then
+					local state = getOrCreateState(member)
+					state.RunGold += Config.Rounds.BossEnemy.GoldReward
+					state.Fragments += Config.Rounds.BossEnemy.FragmentReward
+				end
+			end
+			completeRunVictory()
+		end, isInRun, function(position)
+			for _, member in Players:GetPlayers() do
+				if isInRun(member) then
+					abilityEffectRemote:FireClient(member, "BossRelojDeath", { Position = position })
+				end
+			end
+		end)
+		local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+		runState.BossMaxHealth = hum.MaxHealth
+		runState.BossHealth = hum.Health
+		hum.HealthChanged:Connect(function(hp)
+			if not runState.Active or runState.Round ~= 4 then return end
+			runState.BossHealth = math.max(0, math.ceil(hp))
+			broadcastState()
+		end)
+		broadcastState({ BannerMessage = "Ronda 4 · Jefe del Reloj" })
+		return
+	end
+
+	if Config.DungeonPrototype.Enabled and roundNum >= Config.DungeonPrototype.MinibossRound then
+		if activeUniverse.Id == "BlackClover" and roundNum == 3 then
+			local settings = require(script.Parent.Megicula.Settings)
+			runState.Phase = "Boss"
+			runState.IsFinalBoss = false
+			runState.EnemiesToKill = 1
+			runState.BossName = "Megicula · Reina de las Maldiciones"
+			local center = Config.Game.ArenaCenter
+			local model = EnemyService.SpawnMegicula(center + Vector3.new(0, 8, -12), center)
+			local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+			runState.BossMaxHealth = hum.MaxHealth
+			runState.BossHealth = hum.Health
+			local changed = hum.HealthChanged:Connect(function(hp)
+				runState.BossHealth = math.max(0, math.ceil(hp))
+				broadcastState()
+			end)
+			hum.Died:Once(function()
+				changed:Disconnect()
+				if not runState.Active or runState.Phase ~= "Boss" or runState.Round ~= 3 then return end
+				runState.EnemiesKilled = 1
+				runState.BossHealth = 0
+				for _, member in Players:GetPlayers() do
+					if isInRun(member) then
+						local state = getOrCreateState(member)
+						state.Fragments += settings.Fragments
+						state.RunGold += settings.Gold
+						state.BestRound = math.max(state.BestRound, 3)
+						HeroRuntime.AddXp(member, settings.Xp)
+					end
+				end
+				finishAntechamber(3)
+			end)
+			broadcastState({ BannerMessage = "Ronda 3 · Megicula" })
+			return
+		end
+		runState.Phase = "AwaitingMiniBoss"
+		runState.IsFinalBoss = false
+		runState.EnemiesToKill = 0
+		broadcastState({ BannerMessage = "Sala del minijefe preparada. Encuentro pendiente de diseño." })
+		return
+	end
 
 	-- Sala 5: Jefe Final directo; garantiza Nivel 15 para tener todas las habilidades al máximo
 	if roundNum >= activeUniverse.FinalBossRound then
@@ -703,7 +816,8 @@ startRound = function(roundNum: number)
 
 	runState.Phase = "Combat"
 	runState.IsFinalBoss = false
-	runState.EnemiesToKill = Config.Rounds.EnemiesPerRoundBase
+	local prototypeWave = if Config.DungeonPrototype.Enabled then Config.DungeonPrototype.Waves[roundNum] else nil
+	runState.EnemiesToKill = if prototypeWave then #prototypeWave else Config.Rounds.EnemiesPerRoundBase
 		+ (roundNum - 1) * Config.Rounds.EnemiesPerRoundIncrement
 
 	broadcastState({
@@ -727,7 +841,13 @@ startRound = function(roundNum: number)
 				and #EnemyService.GetActiveEnemies() < Config.Rounds.MaxSimultaneousEnemies
 			then
 				runState.EnemiesSpawned += 1
-				EnemyService.SpawnEnemy(false, thisRound, getEnemySpawnPosForRound(thisRound), function(enemyModel, _)
+				local demonVariant, demonPhase, demonDamageCycle = chooseMidRankDemon(thisRound, false)
+				if prototypeWave then
+					demonVariant = prototypeWave[runState.EnemiesSpawned] :: MidRankDemonConfig.Variant
+					demonPhase = 1
+					demonDamageCycle = 1
+				end
+				EnemyService.SpawnMidRankDemon(demonVariant, demonPhase, getEnemySpawnPosForRound(thisRound), demonDamageCycle, function(enemyModel, _)
 					if not runState.Active or runState.Round ~= thisRound then
 						return
 					end
@@ -742,7 +862,7 @@ startRound = function(roundNum: number)
 					end
 
 					if runState.EnemiesKilled >= runState.EnemiesToKill and runState.Phase == "Combat" then
-						if isMiniBossRound(thisRound) then
+						if not Config.DungeonPrototype.Enabled and isMiniBossRound(thisRound) then
 							spawnBossForRound(thisRound, false)
 						else
 							finishAntechamber(thisRound)
@@ -750,7 +870,7 @@ startRound = function(roundNum: number)
 					else
 						broadcastState()
 					end
-				end)
+				end, isInRun)
 			end
 			task.wait(Config.Rounds.SpawnInterval)
 		end
@@ -831,7 +951,7 @@ selectUniverseRemote.OnServerEvent:Connect(function(player: Player, rawUniverseI
 	selectedUniverseId = uid :: Types.UniverseId
 	activeUniverse = Universes[selectedUniverseId]
 	runState.UniverseId = selectedUniverseId
-	runState.TotalRounds = activeUniverse.TotalRounds
+	runState.TotalRounds = getTotalRounds()
 	mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
 	broadcastState({ BannerMessage = "Universo seleccionado: " .. activeUniverse.DisplayName })
 end)
@@ -839,6 +959,8 @@ end)
 -- Entrar a la Grieta desde el Lobby
 mapRefs.RiftPrompt.Triggered:Connect(function(player: Player)
 	local st = getOrCreateState(player)
+	if st.InRun or runState.Phase == "PreviewCleared" then return end
+	player:SetAttribute("InDungeon", true)
 	st.InRun = true
 	if not Characters[st.CharacterId] or not Characters[st.CharacterId].KitModule then
 		st.CharacterId = Config.Hero.DefaultCharacterId
@@ -887,6 +1009,33 @@ end
 
 mapRefs.NextRoundPrompt.Triggered:Connect(handleNextRoundRequest)
 nextRoundRemote.OnServerEvent:Connect(handleNextRoundRequest)
+
+leavePreviewRemote.OnServerEvent:Connect(function(player: Player)
+	local st = getOrCreateState(player)
+	if not Config.DungeonPrototype.Enabled or (runState.Phase ~= "AwaitingMiniBoss" and runState.Phase ~= "PreviewCleared") or not st.InRun then
+		return
+	end
+	resetPlayerRunState(player)
+	applyPlayerCharacterStats(player, true)
+	teleportPlayer(player, Config.Game.LobbyPosition + Vector3.new(0, 0, -18))
+	for _, other in ipairs(Players:GetPlayers()) do
+		if isInRun(other) then
+			pushState(player)
+			return
+		end
+	end
+	EnemyService.ClearAll()
+	CombatUtil.ResetArenaBounds()
+	MapBuilder.SetupLighting()
+	runState.Active = false
+	runState.Phase = "Lobby"
+	runState.Round = 0
+	runState.ZoneId = ""
+	runState.ZoneName = ""
+	runState.ActiveZone = nil
+	setNextPortalEnabled(false)
+	broadcastState()
+end)
 
 -- Comprar en la Tienda Entre Salas: Aumentos del héroe, Ítems Anime o mejoras rápidas
 buyShopItemRemote.OnServerEvent:Connect(function(player: Player, rawItemId: unknown)
@@ -1056,7 +1205,7 @@ local function onCharacterAdded(player: Player, char: Model)
 		selectedUniverseId = "Naruto"
 		activeUniverse = Universes.Naruto
 		runState.UniverseId = "Naruto"
-		runState.TotalRounds = activeUniverse.TotalRounds
+		runState.TotalRounds = getTotalRounds()
 		mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
 
 		st.InRun = true
@@ -1101,6 +1250,10 @@ for _, existingPlayer in ipairs(Players:GetPlayers()) do
 end
 
 Players.PlayerRemoving:Connect(function(player: Player)
-	resetPlayerRunState(player)
+	if isInRun(player) then
+		endRunDefeat(player, true)
+	else
+		resetPlayerRunState(player)
+	end
 	playerStates[player] = nil
 end)
