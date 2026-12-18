@@ -10,9 +10,9 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local VaelConfig = require(Shared:WaitForChild("VaelConfig"))
+local VaelConfig = require(Shared:WaitForChild("Configs"):WaitForChild("VaelConfig"))
 local VaelBuilder = require(script.Parent:WaitForChild("VaelBuilder"))
-local NpcMovement = require(script.Parent.Services.NpcMovement)
+local NpcMovement = require(script.Parent.Parent.Parent.Services.Npc.NpcMovement)
 
 export type BossState = "Idle" | "Chase" | "Telegraph" | "Attack" | "Recovery" | "PhaseTransition" | "Dead"
 

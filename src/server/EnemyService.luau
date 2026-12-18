@@ -9,11 +9,12 @@ local Types = require(Shared:WaitForChild("Types"))
 local Config = require(Shared:WaitForChild("Config"))
 local AssetRegistry = require(Shared:WaitForChild("AssetRegistry"))
 local Enemies = require(Shared:WaitForChild("Definitions"):WaitForChild("Enemies"))
-local MidRankDemonConfig = require(Shared:WaitForChild("MidRankDemonConfig"))
-local VorakController = require(script.Parent:WaitForChild("VorakController"))
-local VaelController = require(script.Parent:WaitForChild("VaelController"))
+local MidRankDemonConfig = require(Shared:WaitForChild("Configs"):WaitForChild("MidRankDemonConfig"))
+local EnemiesFolder = script.Parent:WaitForChild("Enemies")
+local VorakController = require(EnemiesFolder:WaitForChild("Vorak"):WaitForChild("VorakController"))
+local VaelController = require(EnemiesFolder:WaitForChild("Vael"):WaitForChild("VaelController"))
 local AppearanceService = require(script.Parent:WaitForChild("Services"):WaitForChild("AppearanceService"))
-local MidRankDemonService = require(script.Parent:WaitForChild("MidRankDemonService"))
+local MidRankDemonService = require(EnemiesFolder:WaitForChild("MidRankDemon"):WaitForChild("MidRankDemonService"))
 local CombatUtil = require(script.Parent:WaitForChild("Services"):WaitForChild("Combat"):WaitForChild("CombatUtil"))
 
 local EnemyService = {}
@@ -596,7 +597,7 @@ function EnemyService.SpawnMidRankDemon(
 end
 
 function EnemyService.SpawnMegicula(position: Vector3, center: Vector3): Model
-	local model = require(script.Parent.Megicula.Model).build(position)
+	local model = require(EnemiesFolder.Megicula.Model).build(position)
 	model:SetAttribute("RunOnly", true)
 	model:SetAttribute("ArenaCenter", center)
 	table.insert(activeEnemies, model)
@@ -610,7 +611,7 @@ end
 
 function EnemyService.SpawnBossReloj(position: Vector3, onDied: (Model) -> (),
 	isInRun: (Player) -> boolean, publishDeath: (Vector3) -> ()): Model
-	local service = require(script.Parent.BossRelojService)
+	local service = require(EnemiesFolder.BossReloj.BossRelojService)
 	local model = service.Spawn(position, getEnemiesFolder(), function(dead: Model)
 		local index = table.find(activeEnemies, dead)
 		if index then table.remove(activeEnemies, index) end

@@ -55,7 +55,7 @@ VaelConfig.Scale = 3
 VaelConfig.MaxHealth = 2400
 VaelConfig.AggroRadius = 100
 VaelConfig.DeaggroRadius = 135
-VaelConfig.WalkSpeed = require(script.Parent.MovementConfig).BossWalkSpeed
+VaelConfig.WalkSpeed = require(script.Parent.Parent.MovementConfig).BossWalkSpeed
 VaelConfig.Phase2Health = 0.60
 VaelConfig.Phase3Health = 0.25
 

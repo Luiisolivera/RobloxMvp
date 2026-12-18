@@ -8,11 +8,11 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BossRelojConfig"))
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Configs"):WaitForChild("BossRelojConfig"))
 local remote = ReplicatedStorage:WaitForChild("RelojPreviewAction")
 local controllers = script.Parent:WaitForChild("Controllers")
 local Camera = require(controllers:WaitForChild("CameraController"))
-local VFX = require(controllers:WaitForChild("VFX"):WaitForChild("BossRelojVFX"))
+local VFX = require(controllers:WaitForChild("VFX"):WaitForChild("Enemies"):WaitForChild("BossRelojVFX"))
 local touch = UserInputService.TouchEnabled
 local names = { Pulso = "Pulso de las Doce", Segundero = "Corte del Segundero",
 	Pendulo = "Péndulo", Eco = "Eco inverso", Medianoche = "Medianoche",

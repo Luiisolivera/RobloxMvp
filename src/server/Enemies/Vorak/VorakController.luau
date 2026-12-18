@@ -10,9 +10,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local VorakConfig = require(Shared:WaitForChild("VorakConfig"))
+local VorakConfig = require(Shared:WaitForChild("Configs"):WaitForChild("VorakConfig"))
 local VorakBuilder = require(script.Parent:WaitForChild("VorakBuilder"))
-local NpcMovement = require(script.Parent.Services.NpcMovement)
+local NpcMovement = require(script.Parent.Parent.Parent.Services.Npc.NpcMovement)
 
 export type BossState = "Idle" | "Chase" | "Telegraph" | "Attack" | "Recovery" | "PhaseTransition" | "Dead"
 

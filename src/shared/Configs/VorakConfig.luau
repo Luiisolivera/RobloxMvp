@@ -130,7 +130,7 @@ VorakConfig.Assets = {
 -- Estadísticas generales de combate, navegación y ciclo de vida
 VorakConfig.Stats = {
 	MaxHealth = 1800,
-	WalkSpeed = require(script.Parent.MovementConfig).BossWalkSpeed,
+	WalkSpeed = require(script.Parent.Parent.MovementConfig).BossWalkSpeed,
 	AggroRadius = 85,
 	DisengageRadius = 115,
 	LeashMaxDistanceFromSpawn = 125,

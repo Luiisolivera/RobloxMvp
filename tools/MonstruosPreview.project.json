@@ -37,28 +37,37 @@
       "IniciarPrueba": { "$path": "MonstruosPreview.server.luau" },
       "Server": {
         "$className": "Folder",
-        "MidRankDemonService": { "$path": "../src/server/MidRankDemonService.luau" },
+        "Enemies": {
+          "$className": "Folder",
+          "MidRankDemon": {
+            "$className": "Folder",
+            "MidRankDemonService": { "$path": "../src/server/Enemies/MidRankDemon/MidRankDemonService.luau" },
+            "DemonBowPose": { "$path": "../src/server/Enemies/MidRankDemon/DemonBowPose.luau" },
+            "Models": {
+              "$className": "Folder",
+              "CrearBase": { "$path": "../src/server/Enemies/MidRankDemon/Models/CrearBase.luau" },
+              "CrearArco": { "$path": "../src/server/Enemies/MidRankDemon/Models/CrearArco.luau" }
+            }
+          }
+        },
         "Services": {
           "$className": "Folder",
-          "NpcAnimation": { "$path": "../src/server/Services/NpcAnimation.luau" },
-          "NpcMovement": { "$path": "../src/server/Services/NpcMovement.luau" },
-          "DemonBowPose": { "$path": "../src/server/Services/DemonBowPose.luau" },
+          "Npc": {
+            "$className": "Folder",
+            "NpcAnimation": { "$path": "../src/server/Services/Npc/NpcAnimation.luau" },
+            "NpcMovement": { "$path": "../src/server/Services/Npc/NpcMovement.luau" }
+          },
           "Combat": {
             "$className": "Folder",
             "CombatUtil": { "$path": "../src/server/Services/Combat/CombatUtil.luau" }
           }
         }
-      },
-      "DemonModels": {
-        "$className": "Folder",
-        "CrearBase": { "$path": "Monstruo_Base.command.luau" },
-        "CrearArco": { "$path": "Monstruo_Arco.command.luau" }
       }
     },
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "Shared": { "$path": "../src/shared" },
-      "DemonVFX": { "$path": "../src/client/Controllers/VFX/MidRankDemonVFX.luau" }
+      "DemonVFX": { "$path": "../src/client/Controllers/VFX/Enemies/MidRankDemonVFX.luau" }
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",

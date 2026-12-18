@@ -5,9 +5,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
-local Config = require(ReplicatedStorage.Shared.BossRelojConfig)
-local CombatUtil = require(script.Parent.Services.Combat.CombatUtil)
-local meteorTargets = require(script.Parent.Services.BossRelojMeteorTargets)
+local Config = require(ReplicatedStorage.Shared.Configs.BossRelojConfig)
+local CombatUtil = require(script.Parent.Parent.Parent.Services.Combat.CombatUtil)
+local meteorTargets = require(script.Parent.BossRelojMeteorTargets)
 local Moves = Config.Moves
 local Walk = Config.Walk
 local BossRelojService = {}

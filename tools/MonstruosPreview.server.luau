@@ -3,9 +3,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local server = script.Parent:WaitForChild("Server")
-local DemonService = require(server.MidRankDemonService)
+local DemonService = require(server.Enemies.MidRankDemon.MidRankDemonService)
 local CombatUtil = require(server.Services.Combat.CombatUtil)
-local buildBase = require(script.Parent.DemonModels.CrearBase)
+local buildBase = require(server.Enemies.MidRankDemon.Models.CrearBase)
 
 local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"

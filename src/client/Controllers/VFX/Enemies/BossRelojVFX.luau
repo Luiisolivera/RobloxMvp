@@ -3,7 +3,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BossRelojConfig"))
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Configs"):WaitForChild("BossRelojConfig"))
 local ThirdParty = ReplicatedStorage:WaitForChild("ThirdParty")
 local spr = require(ThirdParty:WaitForChild("spr"))
 local CameraShaker = require(ThirdParty:WaitForChild("CameraShaker"))

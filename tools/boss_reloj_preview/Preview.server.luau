@@ -5,7 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 if not RunService:IsStudio() then return end
 
-local Service = require(script.Parent.BossRelojService)
+local Service = require(script.Parent.Enemies.BossReloj.BossRelojService)
 local CombatUtil = require(script.Parent.Services.Combat.CombatUtil)
 local remote = ReplicatedStorage.RelojPreviewAction
 local floor = Vector3.zero

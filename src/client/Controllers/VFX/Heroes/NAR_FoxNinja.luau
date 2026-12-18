@@ -9,7 +9,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
-local CameraController = require(script.Parent.Parent:WaitForChild("CameraController"))
+local CameraController = require(script.Parent.Parent.Parent:WaitForChild("CameraController"))
 
 local FoxNinjaVFX = {}
 

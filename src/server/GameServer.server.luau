@@ -10,8 +10,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Config = require(Shared:WaitForChild("Config"))
-local VorakConfig = require(Shared:WaitForChild("VorakConfig"))
-local VaelConfig = require(Shared:WaitForChild("VaelConfig"))
+local Configs = Shared:WaitForChild("Configs")
+local VorakConfig = require(Configs:WaitForChild("VorakConfig"))
+local VaelConfig = require(Configs:WaitForChild("VaelConfig"))
 local AssetRegistry = require(Shared:WaitForChild("AssetRegistry"))
 local AbilityMath = require(Shared:WaitForChild("AbilityMath"))
 local Characters = require(Shared:WaitForChild("Definitions"):WaitForChild("Characters"))
@@ -19,7 +20,7 @@ local Skins = require(Shared:WaitForChild("Definitions"):WaitForChild("Skins"))
 local Items = require(Shared:WaitForChild("Definitions"):WaitForChild("Items"))
 local Augments = require(Shared:WaitForChild("Definitions"):WaitForChild("Augments"))
 local Universes = require(Shared:WaitForChild("Definitions"):WaitForChild("Universes"))
-local MidRankDemonConfig = require(Shared:WaitForChild("MidRankDemonConfig"))
+local MidRankDemonConfig = require(Configs:WaitForChild("MidRankDemonConfig"))
 
 local MapBuilder = require(script.Parent:WaitForChild("MapBuilder"))
 local EnemyService = require(script.Parent:WaitForChild("EnemyService"))
@@ -761,7 +762,7 @@ startRound = function(roundNum: number)
 
 	if Config.DungeonPrototype.Enabled and roundNum >= Config.DungeonPrototype.MinibossRound then
 		if activeUniverse.Id == "BlackClover" and roundNum == 3 then
-			local settings = require(script.Parent.Megicula.Settings)
+			local settings = require(script.Parent.Enemies.Megicula.Settings)
 			runState.Phase = "Boss"
 			runState.IsFinalBoss = false
 			runState.EnemiesToKill = 1

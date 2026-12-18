@@ -10,7 +10,10 @@
       "$className": "ReplicatedStorage",
       "Shared": {
         "$className": "Folder",
-        "BossRelojConfig": { "$path": "../../src/shared/BossRelojConfig.luau" },
+        "Configs": {
+          "$className": "Folder",
+          "BossRelojConfig": { "$path": "../../src/shared/Configs/BossRelojConfig.luau" }
+        },
         "Config": { "$path": "../../src/shared/Config.luau" }
       },
       "ReposoBossReloj": { "$path": "../../art/BossReloj/ReposoBossReloj.rbxmx" },
@@ -29,10 +32,16 @@
     "ServerScriptService": {
       "$className": "ServerScriptService",
       "Preview": { "$path": "Preview.server.luau" },
-      "BossRelojService": { "$path": "../../src/server/BossRelojService.luau" },
+      "Enemies": {
+        "$className": "Folder",
+        "BossReloj": {
+          "$className": "Folder",
+          "BossRelojService": { "$path": "../../src/server/Enemies/BossReloj/BossRelojService.luau" },
+          "BossRelojMeteorTargets": { "$path": "../../src/server/Enemies/BossReloj/BossRelojMeteorTargets.luau" }
+        }
+      },
       "Services": {
         "$className": "Folder",
-        "BossRelojMeteorTargets": { "$path": "../../src/server/Services/BossRelojMeteorTargets.luau" },
         "Combat": {
           "$className": "Folder",
           "CombatUtil": { "$path": "../../src/server/Services/Combat/CombatUtil.luau" }
@@ -46,15 +55,24 @@
         "Client": {
           "$className": "Folder",
           "Preview": { "$path": "Preview.client.luau" },
-          "BossRelojMotion": { "$path": "../../src/client/BossRelojMotion.client.luau" },
+          "Enemies": {
+            "$className": "Folder",
+            "BossReloj": {
+              "$className": "Folder",
+              "BossRelojMotion": { "$path": "../../src/client/Enemies/BossReloj/BossRelojMotion.client.luau" },
+              "BossRelojGait": { "$path": "../../src/client/Enemies/BossReloj/BossRelojGait.luau" }
+            }
+          },
           "Controllers": {
             "$className": "Folder",
             "CameraController": { "$path": "../../src/client/Controllers/CameraController.luau" },
-            "BossRelojGait": { "$path": "../../src/client/Controllers/BossRelojGait.luau" },
             "VFX": {
               "$className": "Folder",
-              "BossRelojVFX": { "$path": "../../src/client/Controllers/VFX/BossRelojVFX.luau" },
-              "BossRelojMeteorVFX": { "$path": "../../src/client/Controllers/VFX/BossRelojMeteorVFX.luau" }
+              "Enemies": {
+                "$className": "Folder",
+                "BossRelojVFX": { "$path": "../../src/client/Controllers/VFX/Enemies/BossRelojVFX.luau" },
+                "BossRelojMeteorVFX": { "$path": "../../src/client/Controllers/VFX/Enemies/BossRelojMeteorVFX.luau" }
+              }
             }
           }
         }

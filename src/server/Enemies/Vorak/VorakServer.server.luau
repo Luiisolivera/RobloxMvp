@@ -6,7 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local VorakConfig = require(Shared:WaitForChild("VorakConfig"))
+local VorakConfig = require(Shared:WaitForChild("Configs"):WaitForChild("VorakConfig"))
 local VorakController = require(script.Parent:WaitForChild("VorakController"))
 
 -- Inicializar el RemoteEvent de Vorak desde el inicio del servidor

@@ -3,10 +3,11 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BossRelojConfig"))
-local controllers = script.Parent:WaitForChild("Controllers")
-local VFX = require(controllers:WaitForChild("VFX"):WaitForChild("BossRelojVFX"))
-local Gait = require(controllers:WaitForChild("BossRelojGait"))
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Configs"):WaitForChild("BossRelojConfig"))
+local clientRoot = script.Parent.Parent.Parent
+local controllers = clientRoot:WaitForChild("Controllers")
+local VFX = require(controllers:WaitForChild("VFX"):WaitForChild("Enemies"):WaitForChild("BossRelojVFX"))
+local Gait = require(script.Parent:WaitForChild("BossRelojGait"))
 local identity = CFrame.identity
 
 local function readClip(clip)

@@ -10,6 +10,7 @@ local Types = require(Shared:WaitForChild("Types"))
 local AssetRegistry = require(Shared:WaitForChild("AssetRegistry"))
 local Skins = require(Shared:WaitForChild("Definitions"):WaitForChild("Skins"))
 local AppearanceBuilder = require(script.Parent:WaitForChild("AppearanceBuilder"))
+local CharacterModelBuilder = require(script.Parent:WaitForChild("CharacterModelBuilder"))
 
 local AppearanceService = {}
 
@@ -169,6 +170,9 @@ function AppearanceService.ApplyCharacterSkin(
 	if not template and charDef.ModelTemplateName and charDef.ModelTemplateName ~= "" then
 		template = AssetRegistry.GetCharacterTemplate(charDef.ModelTemplateName)
 		resolvedTemplateName = charDef.ModelTemplateName
+	end
+	if not template and resolvedTemplateName and resolvedTemplateName ~= "" then
+		template = CharacterModelBuilder.EnsureCharacterTemplate(resolvedTemplateName)
 	end
 
 	if template then

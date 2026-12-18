@@ -8,7 +8,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local VorakConfig = require(Shared:WaitForChild("VorakConfig"))
+local VorakConfig = require(Shared:WaitForChild("Configs"):WaitForChild("VorakConfig"))
 
 export type VorakRig = {
 	Model: Model,

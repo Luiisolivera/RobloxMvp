@@ -42,11 +42,6 @@
       "$ignoreUnknownInstances": true,
       "Server": {
         "$path": "src/server"
-      },
-      "DemonModels": {
-        "$className": "Folder",
-        "CrearBase": { "$path": "tools/Monstruo_Base.command.luau" },
-        "CrearArco": { "$path": "tools/Monstruo_Arco.command.luau" }
       }
     },
     "StarterPlayer": {

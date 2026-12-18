@@ -12,7 +12,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local VaelConfig = require(Shared:WaitForChild("VaelConfig"))
+local VaelConfig = require(Shared:WaitForChild("Configs"):WaitForChild("VaelConfig"))
 
 export type VaelRig = {
 	Model: Model,

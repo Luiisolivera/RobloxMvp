@@ -1,7 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
-local Config = require(ReplicatedStorage.Shared.BossRelojConfig)
+local Config = require(ReplicatedStorage.Shared.Configs.BossRelojConfig)
 local move = Config.Moves.Meteoros
 local spr = require(ReplicatedStorage.ThirdParty.spr)
 

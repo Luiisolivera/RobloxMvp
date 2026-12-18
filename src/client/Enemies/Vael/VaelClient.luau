@@ -11,9 +11,11 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local VaelConfig = require(Shared:WaitForChild("VaelConfig"))
+local VaelConfig = require(Shared:WaitForChild("Configs"):WaitForChild("VaelConfig"))
 
-local CameraControllerModule = script.Parent:FindFirstChild("CameraController")
+local clientRoot = script.Parent.Parent.Parent
+local controllers = clientRoot:FindFirstChild("Controllers")
+local CameraControllerModule = if controllers then controllers:FindFirstChild("CameraController") else nil
 local CameraController: { TriggerScreenShake: ((intensity: number, duration: number) -> ())? }? = if CameraControllerModule
 		and CameraControllerModule:IsA("ModuleScript")
 	then (require :: any)(CameraControllerModule)

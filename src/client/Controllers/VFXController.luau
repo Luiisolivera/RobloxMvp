@@ -10,11 +10,15 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Skins = require(Shared:WaitForChild("Definitions"):WaitForChild("Skins"))
 
-local LimitlessVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("JJK_Limitless"))
-local FoxNinjaVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("NAR_FoxNinja"))
-local AntiMagicVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("BC_AntiMagic"))
-local MidRankDemonVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("MidRankDemonVFX"))
-local BossRelojVFX = require(script.Parent.VFX.BossRelojVFX)
+local VFXFolder = script.Parent:WaitForChild("VFX")
+local HeroVFX = VFXFolder:WaitForChild("Heroes")
+local EnemyVFX = VFXFolder:WaitForChild("Enemies")
+
+local LimitlessVFX = require(HeroVFX:WaitForChild("JJK_Limitless"))
+local FoxNinjaVFX = require(HeroVFX:WaitForChild("NAR_FoxNinja"))
+local AntiMagicVFX = require(HeroVFX:WaitForChild("BC_AntiMagic"))
+local MidRankDemonVFX = require(EnemyVFX:WaitForChild("MidRankDemonVFX"))
+local BossRelojVFX = require(EnemyVFX:WaitForChild("BossRelojVFX"))
 
 local VFXController = {}
 

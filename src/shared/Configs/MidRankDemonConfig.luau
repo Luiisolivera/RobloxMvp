@@ -2,7 +2,7 @@
 -- Configuración compartida de los Demonios de Rango Medio.
 -- Los números de combate viven aquí para que diseño, balance e IA usen la misma fuente.
 
-local Movement = require(script.Parent.MovementConfig)
+local Movement = require(script.Parent.Parent.MovementConfig)
 local MidRankDemonConfig = {}
 
 export type Variant = "Melee" | "Archer"

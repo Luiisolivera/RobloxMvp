@@ -6,7 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local VaelConfig = require(Shared:WaitForChild("VaelConfig"))
+local VaelConfig = require(Shared:WaitForChild("Configs"):WaitForChild("VaelConfig"))
 local VaelController = require(script.Parent:WaitForChild("VaelController"))
 
 -- Inicializar RemoteEvent desde el arranque del servidor

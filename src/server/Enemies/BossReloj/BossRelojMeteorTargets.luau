@@ -1,5 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Config = require(ReplicatedStorage.Shared.BossRelojConfig)
+local Config = require(ReplicatedStorage.Shared.Configs.BossRelojConfig)
 local move = Config.Moves.Meteoros
 
 -- Planifica todo el ataque al comenzar. Los avisos conservan sus puntos
