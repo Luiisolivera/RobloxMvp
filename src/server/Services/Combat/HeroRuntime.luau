@@ -31,6 +31,7 @@ export type HeroState = {
 	BuffPowerBoost: number,
 	BuffAttackSpeedBoost: number,
 	BuffHealthRegenMult: number,
+	WeaponStance: string,
 }
 
 local states: { [Player]: HeroState } = {}
@@ -73,6 +74,14 @@ local function writeManaAttributes(st: HeroState)
 	st.Player:SetAttribute("MaxMana", HeroRuntime.GetMaxMana(st))
 end
 
+local function writeWeaponStanceAttributes(st: HeroState)
+	st.Player:SetAttribute("WeaponStance", st.WeaponStance)
+	local char = st.Player.Character
+	if char then
+		char:SetAttribute("WeaponStance", st.WeaponStance)
+	end
+end
+
 -- Inicia un héroe nuevo para la run (nivel 1 con 1 punto de habilidad)
 function HeroRuntime.Start(player: Player, characterId: string): HeroState?
 	local charDef = Characters[characterId]
@@ -95,10 +104,12 @@ function HeroRuntime.Start(player: Player, characterId: string): HeroState?
 		BuffPowerBoost = 0,
 		BuffAttackSpeedBoost = 0,
 		BuffHealthRegenMult = 1,
+		WeaponStance = "Melee",
 	}
 	st.Mana = HeroRuntime.GetMaxMana(st)
 	states[player] = st
 	writeManaAttributes(st)
+	writeWeaponStanceAttributes(st)
 	notifyChanged(player)
 	return st
 end
@@ -111,6 +122,11 @@ function HeroRuntime.Stop(player: Player)
 	states[player] = nil
 	player:SetAttribute("Mana", nil)
 	player:SetAttribute("MaxMana", nil)
+	player:SetAttribute("WeaponStance", nil)
+	local char = player.Character
+	if char then
+		char:SetAttribute("WeaponStance", nil)
+	end
 end
 
 local function grantLevel(st: HeroState)
@@ -253,6 +269,16 @@ function HeroRuntime.GetBasicCooldownMult(st: HeroState): number
 	return 1
 end
 
+function HeroRuntime.GetWeaponStance(st: HeroState): string
+	return st.WeaponStance
+end
+
+function HeroRuntime.SetWeaponStance(st: HeroState, stance: string)
+	st.WeaponStance = stance
+	writeWeaponStanceAttributes(st)
+	notifyChanged(st.Player)
+end
+
 function HeroRuntime.GetAllStates(): { [Player]: HeroState }
 	return states
 end
@@ -276,6 +302,7 @@ function HeroRuntime.Snapshot(player: Player): Types.HeroSnapshot?
 		AbilityRanks = table.clone(st.Ranks),
 		MaxMana = HeroRuntime.GetMaxMana(st),
 		Augments = augmentList,
+		WeaponStance = st.WeaponStance,
 	}
 end
 

@@ -4,10 +4,17 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
-local AssetRegistry = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("AssetRegistry"))
-local VorakController = require(script.Parent:WaitForChild("VorakController"))
-local VaelController = require(script.Parent:WaitForChild("VaelController"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Types = require(Shared:WaitForChild("Types"))
+local Config = require(Shared:WaitForChild("Config"))
+local AssetRegistry = require(Shared:WaitForChild("AssetRegistry"))
+local Enemies = require(Shared:WaitForChild("Definitions"):WaitForChild("Enemies"))
+local MidRankDemonConfig = require(Shared:WaitForChild("Configs"):WaitForChild("MidRankDemonConfig"))
+local EnemiesFolder = script.Parent:WaitForChild("Enemies")
+local VorakController = require(EnemiesFolder:WaitForChild("Vorak"):WaitForChild("VorakController"))
+local VaelController = require(EnemiesFolder:WaitForChild("Vael"):WaitForChild("VaelController"))
+local AppearanceService = require(script.Parent:WaitForChild("Services"):WaitForChild("AppearanceService"))
+local MidRankDemonService = require(EnemiesFolder:WaitForChild("MidRankDemon"):WaitForChild("MidRankDemonService"))
 local CombatUtil = require(script.Parent:WaitForChild("Services"):WaitForChild("Combat"):WaitForChild("CombatUtil"))
 
 local EnemyService = {}
@@ -16,6 +23,7 @@ local enemiesFolder: Folder
 local activeEnemies: { Model } = {}
 local activeVorakBosses: { VorakController.VorakInstance } = {}
 local activeVaelBosses: { VaelController.VaelInstance } = {}
+local activeMidRankDemons: { MidRankDemonService.DemonInstance } = {}
 
 local function getEnemiesFolder(): Folder
 	if not enemiesFolder or not enemiesFolder.Parent then
@@ -128,20 +136,38 @@ local function prepareTemplateEnemy(
 	return model, root, head, humanoid
 end
 
-function EnemyService.SpawnEnemy(
+type SpawnEnemyConfig = {
+	Name: string,
+	BaseHealth: number,
+	BaseDamage: number,
+	WalkSpeed: number,
+	AttackRange: number,
+	AttackCooldown: number,
+	GoldReward: number,
+	Color: Color3,
+	HealthScalePerRound: number,
+	DamageScalePerRound: number,
+}
+
+local function spawnConfiguredEnemy(
 	isBoss: boolean,
 	roundNum: number,
 	spawnPos: Vector3,
+	stats: SpawnEnemyConfig,
+	templateName: string?,
+	appearance: Types.AppearanceDef?,
+	archetypeId: string?,
 	onDied: (enemy: Model, isBoss: boolean) -> ()
 ): Model
-	local stats = isBoss and Config.Rounds.BossEnemy or Config.Rounds.CommonEnemy
 	local scale = isBoss and 1.75 or 1.0
 	local healthMult = math.pow(stats.HealthScalePerRound, math.max(0, roundNum - 1))
 	local damageMult = math.pow(stats.DamageScalePerRound, math.max(0, roundNum - 1))
 
 	local maxHealth = math.floor(stats.BaseHealth * healthMult)
 	local attackDamage = math.floor(stats.BaseDamage * damageMult)
-	local modelName = isBoss and ("Boss_R" .. roundNum) or ("Enemy_R" .. roundNum)
+	local modelName = if archetypeId
+		then (archetypeId .. "_R" .. roundNum)
+		else (isBoss and ("Boss_R" .. roundNum) or ("Enemy_R" .. roundNum))
 
 	local optModel: Model? = nil
 	local optRoot: BasePart? = nil
@@ -149,10 +175,14 @@ function EnemyService.SpawnEnemy(
 	local optHumanoid: Humanoid? = nil
 	local core: BasePart? = nil
 
-	local commonTemplate = if not isBoss then getCommonEnemyTemplate() else nil
-	if commonTemplate then
+	local resolvedTemplate: Model? = if templateName and templateName ~= ""
+		then AssetRegistry.GetEnemyTemplate(templateName)
+		elseif not isBoss then getCommonEnemyTemplate()
+		else nil
+
+	if resolvedTemplate then
 		local preparedModel, preparedRoot, preparedHead, preparedHum =
-			prepareTemplateEnemy(commonTemplate, modelName, spawnPos, maxHealth, stats.WalkSpeed)
+			prepareTemplateEnemy(resolvedTemplate, modelName, spawnPos, maxHealth, stats.WalkSpeed)
 		if preparedModel and preparedRoot and preparedHead and preparedHum then
 			optModel = preparedModel
 			optRoot = preparedRoot
@@ -262,7 +292,14 @@ function EnemyService.SpawnEnemy(
 
 	model:SetAttribute("IsEnemy", true)
 	model:SetAttribute("IsBoss", isBoss)
+	if archetypeId then
+		model:SetAttribute("ArchetypeId", archetypeId)
+	end
 	model:SetAttribute("GoldReward", math.floor(stats.GoldReward * (1 + (roundNum - 1) * 0.25)))
+
+	if appearance then
+		AppearanceService.ApplyToHumanoid(humanoid, appearance)
+	end
 
 	local _, healthFill = createHealthBar(head, stats.Name .. (isBoss and (" [R" .. roundNum .. "]") or ""), isBoss)
 	humanoid.HealthChanged:Connect(function(newHp)
@@ -303,6 +340,14 @@ function EnemyService.SpawnEnemy(
 	task.spawn(function()
 		local lastAttack = 0
 		while model.Parent and humanoid.Health > 0 do
+			local stunnedUntil = (model:GetAttribute("StunnedUntil") :: number?) or 0
+			if os.clock() < stunnedUntil then
+				humanoid.WalkSpeed = 0
+				humanoid:MoveTo(root.Position)
+				task.wait(0.1)
+				continue
+			end
+
 			local speedMult = math.clamp((model:GetAttribute("SpeedMult") :: number?) or 1, 0.05, 2)
 			humanoid.WalkSpeed = stats.WalkSpeed * speedMult
 
@@ -362,9 +407,20 @@ function EnemyService.SpawnEnemy(
 						local effectiveAttackCooldown = stats.AttackCooldown / atkSpeedMult
 						if now - lastAttack >= effectiveAttackCooldown then
 							lastAttack = now
-							-- [Cambio documentado — Rol 2, Héroe Naruto] Probabilidad de esquivar (Pasiva Sustitución)
+							-- [Cambio documentado — Rol 2, Héroe Naruto / Asta] Esquiva (Sustitución) o inmunidad a distancia (Unión)
 							local dodgeChance = (nearestChar:GetAttribute("DodgeChance") :: number?) or 0
-							if dodgeChance > 0 and math.random() < dodgeChance then
+							local isRangedEnemy = (stats.AttackRange > 10)
+								or (nearestDist > 10)
+								or (model:GetAttribute("IsRanged") == true)
+							if isRangedEnemy and nearestChar:GetAttribute("RangedImmune") == true then
+								local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+								local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
+								if effectRemote and effectRemote:IsA("RemoteEvent") then
+									effectRemote:FireAllClients("AntiMagicNegate", {
+										Position = targetRoot.Position,
+									})
+								end
+							elseif dodgeChance > 0 and math.random() < dodgeChance then
 								local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
 								local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
 								if effectRemote and effectRemote:IsA("RemoteEvent") then
@@ -405,6 +461,47 @@ function EnemyService.SpawnEnemy(
 	end)
 
 	return model
+end
+
+function EnemyService.SpawnEnemy(
+	isBoss: boolean,
+	roundNum: number,
+	spawnPos: Vector3,
+	onDied: (enemy: Model, isBoss: boolean) -> ()
+): Model
+	local stats = isBoss and Config.Rounds.BossEnemy or Config.Rounds.CommonEnemy
+	return spawnConfiguredEnemy(isBoss, roundNum, spawnPos, stats, nil, nil, nil, onDied)
+end
+
+-- Spawnea un enemigo/minijefe/jefe usando su archivo de definición en Definitions/Enemies
+function EnemyService.SpawnByArchetype(
+	archetypeId: string,
+	roundNum: number,
+	spawnPos: Vector3,
+	onDied: (enemy: Model, isBoss: boolean) -> ()
+): Model?
+	local def = Enemies[archetypeId]
+	if not def then
+		warn("[EnemyService] Arquetipo de enemigo no encontrado: " .. tostring(archetypeId))
+		return nil
+	end
+
+	local isBoss = def.Tier == "MiniBoss" or def.Tier == "FinalBoss"
+	local scaleCfg = isBoss and Config.Rounds.BossEnemy or Config.Rounds.CommonEnemy
+	local stats: SpawnEnemyConfig = {
+		Name = def.Name,
+		BaseHealth = def.BaseHealth,
+		BaseDamage = def.BaseDamage,
+		WalkSpeed = def.WalkSpeed,
+		AttackRange = def.AttackRange,
+		AttackCooldown = def.AttackCooldown,
+		GoldReward = def.GoldReward,
+		Color = def.PrimaryColor,
+		HealthScalePerRound = scaleCfg.HealthScalePerRound,
+		DamageScalePerRound = scaleCfg.DamageScalePerRound,
+	}
+
+	return spawnConfiguredEnemy(isBoss, roundNum, spawnPos, stats, def.TemplateName, def.Appearance, def.Id, onDied)
 end
 
 -- Spawnea a Vorak, el Soberano de Ceniza dentro de ActiveEnemies e integra sus recompensas y ciclo de vida
@@ -465,11 +562,81 @@ function EnemyService.SpawnVaelBoss(
 	return instance.Model
 end
 
+-- Spawnea un Demonio de Rango Medio con IA de melee o arquero y fase 1..3.
+function EnemyService.SpawnMidRankDemon(
+	variant: MidRankDemonConfig.Variant,
+	phase: MidRankDemonConfig.Phase,
+	spawnPos: Vector3,
+	damageCycleMultiplier: number,
+	onDied: (enemy: Model, isBoss: boolean) -> (),
+	canTarget: ((Player) -> boolean)?
+): Model
+	local instance: MidRankDemonService.DemonInstance
+	instance = MidRankDemonService.Spawn({
+		Variant = variant,
+		Phase = phase,
+		SpawnPosition = spawnPos,
+		Parent = getEnemiesFolder(),
+		DamageCycleMultiplier = damageCycleMultiplier,
+		CanTarget = canTarget,
+		OnDied = function(demonModel: Model)
+			local enemyIdx = table.find(activeEnemies, demonModel)
+			if enemyIdx then
+				table.remove(activeEnemies, enemyIdx)
+			end
+			local instanceIdx = table.find(activeMidRankDemons, instance)
+			if instanceIdx then
+				table.remove(activeMidRankDemons, instanceIdx)
+			end
+			onDied(demonModel, phase == 3)
+		end,
+	})
+	table.insert(activeEnemies, instance.Model)
+	table.insert(activeMidRankDemons, instance)
+	return instance.Model
+end
+
+function EnemyService.SpawnMegicula(position: Vector3, center: Vector3): Model
+	local model = require(EnemiesFolder.Megicula.Model).build(position)
+	model:SetAttribute("RunOnly", true)
+	model:SetAttribute("ArenaCenter", center)
+	table.insert(activeEnemies, model)
+	model.Destroying:Once(function()
+		local index = table.find(activeEnemies, model)
+		if index then table.remove(activeEnemies, index) end
+	end)
+	model.Parent = getEnemiesFolder()
+	return model
+end
+
+function EnemyService.SpawnBossReloj(position: Vector3, onDied: (Model) -> (),
+	isInRun: (Player) -> boolean, publishDeath: (Vector3) -> ()): Model
+	local service = require(EnemiesFolder.BossReloj.BossRelojService)
+	local model = service.Spawn(position, getEnemiesFolder(), function(dead: Model)
+		local index = table.find(activeEnemies, dead)
+		if index then table.remove(activeEnemies, index) end
+		onDied(dead)
+	end, isInRun, publishDeath)
+	table.insert(activeEnemies, model)
+	model.Destroying:Once(function()
+		local index = table.find(activeEnemies, model)
+		if index then table.remove(activeEnemies, index) end
+	end)
+	return model
+end
+
 function EnemyService.GetActiveEnemies(): { Model }
 	return activeEnemies
 end
 
 function EnemyService.ClearAll()
+	for i = #activeMidRankDemons, 1, -1 do
+		local demonInst = activeMidRankDemons[i]
+		if demonInst then
+			demonInst.Destroy()
+		end
+		table.remove(activeMidRankDemons, i)
+	end
 	for i = #activeVorakBosses, 1, -1 do
 		local vorakInst = activeVorakBosses[i]
 		if vorakInst then
@@ -485,11 +652,10 @@ function EnemyService.ClearAll()
 		table.remove(activeVaelBosses, i)
 	end
 	for i = #activeEnemies, 1, -1 do
-		local enemy = activeEnemies[i]
+		local enemy = table.remove(activeEnemies, i)
 		if enemy and enemy.Parent then
 			enemy:Destroy()
 		end
-		table.remove(activeEnemies, i)
 	end
 	local alliesFolder = workspace:FindFirstChild("ActiveAllies")
 	if alliesFolder then

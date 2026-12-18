@@ -84,6 +84,27 @@ function CombatUtil.FlatDistance(a: Vector3, b: Vector3): number
 	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
 end
 
+-- Aplica velocidad en XZ y deja que la física resuelva suelo, gravedad y colisiones.
+function CombatUtil.CreateHorizontalDrive(root: BasePart, name: string): LinearVelocity
+	local attachment = root:FindFirstChild("CombatDriveAttachment")
+	if not attachment or not attachment:IsA("Attachment") then
+		local created = Instance.new("Attachment")
+		created.Name = "CombatDriveAttachment"
+		created.Parent = root
+		attachment = created
+	end
+	local drive = Instance.new("LinearVelocity")
+	drive.Name = name
+	drive.Attachment0 = attachment
+	drive.RelativeTo = Enum.ActuatorRelativeTo.World
+	drive.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+	drive.PrimaryTangentAxis = Vector3.xAxis
+	drive.SecondaryTangentAxis = Vector3.zAxis
+	drive.MaxForce = root.AssemblyMass * 3500
+	drive.Parent = root
+	return drive
+end
+
 -- Limita un punto del cursor al alcance máximo desde el origen (en el plano horizontal)
 function CombatUtil.ClampToRange(origin: Vector3, target: Vector3, range: number): Vector3
 	local offset = Vector3.new(target.X - origin.X, 0, target.Z - origin.Z)

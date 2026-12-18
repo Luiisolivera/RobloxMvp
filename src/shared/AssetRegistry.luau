@@ -25,6 +25,7 @@ AssetRegistry.Folders = {
 	Enemies = "Enemies",
 	Bosses = "Bosses",
 	Characters = "Characters",
+	Skins = "Skins",
 	Items = "Items",
 	VFX = "VFX",
 	Animations = "Animations",
@@ -45,6 +46,7 @@ function AssetRegistry.EnsureAssetFolders(): Folder
 		AssetRegistry.Folders.Enemies,
 		AssetRegistry.Folders.Bosses,
 		AssetRegistry.Folders.Characters,
+		AssetRegistry.Folders.Skins,
 		AssetRegistry.Folders.Items,
 		AssetRegistry.Folders.VFX,
 		AssetRegistry.Folders.Animations,
@@ -62,7 +64,41 @@ function AssetRegistry.EnsureAssetFolders(): Folder
 	return root :: Folder
 end
 
--- Busca un modelo de enemigo primero en ReplicatedStorage.Assets.Enemies y luego en la raíz de Assets (compatibilidad con CommonEnemy)
+-- Busca un modelo de personaje en ReplicatedStorage.Assets.Characters
+function AssetRegistry.GetCharacterTemplate(templateName: string): Model?
+	local root = ReplicatedStorage:FindFirstChild(AssetRegistry.Folders.Root)
+	if not root then
+		return nil
+	end
+
+	local charsFolder = root:FindFirstChild(AssetRegistry.Folders.Characters)
+	if charsFolder then
+		local found = charsFolder:FindFirstChild(templateName)
+		if found and found:IsA("Model") then
+			return found
+		end
+	end
+
+	return nil
+end
+
+-- Busca un modelo de skin en ReplicatedStorage.Assets.Skins y si no existe cae en Assets.Characters
+function AssetRegistry.GetSkinTemplate(templateName: string): Model?
+	local root = ReplicatedStorage:FindFirstChild(AssetRegistry.Folders.Root)
+	if root then
+		local skinsFolder = root:FindFirstChild(AssetRegistry.Folders.Skins)
+		if skinsFolder then
+			local found = skinsFolder:FindFirstChild(templateName)
+			if found and found:IsA("Model") then
+				return found
+			end
+		end
+	end
+
+	return AssetRegistry.GetCharacterTemplate(templateName)
+end
+
+-- Busca un modelo de enemigo en ReplicatedStorage.Assets.Enemies, Bosses y luego en la raíz de Assets
 function AssetRegistry.GetEnemyTemplate(templateName: string): Model?
 	local root = ReplicatedStorage:FindFirstChild(AssetRegistry.Folders.Root)
 	if not root then
@@ -74,6 +110,14 @@ function AssetRegistry.GetEnemyTemplate(templateName: string): Model?
 		local foundInEnemies = enemiesFolder:FindFirstChild(templateName)
 		if foundInEnemies and foundInEnemies:IsA("Model") then
 			return foundInEnemies
+		end
+	end
+
+	local bossesFolder = root:FindFirstChild(AssetRegistry.Folders.Bosses)
+	if bossesFolder then
+		local foundInBosses = bossesFolder:FindFirstChild(templateName)
+		if foundInBosses and foundInBosses:IsA("Model") then
+			return foundInBosses
 		end
 	end
 

@@ -3,6 +3,16 @@
 
 local Config = {}
 
+-- Tramo de mazmorra en desarrollo. La ronda 3 queda reservada al minijefe.
+Config.DungeonPrototype = {
+	Enabled = true,
+	MinibossRound = 3,
+	Waves = {
+		[1] = { "Melee", "Melee", "Melee", "Melee" },
+		[2] = { "Melee", "Archer", "Melee", "Archer", "Melee", "Melee" },
+	},
+}
+
 Config.Game = {
 	LobbyPosition = Vector3.new(0, 6, 0),
 	ArenaCenter = Vector3.new(0, 6, 160),

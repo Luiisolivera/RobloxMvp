@@ -1,0 +1,25 @@
+{
+  "spr": {
+    "repository": "Fraktality/spr",
+    "commit": "665be1721c2a85e5cdfd9d44888d85dfc920626a",
+    "files": {
+      "vendor\\roblox\\spr.lua": "e9d7de59a2dec0253ff74a61d8f2584619d9ba1f7823067837e57f9352937976",
+      "vendor\\roblox\\licenses\\spr.txt": "d879f0beba600a36bf4a3f42a9f7c19b2beeec8f2a66902a2980bf93b01f0fef"
+    }
+  },
+  "RbxCameraShaker": {
+    "repository": "Sleitnick/RbxCameraShaker",
+    "commit": "15412099389d746af13a2a661ec1196f980d726b",
+    "files": {
+      "vendor\\roblox\\CameraShaker\\init.lua": "0ee01419d9b51006b161a417ad6be1b8c0f2001fa1ba466f42c274e19544f411",
+      "vendor\\roblox\\CameraShaker\\CameraShakeInstance.lua": "c1bc612c5da2cf08e40e0eebcce1b9d03dbd76f91b2d6f69d210c682e1831c3c",
+      "vendor\\roblox\\CameraShaker\\CameraShakePresets.lua": "e7a473da2c0fe9a4f0a2fd04d1316bf7ea7eb9725e66112d479c6275556a8153",
+      "vendor\\roblox\\licenses\\RbxCameraShaker.txt": "25f2e5bad49cb65108f50e94aeda0989b2b1a362fdecada222607f54c3bec198"
+    }
+  },
+  "VFXEditor": {
+    "repository": "tijnepema/vfx-editor",
+    "release": "v1.0.9",
+    "sha256": "2c86a9605118122040b4cffbf9f88874c02b9e039996b92560c196b517fbfb3c"
+  }
+}
