@@ -44,18 +44,20 @@ end
 --------------------------------------------------------------------
 -- AZUL: Singularidad gravitatoria con anillos de succión hacia el centro
 --------------------------------------------------------------------
-function LimitlessVFX.SpawnBlue(center: Vector3, radius: number, duration: number)
+function LimitlessVFX.SpawnBlue(center: Vector3, radius: number, duration: number, colorOverride: Color3?)
+	local coreColor = colorOverride or Color3.fromRGB(55, 175, 255)
+	local ringColor = if colorOverride then colorOverride:Lerp(Color3.new(1, 1, 1), 0.35) else Color3.fromRGB(145, 225, 255)
 	local core = makeNeonPart(
 		"LapseBlueCore",
 		Enum.PartType.Ball,
 		Vector3.new(1.5, 1.5, 1.5),
-		Color3.fromRGB(55, 175, 255),
+		coreColor,
 		0.12
 	)
 	core.Position = center + Vector3.new(0, 1.2, 0)
 
 	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(65, 185, 255)
+	light.Color = coreColor
 	light.Brightness = 3.5
 	light.Range = radius * 1.4
 	light.Parent = core
@@ -65,7 +67,7 @@ function LimitlessVFX.SpawnBlue(center: Vector3, radius: number, duration: numbe
 		"LapseBlueZone",
 		Enum.PartType.Cylinder,
 		Vector3.new(0.18, radius * 2, radius * 2),
-		Color3.fromRGB(40, 145, 255),
+		coreColor,
 		0.72
 	)
 	groundDisk.CFrame = CFrame.new(center.X, center.Y - 2.6, center.Z) * CFrame.Angles(0, 0, math.rad(90))
@@ -84,7 +86,7 @@ function LimitlessVFX.SpawnBlue(center: Vector3, radius: number, duration: numbe
 				"BlueVortexRing",
 				Enum.PartType.Cylinder,
 				Vector3.new(0.22, radius * 2, radius * 2),
-				Color3.fromRGB(145, 225, 255),
+				ringColor,
 				0.42
 			)
 			ring.CFrame = CFrame.new(center.X, center.Y - 2.45, center.Z) * CFrame.Angles(0, 0, math.rad(90))

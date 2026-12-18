@@ -165,8 +165,11 @@ local function castBasicAttack(player: Player, st: HeroRuntime.HeroState, parts:
 	local damage = AbilityMath.ComputeDamage(st.CharDef, st.Level, basic.Damage, run.DamageMult * buffMult)
 	local boltColor = if buffMult > 1.01 then Color3.fromRGB(255, 205, 55) else basic.Color
 
+	local equippedSkinId = (player:GetAttribute("EquippedSkinId") :: string?) or ""
 	fireAll("Cast", {
 		AbilityId = basic.Id,
+		Slot = "BasicAttack",
+		SkinId = equippedSkinId,
 		Kind = "BasicAttack",
 		CastId = castId,
 		Origin = origin,
@@ -261,6 +264,7 @@ function CombatService.HandleCast(player: Player, rawSlot: unknown, rawAim: unkn
 	local charDef = st.CharDef
 	local level = st.Level
 	local damageMult = run.DamageMult
+	local equippedSkinId = (player:GetAttribute("EquippedSkinId") :: string?) or ""
 	local ctx: KitTypes.CastContext = {
 		Player = player,
 		Character = parts.Character,
@@ -271,7 +275,15 @@ function CombatService.HandleCast(player: Player, rawSlot: unknown, rawAim: unkn
 		Rank = rank,
 		RankDef = rankDef,
 		GetEnemies = getEnemies,
-		FireEffect = fireAll,
+		FireEffect = function(kind: string, data: { [string]: any })
+			if data.SkinId == nil then
+				data.SkinId = equippedSkinId
+			end
+			if data.Slot == nil then
+				data.Slot = slot
+			end
+			fireAll(kind, data)
+		end,
 		HasAugment = function(augmentId: string): boolean
 			return HeroRuntime.HasAugment(st, augmentId)
 		end,

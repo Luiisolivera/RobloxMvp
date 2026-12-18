@@ -26,21 +26,56 @@ def script_class_and_name(file_path: Path) -> tuple[str, str]:
     raise ValueError(f"Extensión no soportada: {file_path}")
 
 
-def render_directory(dir_path: Path, indent: int = 6) -> str:
+INIT_SCRIPT_CANDIDATES = (
+    ("init.server.luau", "Script"),
+    ("init.client.luau", "LocalScript"),
+    ("init.luau", "ModuleScript"),
+)
+
+
+def find_init_script(dir_path: Path) -> tuple[Path, str] | None:
+    for filename, cls in INIT_SCRIPT_CANDIDATES:
+        candidate = dir_path / filename
+        if candidate.is_file():
+            return candidate, cls
+    return None
+
+
+def render_directory(dir_path: Path, indent: int = 6, exclude_names: set[str] | None = None) -> str:
     pad = " " * indent
     items: list[str] = []
+    excluded = exclude_names or set()
 
     for entry in sorted(dir_path.iterdir(), key=lambda p: (p.is_file(), p.name.lower())):
+        if entry.name in excluded:
+            continue
+
         if entry.is_dir():
-            children_xml = render_directory(entry, indent + 2)
-            items.append(
-                f'{pad}<Item class="Folder">\n'
-                f"{pad}  <Properties>\n"
-                f'{pad}    <string name="Name">{entry.name}</string>\n'
-                f"{pad}  </Properties>\n"
-                f"{children_xml}\n"
-                f"{pad}</Item>"
-            )
+            init_info = find_init_script(entry)
+            if init_info is not None:
+                init_path, cls = init_info
+                source = init_path.read_text(encoding="utf-8")
+                disabled = f'\n{pad}    <bool name="Disabled">false</bool>' if cls in ("Script", "LocalScript") else ""
+                children_xml = render_directory(entry, indent + 2, {init_path.name})
+                children_block = f"{children_xml}\n" if children_xml else ""
+                items.append(
+                    f'{pad}<Item class="{cls}">\n'
+                    f"{pad}  <Properties>\n"
+                    f'{pad}    <string name="Name">{entry.name}</string>{disabled}\n'
+                    f'{pad}    <ProtectedString name="Source">{cdata(source)}</ProtectedString>\n'
+                    f"{pad}  </Properties>\n"
+                    f"{children_block}{pad}</Item>"
+                )
+            else:
+                children_xml = render_directory(entry, indent + 2)
+                items.append(
+                    f'{pad}<Item class="Folder">\n'
+                    f"{pad}  <Properties>\n"
+                    f'{pad}    <string name="Name">{entry.name}</string>\n'
+                    f"{pad}  </Properties>\n"
+                    f"{children_xml}\n"
+                    f"{pad}</Item>"
+                )
         elif entry.is_file() and entry.name.endswith(".luau"):
             cls, item_name = script_class_and_name(entry)
             source = entry.read_text(encoding="utf-8")

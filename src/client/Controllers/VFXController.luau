@@ -3,7 +3,12 @@
 -- proyectiles de ataque básico, estelas de Dash (ej. Equipo de Maniobras 3D) y números flotantes de daño.
 -- Propietario: Rol 4 (Especialista de UI, Cámara, VFX, Animaciones y Audio).
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Types = require(Shared:WaitForChild("Types"))
+local Skins = require(Shared:WaitForChild("Definitions"):WaitForChild("Skins"))
 
 local LimitlessVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("JJK_Limitless"))
 local FoxNinjaVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("NAR_FoxNinja"))
@@ -166,6 +171,20 @@ function VFXController.SpawnDamageNumber(worldPos: Vector3, amount: number)
 	end)
 end
 
+-- Resuelve el override visual de la skin equipada para el slot lanzado
+local function resolveAbilityVisual(data: { [string]: any }, fallbackSlot: string): Types.AbilityVisualOverride?
+	local skinId = data.SkinId
+	if typeof(skinId) ~= "string" or skinId == "" then
+		return nil
+	end
+	local skinDef = Skins.GetById(skinId)
+	if not skinDef or not skinDef.AbilityVisuals then
+		return nil
+	end
+	local slotKey = if typeof(data.Slot) == "string" and data.Slot ~= "" then data.Slot else fallbackSlot
+	return skinDef.AbilityVisuals[slotKey]
+end
+
 -- Enrutador de eventos del Remote AbilityEffect (solo efectos visuales; cooldowns/rechazos los maneja UI)
 function VFXController.HandleEffect(kind: string, data: { [string]: any })
 	if kind == "Hit" then
@@ -184,18 +203,28 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 
 	local abilityId = data.AbilityId
 	if data.Kind == "BasicAttack" and kind == "Cast" then
+		local visual = resolveAbilityVisual(data, "BasicAttack")
+		local boltColor = if visual and visual.PrimaryColor
+			then visual.PrimaryColor
+			else (data.Color or Color3.fromRGB(120, 200, 255))
 		VFXController.SpawnBasicAttack(
 			data.CastId or 0,
 			data.Origin,
 			data.Direction,
 			data.Speed,
 			data.Range,
-			data.Color or Color3.fromRGB(120, 200, 255)
+			boltColor
 		)
 	elseif kind == "Impact" and basicProjectiles[data.CastId or -1] then
 		VFXController.SpawnBasicImpact(data.CastId, data.Position)
 	elseif abilityId == "LapseBlue" and kind == "Cast" then
-		LimitlessVFX.SpawnBlue(data.Position, data.Radius, data.Duration)
+		local visual = resolveAbilityVisual(data, "Skill1")
+		LimitlessVFX.SpawnBlue(
+			data.Position,
+			data.Radius,
+			data.Duration,
+			if visual then visual.PrimaryColor else nil
+		)
 	elseif abilityId == "ReversalRed" then
 		if kind == "Cast" then
 			LimitlessVFX.SpawnRedProjectile(data.CastId or 0, data.Origin, data.Direction, data.Speed, data.Range)

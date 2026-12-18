@@ -4,10 +4,14 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
-local AssetRegistry = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("AssetRegistry"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Types = require(Shared:WaitForChild("Types"))
+local Config = require(Shared:WaitForChild("Config"))
+local AssetRegistry = require(Shared:WaitForChild("AssetRegistry"))
+local Enemies = require(Shared:WaitForChild("Definitions"):WaitForChild("Enemies"))
 local VorakController = require(script.Parent:WaitForChild("VorakController"))
 local VaelController = require(script.Parent:WaitForChild("VaelController"))
+local AppearanceService = require(script.Parent:WaitForChild("Services"):WaitForChild("AppearanceService"))
 local CombatUtil = require(script.Parent:WaitForChild("Services"):WaitForChild("Combat"):WaitForChild("CombatUtil"))
 
 local EnemyService = {}
@@ -128,20 +132,38 @@ local function prepareTemplateEnemy(
 	return model, root, head, humanoid
 end
 
-function EnemyService.SpawnEnemy(
+type SpawnEnemyConfig = {
+	Name: string,
+	BaseHealth: number,
+	BaseDamage: number,
+	WalkSpeed: number,
+	AttackRange: number,
+	AttackCooldown: number,
+	GoldReward: number,
+	Color: Color3,
+	HealthScalePerRound: number,
+	DamageScalePerRound: number,
+}
+
+local function spawnConfiguredEnemy(
 	isBoss: boolean,
 	roundNum: number,
 	spawnPos: Vector3,
+	stats: SpawnEnemyConfig,
+	templateName: string?,
+	appearance: Types.AppearanceDef?,
+	archetypeId: string?,
 	onDied: (enemy: Model, isBoss: boolean) -> ()
 ): Model
-	local stats = isBoss and Config.Rounds.BossEnemy or Config.Rounds.CommonEnemy
 	local scale = isBoss and 1.75 or 1.0
 	local healthMult = math.pow(stats.HealthScalePerRound, math.max(0, roundNum - 1))
 	local damageMult = math.pow(stats.DamageScalePerRound, math.max(0, roundNum - 1))
 
 	local maxHealth = math.floor(stats.BaseHealth * healthMult)
 	local attackDamage = math.floor(stats.BaseDamage * damageMult)
-	local modelName = isBoss and ("Boss_R" .. roundNum) or ("Enemy_R" .. roundNum)
+	local modelName = if archetypeId
+		then (archetypeId .. "_R" .. roundNum)
+		else (isBoss and ("Boss_R" .. roundNum) or ("Enemy_R" .. roundNum))
 
 	local optModel: Model? = nil
 	local optRoot: BasePart? = nil
@@ -149,10 +171,14 @@ function EnemyService.SpawnEnemy(
 	local optHumanoid: Humanoid? = nil
 	local core: BasePart? = nil
 
-	local commonTemplate = if not isBoss then getCommonEnemyTemplate() else nil
-	if commonTemplate then
+	local resolvedTemplate: Model? = if templateName and templateName ~= ""
+		then AssetRegistry.GetEnemyTemplate(templateName)
+		elseif not isBoss then getCommonEnemyTemplate()
+		else nil
+
+	if resolvedTemplate then
 		local preparedModel, preparedRoot, preparedHead, preparedHum =
-			prepareTemplateEnemy(commonTemplate, modelName, spawnPos, maxHealth, stats.WalkSpeed)
+			prepareTemplateEnemy(resolvedTemplate, modelName, spawnPos, maxHealth, stats.WalkSpeed)
 		if preparedModel and preparedRoot and preparedHead and preparedHum then
 			optModel = preparedModel
 			optRoot = preparedRoot
@@ -262,7 +288,14 @@ function EnemyService.SpawnEnemy(
 
 	model:SetAttribute("IsEnemy", true)
 	model:SetAttribute("IsBoss", isBoss)
+	if archetypeId then
+		model:SetAttribute("ArchetypeId", archetypeId)
+	end
 	model:SetAttribute("GoldReward", math.floor(stats.GoldReward * (1 + (roundNum - 1) * 0.25)))
+
+	if appearance then
+		AppearanceService.ApplyToHumanoid(humanoid, appearance)
+	end
 
 	local _, healthFill = createHealthBar(head, stats.Name .. (isBoss and (" [R" .. roundNum .. "]") or ""), isBoss)
 	humanoid.HealthChanged:Connect(function(newHp)
@@ -405,6 +438,47 @@ function EnemyService.SpawnEnemy(
 	end)
 
 	return model
+end
+
+function EnemyService.SpawnEnemy(
+	isBoss: boolean,
+	roundNum: number,
+	spawnPos: Vector3,
+	onDied: (enemy: Model, isBoss: boolean) -> ()
+): Model
+	local stats = isBoss and Config.Rounds.BossEnemy or Config.Rounds.CommonEnemy
+	return spawnConfiguredEnemy(isBoss, roundNum, spawnPos, stats, nil, nil, nil, onDied)
+end
+
+-- Spawnea un enemigo/minijefe/jefe usando su archivo de definición en Definitions/Enemies
+function EnemyService.SpawnByArchetype(
+	archetypeId: string,
+	roundNum: number,
+	spawnPos: Vector3,
+	onDied: (enemy: Model, isBoss: boolean) -> ()
+): Model?
+	local def = Enemies[archetypeId]
+	if not def then
+		warn("[EnemyService] Arquetipo de enemigo no encontrado: " .. tostring(archetypeId))
+		return nil
+	end
+
+	local isBoss = def.Tier == "MiniBoss" or def.Tier == "FinalBoss"
+	local scaleCfg = isBoss and Config.Rounds.BossEnemy or Config.Rounds.CommonEnemy
+	local stats: SpawnEnemyConfig = {
+		Name = def.Name,
+		BaseHealth = def.BaseHealth,
+		BaseDamage = def.BaseDamage,
+		WalkSpeed = def.WalkSpeed,
+		AttackRange = def.AttackRange,
+		AttackCooldown = def.AttackCooldown,
+		GoldReward = def.GoldReward,
+		Color = def.PrimaryColor,
+		HealthScalePerRound = scaleCfg.HealthScalePerRound,
+		DamageScalePerRound = scaleCfg.DamageScalePerRound,
+	}
+
+	return spawnConfiguredEnemy(isBoss, roundNum, spawnPos, stats, def.TemplateName, def.Appearance, def.Id, onDied)
 end
 
 -- Spawnea a Vorak, el Soberano de Ceniza dentro de ActiveEnemies e integra sus recompensas y ciclo de vida

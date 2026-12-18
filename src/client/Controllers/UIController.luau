@@ -22,6 +22,7 @@ local Types = require(Shared:WaitForChild("Types"))
 local Config = require(Shared:WaitForChild("Config"))
 local AbilityMath = require(Shared:WaitForChild("AbilityMath"))
 local Characters = require(Shared:WaitForChild("Definitions"):WaitForChild("Characters"))
+local Skins = require(Shared:WaitForChild("Definitions"):WaitForChild("Skins"))
 local Items = require(Shared:WaitForChild("Definitions"):WaitForChild("Items"))
 local Augments = require(Shared:WaitForChild("Definitions"):WaitForChild("Augments"))
 local Universes = require(Shared:WaitForChild("Definitions"):WaitForChild("Universes"))
@@ -57,6 +58,7 @@ export type UICallbacks = {
 	OnBuyItem: (itemId: string) -> (),
 	OnNextRound: () -> (),
 	OnSelectCharacter: (characterId: string) -> (),
+	OnSelectSkin: ((skinId: string) -> ())?,
 	OnSelectUniverse: ((universeId: string) -> ())?,
 	OnCycleVision: (() -> string)?,
 }
@@ -96,7 +98,28 @@ local ANIME_SHOP_ORDER = {
 	"FourLeafBookmark_BC",
 }
 
-local PLAYABLE_HERO_ORDER = { "JJK_Limitless", "NAR_FoxNinja" }
+-- Construye dinámicamente la lista de héroes jugables desde Definitions/Characters (cualquier héroe con KitModule)
+local function buildPlayableHeroOrder(): { string }
+	local list: { string } = {}
+	for heroId, def in pairs(Characters) do
+		if def.KitModule ~= nil then
+			table.insert(list, heroId)
+		end
+	end
+	table.sort(list, function(a: string, b: string): boolean
+		local defA = Characters[a]
+		local defB = Characters[b]
+		local orderA = defA.SelectorOrder or 999
+		local orderB = defB.SelectorOrder or 999
+		if orderA ~= orderB then
+			return orderA < orderB
+		end
+		return defA.Name < defB.Name
+	end)
+	return list
+end
+
+local PLAYABLE_HERO_ORDER = buildPlayableHeroOrder()
 local PLAYABLE_UNIVERSE_ORDER: { Types.UniverseId } = { "JJK", "Naruto" }
 
 local function addCorner(inst: GuiObject, radius: number, scale: number?): UICorner
@@ -321,6 +344,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 	-- Estado reactivo del cliente
 	local currentCharId = Config.Hero.DefaultCharacterId
+	local currentSkinId = ""
 	local currentUniverseId: Types.UniverseId = "JJK"
 	local currentHero: Types.HeroSnapshot? = nil
 	local currentDamageMult = 1.0
@@ -682,10 +706,90 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		end
 	end
 
+	-- Selector de Skin en el Lobby (se actualiza según el héroe seleccionado)
+	local skinSelectorFrame = Instance.new("Frame")
+	skinSelectorFrame.Name = "LobbySkinSelector"
+	skinSelectorFrame.LayoutOrder = 3
+	skinSelectorFrame.Size = UDim2.fromOffset(214, 0)
+	skinSelectorFrame.AutomaticSize = Enum.AutomaticSize.Y
+	skinSelectorFrame.BackgroundColor3 = T.PanelBackground
+	skinSelectorFrame.BackgroundTransparency = 0.15
+	skinSelectorFrame.BorderSizePixel = 0
+	skinSelectorFrame.Parent = leftCluster
+	addCorner(skinSelectorFrame, 10)
+	addStroke(skinSelectorFrame, T.AccentCyan, 1, 0.45)
+	addPadding(skinSelectorFrame, 7, 8, 8, 8)
+
+	local skinSelectorList = Instance.new("UIListLayout")
+	skinSelectorList.FillDirection = Enum.FillDirection.Vertical
+	skinSelectorList.SortOrder = Enum.SortOrder.LayoutOrder
+	skinSelectorList.Padding = UDim.new(0, 5)
+	skinSelectorList.Parent = skinSelectorFrame
+
+	local skinSelectorTitle = Instance.new("TextLabel")
+	skinSelectorTitle.LayoutOrder = 1
+	skinSelectorTitle.Size = UDim2.new(1, 0, 0, 18)
+	skinSelectorTitle.BackgroundTransparency = 1
+	skinSelectorTitle.TextXAlignment = Enum.TextXAlignment.Left
+	skinSelectorTitle.Text = "SKIN DEL HÉROE"
+	skinSelectorTitle.TextColor3 = Color3.fromRGB(185, 240, 255)
+	skinSelectorTitle.Font = Enum.Font.GothamBold
+	skinSelectorTitle.TextSize = 12
+	skinSelectorTitle.Parent = skinSelectorFrame
+
+	local skinSelectBtns: { [string]: { Button: TextButton, Label: string } } = {}
+	local builtSkinsForHeroId = ""
+
+	local function rebuildSkinSelector(heroId: string)
+		builtSkinsForHeroId = heroId
+		for _, entry in pairs(skinSelectBtns) do
+			entry.Button:Destroy()
+		end
+		table.clear(skinSelectBtns)
+
+		local heroSkins = Skins.GetForCharacter(heroId)
+		local options: { { Id: string, Label: string } } = {
+			{ Id = "", Label = "Aspecto Base" },
+		}
+		for _, sDef in ipairs(heroSkins) do
+			table.insert(options, { Id = sDef.Id, Label = sDef.Name })
+		end
+
+		for idx, opt in ipairs(options) do
+			local btn = Instance.new("TextButton")
+			btn.Name = "SelectSkin_" .. (if opt.Id == "" then "Base" else opt.Id)
+			btn.LayoutOrder = idx + 1
+			btn.Size = UDim2.new(1, 0, 0, 34)
+			btn.BackgroundColor3 = T.CardBackground
+			btn.BorderSizePixel = 0
+			btn.Text = opt.Label
+			btn.TextColor3 = Color3.fromRGB(245, 245, 255)
+			btn.Font = Enum.Font.GothamBold
+			btn.TextSize = 12
+			btn.Selectable = true
+			btn.Parent = skinSelectorFrame
+			btn:AddTag("HudInteractive")
+			addCorner(btn, 8)
+
+			local bScale = Instance.new("UIScale")
+			bScale.Parent = btn
+
+			btn.Activated:Connect(function()
+				pulseScale(bScale)
+				if callbacks.OnSelectSkin then
+					callbacks.OnSelectSkin(opt.Id)
+				end
+			end)
+			skinSelectBtns[opt.Id] = { Button = btn, Label = opt.Label }
+		end
+	end
+
+	rebuildSkinSelector(currentCharId)
+
 	-- Selector de Universo en el Lobby (elige mapa/dimensión antes de cruzar la Grieta)
 	local universeSelectorFrame = Instance.new("Frame")
 	universeSelectorFrame.Name = "LobbyUniverseSelector"
-	universeSelectorFrame.LayoutOrder = 3
+	universeSelectorFrame.LayoutOrder = 4
 	universeSelectorFrame.Size = UDim2.fromOffset(214, 0)
 	universeSelectorFrame.AutomaticSize = Enum.AutomaticSize.Y
 	universeSelectorFrame.BackgroundColor3 = T.PanelBackground
@@ -2014,6 +2118,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			visionBtn.TextSize = 11
 
 			selectorFrame.Size = UDim2.fromOffset(186, 0)
+			skinSelectorFrame.Size = UDim2.fromOffset(186, 0)
 			universeSelectorFrame.Size = UDim2.fromOffset(186, 0)
 			tooltipFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 			tooltipFrame.Position = UDim2.fromScale(0.46, 0.52)
@@ -2031,6 +2136,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			visionBtn.TextSize = 12
 
 			selectorFrame.Size = UDim2.fromOffset(214, 0)
+			skinSelectorFrame.Size = UDim2.fromOffset(214, 0)
 			universeSelectorFrame.Size = UDim2.fromOffset(214, 0)
 			tooltipFrame.AnchorPoint = Vector2.new(0.5, 1)
 			tooltipFrame.Position = UDim2.new(0.5, 0, 1, -170)
@@ -2092,6 +2198,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		ApplyServerState = function(state: { [string]: any })
 			currentInRun = state.InRun == true
 			currentCharId = (state.CharacterId :: string?) or Config.Hero.DefaultCharacterId
+			currentSkinId = (state.SkinId :: string?) or ""
 			if typeof(state.UniverseId) == "string" and Universes[state.UniverseId :: Types.UniverseId] then
 				currentUniverseId = state.UniverseId :: Types.UniverseId
 			end
@@ -2152,6 +2259,17 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				if hDef then
 					btn.Text = if selected then ("✓ " .. hDef.Name) else hDef.Name
 				end
+			end
+
+			if builtSkinsForHeroId ~= currentCharId then
+				rebuildSkinSelector(currentCharId)
+			end
+			local hasSkinsForHero = #Skins.GetForCharacter(currentCharId) > 0
+			skinSelectorFrame.Visible = (not currentInRun or phase == "Lobby") and hasSkinsForHero
+			for skinId, entry in pairs(skinSelectBtns) do
+				local selected = (skinId == currentSkinId)
+				entry.Button.BackgroundColor3 = if selected then Color3.fromRGB(40, 92, 118) else T.CardBackground
+				entry.Button.Text = if selected then ("✓ " .. entry.Label) else entry.Label
 			end
 
 			universeSelectorFrame.Visible = (not currentInRun or phase == "Lobby")

@@ -15,6 +15,7 @@ local VaelConfig = require(Shared:WaitForChild("VaelConfig"))
 local AssetRegistry = require(Shared:WaitForChild("AssetRegistry"))
 local AbilityMath = require(Shared:WaitForChild("AbilityMath"))
 local Characters = require(Shared:WaitForChild("Definitions"):WaitForChild("Characters"))
+local Skins = require(Shared:WaitForChild("Definitions"):WaitForChild("Skins"))
 local Items = require(Shared:WaitForChild("Definitions"):WaitForChild("Items"))
 local Augments = require(Shared:WaitForChild("Definitions"):WaitForChild("Augments"))
 local Universes = require(Shared:WaitForChild("Definitions"):WaitForChild("Universes"))
@@ -22,6 +23,7 @@ local Universes = require(Shared:WaitForChild("Definitions"):WaitForChild("Unive
 local MapBuilder = require(script.Parent:WaitForChild("MapBuilder"))
 local EnemyService = require(script.Parent:WaitForChild("EnemyService"))
 local Services = script.Parent:WaitForChild("Services")
+local AppearanceService = require(Services:WaitForChild("AppearanceService"))
 local CombatService = require(Services:WaitForChild("CombatService"))
 local CombatUtil = require(Services:WaitForChild("Combat"):WaitForChild("CombatUtil"))
 local HeroRuntime = require(Services:WaitForChild("Combat"):WaitForChild("HeroRuntime"))
@@ -62,6 +64,10 @@ local selectCharacterRemote = Instance.new("RemoteEvent")
 selectCharacterRemote.Name = "SelectCharacter"
 selectCharacterRemote.Parent = remotes
 
+local selectSkinRemote = Instance.new("RemoteEvent")
+selectSkinRemote.Name = "SelectSkin"
+selectSkinRemote.Parent = remotes
+
 local selectUniverseRemote = Instance.new("RemoteEvent")
 selectUniverseRemote.Name = "SelectUniverse"
 selectUniverseRemote.Parent = remotes
@@ -86,6 +92,7 @@ mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
 type PlayerState = {
 	InRun: boolean,
 	CharacterId: string,
+	EquippedSkins: { [string]: string },
 	RunGold: number,
 	Fragments: number,
 	DamageMult: number,
@@ -123,6 +130,7 @@ local function getOrCreateState(player: Player): PlayerState
 		st = {
 			InRun = false,
 			CharacterId = Config.Hero.DefaultCharacterId,
+			EquippedSkins = {},
 			RunGold = 0,
 			Fragments = 0,
 			DamageMult = 1.0,
@@ -146,11 +154,32 @@ local function isMiniBossRound(roundNum: number): boolean
 	return false
 end
 
+local function getActiveSkin(st: PlayerState): Types.SkinDef?
+	local skinId = st.EquippedSkins[st.CharacterId]
+	local skinDef = Skins.GetById(skinId)
+	if skinDef and skinDef.CharacterId == st.CharacterId then
+		return skinDef
+	end
+	return nil
+end
+
+local function getAppearanceKey(st: PlayerState): string
+	local skinDef = getActiveSkin(st)
+	return if skinDef then (st.CharacterId .. ":" .. skinDef.Id) else st.CharacterId
+end
+
+local function syncPlayerSkinAttribute(player: Player, st: PlayerState)
+	local skinDef = getActiveSkin(st)
+	player:SetAttribute("EquippedSkinId", if skinDef then skinDef.Id else "")
+end
+
 local function pushState(player: Player, extra: { [string]: any }?)
 	local st = getOrCreateState(player)
+	local activeSkin = getActiveSkin(st)
 	local payload: { [string]: any } = {
 		InRun = st.InRun,
 		CharacterId = st.CharacterId,
+		SkinId = if activeSkin then activeSkin.Id else "",
 		RunGold = st.RunGold,
 		Fragments = st.Fragments,
 		DamageMult = st.DamageMult,
@@ -743,8 +772,43 @@ selectCharacterRemote.OnServerEvent:Connect(function(player: Player, rawCharId: 
 		return
 	end
 	st.CharacterId = charId
+	syncPlayerSkinAttribute(player, st)
+	AppearanceService.ApplyCharacterSkin(player, charDef, getActiveSkin(st))
 	applyPlayerCharacterStats(player, true)
 	pushState(player, { BannerMessage = "Héroe seleccionado: " .. charDef.Name })
+end)
+
+-- Seleccionar skin del personaje actual en el Lobby antes de entrar a la Grieta
+selectSkinRemote.OnServerEvent:Connect(function(player: Player, rawSkinId: unknown)
+	if typeof(rawSkinId) ~= "string" then
+		return
+	end
+	local st = getOrCreateState(player)
+	if st.InRun then
+		return
+	end
+	local charDef = Characters[st.CharacterId]
+	if not charDef then
+		return
+	end
+
+	local skinId = rawSkinId :: string
+	local bannerLabel = "Aspecto Base"
+	if skinId == "" then
+		st.EquippedSkins[st.CharacterId] = nil
+	else
+		local skinDef = Skins.GetById(skinId)
+		if not skinDef or skinDef.CharacterId ~= st.CharacterId then
+			return
+		end
+		st.EquippedSkins[st.CharacterId] = skinDef.Id
+		bannerLabel = skinDef.Name
+	end
+
+	syncPlayerSkinAttribute(player, st)
+	AppearanceService.ApplyCharacterSkin(player, charDef, getActiveSkin(st))
+	applyPlayerCharacterStats(player, true)
+	pushState(player, { BannerMessage = "Skin equipada: " .. bannerLabel })
 end)
 
 -- Seleccionar universo/mapa en el Lobby antes de abrir la Grieta
@@ -946,6 +1010,22 @@ end)
 local function onCharacterAdded(player: Player, char: Model)
 	task.wait(0.1)
 	local st = getOrCreateState(player)
+	syncPlayerSkinAttribute(player, st)
+	local charDef = Characters[st.CharacterId]
+	local expectedKey = getAppearanceKey(st)
+	if
+		charDef
+		and char:GetAttribute("CustomCharacterId") ~= expectedKey
+		and char:GetAttribute("AppliedAppearanceId") ~= expectedKey
+	then
+		task.defer(function()
+			if player.Parent and player.Character == char then
+				AppearanceService.ApplyCharacterSkin(player, charDef, getActiveSkin(st))
+				applyPlayerCharacterStats(player, true)
+			end
+		end)
+	end
+
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root and not st.InRun then
 		-- Si el personaje apareció antes de que MapBuilder creara LobbyFloor/LobbySpawn, colocarlo sobre el spawn

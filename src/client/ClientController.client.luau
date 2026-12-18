@@ -28,6 +28,7 @@ local abilityEffectRemote = remotes:WaitForChild("AbilityEffect") :: RemoteEvent
 local buyShopItemRemote = remotes:WaitForChild("BuyShopItem") :: RemoteEvent
 local nextRoundRemote = remotes:WaitForChild("NextRound") :: RemoteEvent
 local selectCharacterRemote = remotes:WaitForChild("SelectCharacter") :: RemoteEvent
+local selectSkinRemote = remotes:WaitForChild("SelectSkin") :: RemoteEvent
 local selectUniverseRemote = remotes:WaitForChild("SelectUniverse") :: RemoteEvent
 local stateUpdateRemote = remotes:WaitForChild("GameStateUpdate") :: RemoteEvent
 
@@ -173,6 +174,9 @@ hud = UIController.Mount(playerGui, {
 	end,
 	OnSelectCharacter = function(characterId: string)
 		selectCharacterRemote:FireServer(characterId)
+	end,
+	OnSelectSkin = function(skinId: string)
+		selectSkinRemote:FireServer(skinId)
 	end,
 	OnSelectUniverse = function(universeId: string)
 		selectUniverseRemote:FireServer(universeId)

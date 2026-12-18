@@ -80,16 +80,78 @@ export type BasicAttackDef = {
 	Color: Color3,
 }
 
+-- Configuración opcional de pelo puntiagudo construido con partes cosméticas
+export type HairConfig = {
+	Enabled: boolean?,
+	BaseColor: Color3?,
+	TipColor: Color3?,
+	SpikeCount: number?,
+	SideSpikeBaseLength: number?,
+	SideSpikeLengthStep: number?,
+	SideSpikeLift: number?,
+	TopSpikeCount: number?,
+	TopSpikeBaseLength: number?,
+	SpikeThickness: number?,
+}
+
+-- Configuración opcional de venda o visor sobre los ojos
+export type BlindfoldConfig = {
+	Enabled: boolean?,
+	Color: Color3?,
+	HeightScale: number?,
+}
+
+-- Configuración opcional de cuello alto del uniforme
+export type CollarConfig = {
+	Enabled: boolean?,
+	Color: Color3?,
+	TrimColor: Color3?,
+	Height: number?,
+	WidthScale: number?,
+}
+
+-- Apariencia opcional basada en HumanoidDescription y accesorios procedurales (respaldo MVP si no existe modelo 3D)
+export type AppearanceDef = {
+	Shirt: number?,
+	Pants: number?,
+	GraphicTShirt: number?,
+	Face: number?,
+	SkinColor: Color3?,
+	HeadColor: Color3?,
+	TorsoColor: Color3?,
+	LeftArmColor: Color3?,
+	RightArmColor: Color3?,
+	LeftLegColor: Color3?,
+	RightLegColor: Color3?,
+	HairAccessory: string?,
+	HatAccessory: string?,
+	FaceAccessory: string?,
+	NeckAccessory: string?,
+	ShouldersAccessory: string?,
+	FrontAccessory: string?,
+	BackAccessory: string?,
+	WaistAccessory: string?,
+	HeightScale: number?,
+	WidthScale: number?,
+	DepthScale: number?,
+	HeadScale: number?,
+	Hair: HairConfig?,
+	Blindfold: BlindfoldConfig?,
+	Collar: CollarConfig?,
+}
+
 export type CharacterDef = {
 	Id: string,
 	Name: string,
 	Universe: UniverseId,
 	Rarity: "Rare" | "Epic" | "Legendary" | "Mythic",
+	SelectorOrder: number?, -- Orden en el selector de héroes del Lobby
 	BaseHealth: number,
 	HealthPerLevel: number,
 	BaseWalkSpeed: number,
 	AttackPerLevel: number,
 	ModelTemplateName: string?,
+	Appearance: AppearanceDef?, -- Skin por IDs/colores si no hay modelo 3D en Studio
 	-- [Cambio documentado — Rol 2] Maná, poder por nivel, innata y ataque básico.
 	-- Son opcionales para no romper personajes aún no rediseñados (se usan valores por defecto de Config.Hero).
 	BaseMana: number?,
@@ -104,6 +166,29 @@ export type CharacterDef = {
 	Skill1: AbilityDef,
 	Skill2: AbilityDef,
 	Ultimate: AbilityDef,
+}
+
+-- Sobreescritura cosmética de una habilidad para skins (colores, VFX propio, nombre, audio, animación)
+export type AbilityVisualOverride = {
+	PrimaryColor: Color3?,
+	SecondaryColor: Color3?,
+	VFXModule: string?,
+	CustomName: string?,
+	AnimationId: string?,
+	SoundId: string?,
+}
+
+-- Definición declarativa de una skin de personaje (solo define lo que cambia respecto al héroe base)
+export type SkinDef = {
+	Id: string,
+	CharacterId: string,
+	Name: string,
+	Rarity: "Rare" | "Epic" | "Legendary" | "Mythic",
+	IsDefault: boolean?, -- Si es true, representa la apariencia predeterminada del personaje
+	FragmentCost: number?,
+	ModelTemplateName: string?, -- Prioridad 1: modelo 3D en ReplicatedStorage.Assets.Skins
+	Appearance: AppearanceDef?, -- Prioridad 2: sobreescribe campos puntuales de HumanoidDescription
+	AbilityVisuals: { [string]: AbilityVisualOverride }?, -- Claves: "BasicAttack", "Passive", "Skill1", "Skill2", "Ultimate"
 }
 
 export type ItemCategory = "Mobility" | "Offense" | "Defense" | "Utility"
@@ -164,6 +249,7 @@ export type EnemyArchetypeDef = {
 	GoldReward: number,
 	FragmentReward: number,
 	PrimaryColor: Color3,
+	Appearance: AppearanceDef?,
 }
 
 export type UniverseThemeDef = {
