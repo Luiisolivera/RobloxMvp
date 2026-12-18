@@ -312,18 +312,17 @@ function Kit.Skill2(ctx: KitTypes.CastContext)
 
 	local dragged: { Model } = {}
 	local draggedSet: { [Model]: number } = {}
+	local draggedDrives: { [Model]: LinearVelocity } = {}
+	local chargeDrive = CombatUtil.CreateHorizontalDrive(ctx.Root, "RasenganDrive")
+	local chargeVelocity = (targetEndPos - startPos) / chargeDuration
+	chargeDrive.PlaneVelocity = Vector2.new(chargeVelocity.X, chargeVelocity.Z)
 	local elapsed = 0
 	local currentPos = startPos
 
 	while elapsed < chargeDuration and ctx.IsActive() do
 		local dt = RunService.Heartbeat:Wait()
 		elapsed += dt
-		local alpha = math.clamp(elapsed / chargeDuration, 0, 1)
-		local nextPos = startPos:Lerp(targetEndPos, alpha)
-		currentPos = Vector3.new(nextPos.X, ctx.Root.Position.Y, nextPos.Z)
-
-		ctx.Root.AssemblyLinearVelocity = Vector3.zero
-		ctx.Root.CFrame = CFrame.lookAt(currentPos, currentPos + dir)
+		currentPos = ctx.Root.Position
 
 		-- Capturar enemigos en el vector de carga; si chocamos con un Jefe, detonar ahí mismo
 		local hitBoss = false
@@ -344,9 +343,16 @@ function Kit.Skill2(ctx: KitTypes.CastContext)
 					local lateral = ((idx - 1) % 3 - 1) * 1.8
 					local carryPos = CombatUtil.ClampToArena(currentPos + dir * 3.4 + right * lateral, 3.5)
 					enemy:SetAttribute("DisplacedUntil", os.clock() + 0.22)
-					eRoot.AssemblyLinearVelocity = Vector3.zero
-					eRoot.CFrame = CFrame.new(carryPos.X, eRoot.Position.Y, carryPos.Z)
-						* (eRoot.CFrame - eRoot.CFrame.Position)
+					local drive = draggedDrives[enemy]
+					if not drive then
+						drive = CombatUtil.CreateHorizontalDrive(eRoot, "RasenganCarryDrive")
+						draggedDrives[enemy] = drive
+					end
+					local velocity = CombatUtil.Flat(carryPos - eRoot.Position) * 12
+					if velocity.Magnitude > 85 then
+						velocity = velocity.Unit * 85
+					end
+					drive.PlaneVelocity = Vector2.new(velocity.X, velocity.Z)
 				end
 			end
 		end
@@ -354,6 +360,13 @@ function Kit.Skill2(ctx: KitTypes.CastContext)
 		if hitBoss then
 			break
 		end
+	end
+	chargeDrive:Destroy()
+	for _, drive in pairs(draggedDrives) do
+		drive:Destroy()
+	end
+	if not ctx.IsActive() then
+		return
 	end
 
 	local explodePos = currentPos + dir * (math.min(3.2, actualRange * 0.2))
@@ -404,7 +417,7 @@ function Kit.Ultimate(ctx: KitTypes.CastContext)
 	kuramaTokens[ctx.Player] = myToken
 
 	local hum = ctx.Humanoid
-	hum.WalkSpeed += speedBonus
+	hum:SetAttribute("MoveBuff", speedBonus)
 
 	ctx.FireEffect("Cast", {
 		AbilityId = ctx.AbilityId,
@@ -419,7 +432,7 @@ function Kit.Ultimate(ctx: KitTypes.CastContext)
 			return
 		end
 		if hum.Parent then
-			hum.WalkSpeed = math.max(16, hum.WalkSpeed - speedBonus)
+			hum:SetAttribute("MoveBuff", nil)
 		end
 		if ctx.Character.Parent and ctx.Character:GetAttribute("ActiveBuffId") == "KuramaMode" then
 			ctx.Character:SetAttribute("ActiveBuffId", nil)

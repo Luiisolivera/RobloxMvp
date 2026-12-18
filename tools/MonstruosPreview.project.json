@@ -1,0 +1,80 @@
+{
+  "name": "Monstruos - Prueba de tiro",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "Plataforma": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Size": [70, 1, 55],
+          "CFrame": [-4, -0.5, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+          "Color": [0.31, 0.34, 0.38]
+        }
+      },
+      "PuntoDePrueba": {
+        "$className": "SpawnLocation",
+        "$properties": {
+          "Anchored": true,
+          "Size": [6, 1, 6],
+          "CFrame": [-4, 0.5, -14, -1, 0, 0, 0, 1, 0, 0, 0, -1],
+          "Duration": 0
+        }
+      },
+      "Cobertura": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Size": [6, 7, 1.5],
+          "CFrame": [-1, 3.5, -8, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+          "Color": [0.42, 0.39, 0.36]
+        }
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "IniciarPrueba": { "$path": "MonstruosPreview.server.luau" },
+      "Server": {
+        "$className": "Folder",
+        "Enemies": {
+          "$className": "Folder",
+          "MidRankDemon": {
+            "$className": "Folder",
+            "MidRankDemonService": { "$path": "../src/server/Enemies/MidRankDemon/MidRankDemonService.luau" },
+            "DemonBowPose": { "$path": "../src/server/Enemies/MidRankDemon/DemonBowPose.luau" },
+            "Models": {
+              "$className": "Folder",
+              "CrearBase": { "$path": "../src/server/Enemies/MidRankDemon/Models/CrearBase.luau" },
+              "CrearArco": { "$path": "../src/server/Enemies/MidRankDemon/Models/CrearArco.luau" }
+            }
+          }
+        },
+        "Services": {
+          "$className": "Folder",
+          "Npc": {
+            "$className": "Folder",
+            "NpcAnimation": { "$path": "../src/server/Services/Npc/NpcAnimation.luau" },
+            "NpcMovement": { "$path": "../src/server/Services/Npc/NpcMovement.luau" }
+          },
+          "Combat": {
+            "$className": "Folder",
+            "CombatUtil": { "$path": "../src/server/Services/Combat/CombatUtil.luau" }
+          }
+        }
+      }
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": { "$path": "../src/shared" },
+      "DemonVFX": { "$path": "../src/client/Controllers/VFX/Enemies/MidRankDemonVFX.luau" }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "MostrarPrueba": { "$path": "MonstruosPreview.client.luau" }
+      }
+    }
+  }
+}

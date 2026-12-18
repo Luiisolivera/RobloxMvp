@@ -40,6 +40,7 @@ local passiveTimers: { [Player]: number } = {}
 
 local VALID_CAST_SLOTS: { [string]: Types.CastSlot } = {
 	BasicAttack = "BasicAttack",
+	Passive = "Passive",
 	Skill1 = "Skill1",
 	Skill2 = "Skill2",
 	Ultimate = "Ultimate",
@@ -119,6 +120,7 @@ local function dealDamage(player: Player, enemy: Model, amount: number): boolean
 	if not hum or not root then
 		return false
 	end
+	amount *= (enemy:GetAttribute("HeroDamageScale") :: number?) or 1
 	hum:TakeDamage(amount)
 	fireAll("Hit", {
 		Position = root.Position + Vector3.new(0, 2.5, 0),
@@ -146,10 +148,98 @@ function CombatService.Init(
 	getEnemies = enemiesProvider
 end
 
+local function buildCastContext(
+	player: Player,
+	st: HeroRuntime.HeroState,
+	parts: CasterParts,
+	run: RunContext,
+	slot: Types.CastSlot,
+	abilityId: string,
+	rank: number,
+	rankDef: Types.AbilityRankDef,
+	aimPoint: Vector3,
+	dir: Vector3,
+	manaSpent: number
+): KitTypes.CastContext
+	local charDef = st.CharDef
+	local damageMult = run.DamageMult
+	local equippedSkinId = (player:GetAttribute("EquippedSkinId") :: string?) or ""
+	return {
+		Player = player,
+		Character = parts.Character,
+		Root = parts.Root,
+		Humanoid = parts.Humanoid,
+		CharDef = charDef,
+		Level = st.Level,
+		Rank = rank,
+		RankDef = rankDef,
+		GetEnemies = getEnemies,
+		FireEffect = function(kind: string, data: { [string]: any })
+			if data.SkinId == nil then
+				data.SkinId = equippedSkinId
+			end
+			if data.Slot == nil then
+				data.Slot = slot
+			end
+			fireAll(kind, data)
+		end,
+		HasAugment = function(augmentId: string): boolean
+			return HeroRuntime.HasAugment(st, augmentId)
+		end,
+		AbilityId = abilityId,
+		CastId = nextCastId(),
+		AimPoint = aimPoint,
+		AimDirection = dir,
+		ManaSpent = manaSpent,
+		ComputeDamage = function(baseDamage: number): number
+			local liveMult = damageMult * HeroRuntime.GetPowerBuffMult(st)
+			return AbilityMath.ComputeDamage(charDef, st.Level, baseDamage, liveMult)
+		end,
+		GetBasicAttackDamage = function(): number
+			local basic = AbilityMath.GetBasicAttack(charDef)
+			local liveMult = damageMult * HeroRuntime.GetPowerBuffMult(st)
+			return AbilityMath.ComputeDamage(charDef, st.Level, basic.Damage, liveMult)
+		end,
+		ApplyPowerBuff = function(
+			duration: number,
+			powerBoost: number,
+			attackSpeedBoost: number,
+			healthRegenMult: number
+		)
+			HeroRuntime.ApplyPowerBuff(st, duration, powerBoost, attackSpeedBoost, healthRegenMult)
+		end,
+		DealDamage = function(enemy: Model, amount: number): boolean
+			return dealDamage(player, enemy, amount)
+		end,
+		RestoreMana = function(amount: number)
+			HeroRuntime.RestoreMana(st, amount)
+		end,
+		IsActive = function(): boolean
+			return isActive(player)
+		end,
+		GetAbilityRank = function(targetSlot: Types.UpgradableSlot): number
+			return st.Ranks[targetSlot] or 0
+		end,
+		GetWeaponStance = function(): string
+			return HeroRuntime.GetWeaponStance(st)
+		end,
+		SetWeaponStance = function(stance: string)
+			HeroRuntime.SetWeaponStance(st, stance)
+		end,
+	}
+end
+
 --------------------------------------------------------------------
--- Ataque básico genérico (proyectil que se detiene en el primer enemigo)
+-- Ataque básico (personalizado en el kit o proyectil genérico por defecto)
 --------------------------------------------------------------------
-local function castBasicAttack(player: Player, st: HeroRuntime.HeroState, parts: CasterParts, run: RunContext, dir: Vector3)
+local function castBasicAttack(
+	player: Player,
+	st: HeroRuntime.HeroState,
+	parts: CasterParts,
+	run: RunContext,
+	aimPoint: Vector3,
+	dir: Vector3
+)
 	local basic = AbilityMath.GetBasicAttack(st.CharDef)
 	local key = "BasicAttack"
 	if not HeroRuntime.IsReady(st, key) then
@@ -159,14 +249,32 @@ local function castBasicAttack(player: Player, st: HeroRuntime.HeroState, parts:
 	HeroRuntime.StartCooldown(st, key, cooldown)
 	fireOne(player, "Cooldown", { Slot = key, Duration = cooldown })
 
+	local kit = loadKit(st.CharDef)
+	if kit and kit.BasicAttack then
+		parts.Root.CFrame = CFrame.lookAt(parts.Root.Position, parts.Root.Position + dir)
+		local ctx = buildCastContext(player, st, parts, run, "BasicAttack", basic.Id, 1, {}, aimPoint, dir, 0)
+		local basicFn = kit.BasicAttack
+		task.spawn(function()
+			local ok, err = pcall(basicFn, ctx)
+			if not ok then
+				warn(string.format("[CombatService] Error en %s.BasicAttack: %s", st.CharDef.Id, tostring(err)))
+			end
+		end)
+		return
+	end
+
 	local castId = nextCastId()
 	local origin = parts.Root.Position + dir * 3
 	local buffMult = HeroRuntime.GetPowerBuffMult(st)
 	local damage = AbilityMath.ComputeDamage(st.CharDef, st.Level, basic.Damage, run.DamageMult * buffMult)
 	local boltColor = if buffMult > 1.01 then Color3.fromRGB(255, 205, 55) else basic.Color
+	fireOne(player, "AttackMotion", { Direction = dir, Character = player.Character })
 
+	local equippedSkinId = (player:GetAttribute("EquippedSkinId") :: string?) or ""
 	fireAll("Cast", {
 		AbilityId = basic.Id,
+		Slot = "BasicAttack",
+		SkinId = equippedSkinId,
 		Kind = "BasicAttack",
 		CastId = castId,
 		Origin = origin,
@@ -216,11 +324,16 @@ function CombatService.HandleCast(player: Player, rawSlot: unknown, rawAim: unkn
 	local dir = if flat.Magnitude > 0.1 then flat.Unit else CombatUtil.Flat(parts.Root.CFrame.LookVector).Unit
 
 	if slot == "BasicAttack" then
-		castBasicAttack(player, st, parts, run, dir)
+		castBasicAttack(player, st, parts, run, aimPoint, dir)
 		return
 	end
 
 	local upgradeSlot = VALID_UPGRADE_SLOTS[slot] :: Types.UpgradableSlot
+	local ability = AbilityMath.GetAbility(st.CharDef, upgradeSlot)
+	if slot == "Passive" and ability.IsActive ~= true then
+		return
+	end
+
 	local rank = st.Ranks[upgradeSlot] or 0
 	if rank <= 0 then
 		fireOne(player, "Rejected", { Slot = slot, Reason = "Habilidad bloqueada: asigna un punto (Ctrl + tecla)" })
@@ -230,12 +343,13 @@ function CombatService.HandleCast(player: Player, rawSlot: unknown, rawAim: unkn
 		return
 	end
 
-	local ability = AbilityMath.GetAbility(st.CharDef, upgradeSlot)
 	local rankDef = AbilityMath.GetRankDef(ability, rank)
 	local kit = loadKit(st.CharDef)
 	local castFn: ((KitTypes.CastContext) -> ())? = nil
 	if kit then
-		if slot == "Skill1" then
+		if slot == "Passive" then
+			castFn = kit.Passive
+		elseif slot == "Skill1" then
 			castFn = kit.Skill1
 		elseif slot == "Skill2" then
 			castFn = kit.Skill2
@@ -259,57 +373,9 @@ function CombatService.HandleCast(player: Player, rawSlot: unknown, rawAim: unkn
 	fireOne(player, "Cooldown", { Slot = slot, Duration = cooldown })
 
 	local charDef = st.CharDef
-	local level = st.Level
-	local damageMult = run.DamageMult
-	local ctx: KitTypes.CastContext = {
-		Player = player,
-		Character = parts.Character,
-		Root = parts.Root,
-		Humanoid = parts.Humanoid,
-		CharDef = charDef,
-		Level = level,
-		Rank = rank,
-		RankDef = rankDef,
-		GetEnemies = getEnemies,
-		FireEffect = fireAll,
-		HasAugment = function(augmentId: string): boolean
-			return HeroRuntime.HasAugment(st, augmentId)
-		end,
-		AbilityId = ability.Id,
-		CastId = nextCastId(),
-		AimPoint = aimPoint,
-		AimDirection = dir,
-		ManaSpent = manaCost,
-		ComputeDamage = function(baseDamage: number): number
-			local liveMult = damageMult * HeroRuntime.GetPowerBuffMult(st)
-			return AbilityMath.ComputeDamage(charDef, st.Level, baseDamage, liveMult)
-		end,
-		GetBasicAttackDamage = function(): number
-			local basic = AbilityMath.GetBasicAttack(charDef)
-			local liveMult = damageMult * HeroRuntime.GetPowerBuffMult(st)
-			return AbilityMath.ComputeDamage(charDef, st.Level, basic.Damage, liveMult)
-		end,
-		ApplyPowerBuff = function(
-			duration: number,
-			powerBoost: number,
-			attackSpeedBoost: number,
-			healthRegenMult: number
-		)
-			HeroRuntime.ApplyPowerBuff(st, duration, powerBoost, attackSpeedBoost, healthRegenMult)
-		end,
-		DealDamage = function(enemy: Model, amount: number): boolean
-			return dealDamage(player, enemy, amount)
-		end,
-		RestoreMana = function(amount: number)
-			HeroRuntime.RestoreMana(st, amount)
-		end,
-		IsActive = function(): boolean
-			return isActive(player)
-		end,
-	}
+	local ctx = buildCastContext(player, st, parts, run, slot, ability.Id, rank, rankDef, aimPoint, dir, manaCost)
 
-	-- Girar al personaje hacia el objetivo
-	parts.Root.CFrame = CFrame.lookAt(parts.Root.Position, parts.Root.Position + dir)
+	fireOne(player, "AttackMotion", { Direction = dir, Character = player.Character })
 
 	task.spawn(function()
 		local ok, err = pcall(castFn, ctx)
@@ -351,6 +417,12 @@ local function clearPassiveAura(player: Player)
 		end
 		if char:GetAttribute("ActiveBuffId") ~= nil then
 			char:SetAttribute("ActiveBuffId", nil)
+		end
+		if char:GetAttribute("RangedImmune") ~= nil then
+			char:SetAttribute("RangedImmune", nil)
+		end
+		if char:GetAttribute("WeaponStance") ~= nil then
+			char:SetAttribute("WeaponStance", nil)
 		end
 	end
 end

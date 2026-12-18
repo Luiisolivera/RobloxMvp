@@ -41,9 +41,9 @@ local Universes: { [Types.UniverseId]: Types.UniverseThemeDef } = {
 		AccentNeonColor = Color3.fromRGB(215, 45, 75),
 		PillarColor = Color3.fromRGB(64, 68, 82),
 		FogColor = Color3.fromRGB(30, 22, 28),
-		TotalRounds = 5,
-		MiniBossRounds = { 2, 4 },
-		FinalBossRound = 5,
+		TotalRounds = 9,
+		MiniBossRounds = { 3, 6 },
+		FinalBossRound = 9,
 	},
 
 	Naruto = {

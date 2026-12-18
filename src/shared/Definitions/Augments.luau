@@ -60,6 +60,33 @@ local Augments: { [string]: Types.AugmentDef } = {
 		Description = "Modo Kurama dura +4 s adicionales y duplica la regeneración de vida de Vitalidad del Zorro mientras está activo.",
 		ShopCostGold = 150,
 	},
+
+	--------------------------------------------------------------------
+	-- Anulador de Magia (BC_AntiMagic)
+	--------------------------------------------------------------------
+	AntiMagic_BlackHurricane = {
+		Id = "AntiMagic_BlackHurricane",
+		CharacterId = "BC_AntiMagic",
+		Name = "Huracán Oscuro",
+		Description = "Tornado de Antimagia dura +1.2 s adicionales y su radio aumenta un 25%.",
+		ShopCostGold = 120,
+	},
+
+	AntiMagic_RelentlessHorn = {
+		Id = "AntiMagic_RelentlessHorn",
+		CharacterId = "BC_AntiMagic",
+		Name = "Embestida Imparable",
+		Description = "Cuerno de Toro inflige +25% de daño y aumenta en +0.8 s la incapacitación a enemigos comunes y de élite.",
+		ShopCostGold = 140,
+	},
+
+	AntiMagic_TrueUnion = {
+		Id = "AntiMagic_TrueUnion",
+		CharacterId = "BC_AntiMagic",
+		Name = "Unión Perfecta",
+		Description = "Unión dura +4 s adicionales y otorga +20% de daño físico extra mientras está activa.",
+		ShopCostGold = 155,
+	},
 }
 
 -- Devuelve la lista de aumentos disponibles para un personaje, ordenada por precio

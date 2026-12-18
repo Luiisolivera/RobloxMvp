@@ -22,6 +22,7 @@ local Types = require(Shared:WaitForChild("Types"))
 local Config = require(Shared:WaitForChild("Config"))
 local AbilityMath = require(Shared:WaitForChild("AbilityMath"))
 local Characters = require(Shared:WaitForChild("Definitions"):WaitForChild("Characters"))
+local Skins = require(Shared:WaitForChild("Definitions"):WaitForChild("Skins"))
 local Items = require(Shared:WaitForChild("Definitions"):WaitForChild("Items"))
 local Augments = require(Shared:WaitForChild("Definitions"):WaitForChild("Augments"))
 local Universes = require(Shared:WaitForChild("Definitions"):WaitForChild("Universes"))
@@ -56,9 +57,12 @@ export type UICallbacks = {
 	OnRankUpClicked: (slot: Types.UpgradableSlot) -> (),
 	OnBuyItem: (itemId: string) -> (),
 	OnNextRound: () -> (),
+	OnLeavePreview: () -> (),
 	OnSelectCharacter: (characterId: string) -> (),
+	OnSelectSkin: ((skinId: string) -> ())?,
 	OnSelectUniverse: ((universeId: string) -> ())?,
 	OnCycleVision: (() -> string)?,
+	OnToggleSprint: () -> boolean,
 }
 
 type SkillWidgetRefs = {
@@ -83,6 +87,7 @@ export type HUDHandle = {
 	IsHoldingMobileAttack: () -> boolean,
 	ToggleMinimapExpanded: () -> (),
 	SetVisionButtonText: (label: string) -> (),
+	SetSprinting: (enabled: boolean) -> (),
 	ShowBanner: (msg: string) -> (),
 	StartCooldown: (slot: string, duration: number) -> (),
 	ApplyServerState: (state: { [string]: any }) -> (),
@@ -96,8 +101,29 @@ local ANIME_SHOP_ORDER = {
 	"FourLeafBookmark_BC",
 }
 
-local PLAYABLE_HERO_ORDER = { "JJK_Limitless", "NAR_FoxNinja" }
-local PLAYABLE_UNIVERSE_ORDER: { Types.UniverseId } = { "JJK", "Naruto" }
+-- Construye dinámicamente la lista de héroes jugables desde Definitions/Characters (cualquier héroe con KitModule)
+local function buildPlayableHeroOrder(): { string }
+	local list: { string } = {}
+	for heroId, def in pairs(Characters) do
+		if def.KitModule ~= nil then
+			table.insert(list, heroId)
+		end
+	end
+	table.sort(list, function(a: string, b: string): boolean
+		local defA = Characters[a]
+		local defB = Characters[b]
+		local orderA = defA.SelectorOrder or 999
+		local orderB = defB.SelectorOrder or 999
+		if orderA ~= orderB then
+			return orderA < orderB
+		end
+		return defA.Name < defB.Name
+	end)
+	return list
+end
+
+local PLAYABLE_HERO_ORDER = buildPlayableHeroOrder()
+local PLAYABLE_UNIVERSE_ORDER: { Types.UniverseId } = { "BlackClover", "JJK", "Naruto" }
 
 local function addCorner(inst: GuiObject, radius: number, scale: number?): UICorner
 	local c = Instance.new("UICorner")
@@ -206,6 +232,15 @@ local function formatTooltip(
 		local dmg = AbilityMath.ComputeDamage(charDef, level, basic.Damage, damageMult)
 		local cd = AbilityMath.ComputeCooldown(basic.Cooldown, cooldownMult)
 		local inputHint = if isTouch then "[Mantener ATQ]" else "[Click Izquierdo]"
+		if charDef.Id == "BC_AntiMagic" then
+			return string.format("%s %s", basic.Name, inputHint),
+				string.format(
+					"Cuerpo a cuerpo por defecto (tajo amplio de espada). Usa Cambio de Arma para alternar a ráfagas a distancia de menor daño.\nDaño CaC: %d  |  Enfriamiento: %.2fs  |  Alcance CaC: %d",
+					dmg,
+					cd,
+					basic.Range
+				)
+		end
 		return string.format("%s %s", basic.Name, inputHint),
 			string.format(
 				"Ataque básico sin coste de maná.\nDaño: %d  |  Enfriamiento: %.2fs  |  Alcance: %d",
@@ -270,6 +305,13 @@ local function formatTooltip(
 	if rd.WalkSpeedBonus then
 		table.insert(stats, string.format("Velocidad: +%d", rd.WalkSpeedBonus))
 	end
+	if rd.StunDuration then
+		table.insert(stats, string.format("Incapacitación: %.1fs (Común/Élite)", rd.StunDuration))
+	end
+	if rd.BurstCount and rd.BurstDamage then
+		local burstScaled = AbilityMath.ComputeDamage(charDef, level, rd.BurstDamage, damageMult)
+		table.insert(stats, string.format("Ráfaga a distancia: %dx%d daño", rd.BurstCount, burstScaled))
+	end
 	if rd.PullSpeed then
 		table.insert(stats, string.format("Atracción: %d/s", rd.PullSpeed))
 	end
@@ -282,7 +324,9 @@ local function formatTooltip(
 	if rd.Range then
 		table.insert(stats, string.format("Alcance: %d", rd.Range))
 	end
-	if rd.ManaCost then
+	if not AbilityMath.UsesMana(charDef) then
+		table.insert(stats, "Sin coste de maná")
+	elseif rd.ManaCost then
 		local effMana = AbilityMath.ComputeManaCost(charDef, level, rd.ManaCost)
 		table.insert(stats, string.format("Maná: %d (base %d)", effMana, rd.ManaCost))
 	end
@@ -319,8 +363,30 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	safeRoot.Parent = screenGui
 	addPadding(safeRoot, 6, 6, 8, 8)
 
+	local leavePreviewBtn = Instance.new("TextButton")
+	leavePreviewBtn.Name = "LeaveDungeonPreview"
+	leavePreviewBtn.AnchorPoint = Vector2.new(0.5, 0)
+	leavePreviewBtn.Position = UDim2.fromScale(0.5, 0.24)
+	leavePreviewBtn.Size = UDim2.new(0.72, 0, 0, 46)
+	leavePreviewBtn.BackgroundColor3 = T.CardBackground
+	leavePreviewBtn.TextColor3 = Color3.new(1, 1, 1)
+	leavePreviewBtn.Font = Enum.Font.GothamBold
+	leavePreviewBtn.TextSize = 16
+	leavePreviewBtn.Text = "Volver al lobby"
+	leavePreviewBtn.Visible = false
+	leavePreviewBtn.Selectable = true
+	leavePreviewBtn.ZIndex = 25
+	leavePreviewBtn.Parent = safeRoot
+	addCorner(leavePreviewBtn, 9)
+	local leaveSize = Instance.new("UISizeConstraint")
+	leaveSize.MinSize = Vector2.new(150, 46)
+	leaveSize.MaxSize = Vector2.new(280, 46)
+	leaveSize.Parent = leavePreviewBtn
+	leavePreviewBtn.Activated:Connect(callbacks.OnLeavePreview)
+
 	-- Estado reactivo del cliente
 	local currentCharId = Config.Hero.DefaultCharacterId
+	local currentSkinId = ""
 	local currentUniverseId: Types.UniverseId = "JJK"
 	local currentHero: Types.HeroSnapshot? = nil
 	local currentDamageMult = 1.0
@@ -502,6 +568,26 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	local visionBtnScale = Instance.new("UIScale")
 	visionBtnScale.Parent = visionBtn
 
+	local sprintBtn = Instance.new("TextButton")
+	sprintBtn.Name = "SprintToggle"
+	sprintBtn.LayoutOrder = 4
+	sprintBtn.Size = UDim2.fromOffset(106, 44)
+	sprintBtn.BackgroundColor3 = T.CardBackground
+	sprintBtn.TextColor3 = Color3.fromRGB(245, 245, 255)
+	sprintBtn.Text = "Correr"
+	sprintBtn.Font = Enum.Font.GothamBold
+	sprintBtn.TextSize = 14
+	sprintBtn.Visible = false
+	sprintBtn.Parent = rightCluster
+	sprintBtn:AddTag("HudInteractive")
+	addCorner(sprintBtn, 8)
+	addStroke(sprintBtn, T.AccentBlue, 1, 0.5)
+
+	local function setSprinting(enabled: boolean)
+		sprintBtn.Text = if enabled then "Caminar" else "Correr"
+		sprintBtn.BackgroundColor3 = if enabled then Color3.fromRGB(39, 90, 117) else T.CardBackground
+	end
+
 	--------------------------------------------------------------------
 	-- 3. COLUMNA SUPERIOR IZQUIERDA: ESTADO MÓVIL + SELECTOR DE HÉROE EN LOBBY
 	--------------------------------------------------------------------
@@ -682,10 +768,90 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		end
 	end
 
+	-- Selector de Skin en el Lobby (se actualiza según el héroe seleccionado)
+	local skinSelectorFrame = Instance.new("Frame")
+	skinSelectorFrame.Name = "LobbySkinSelector"
+	skinSelectorFrame.LayoutOrder = 3
+	skinSelectorFrame.Size = UDim2.fromOffset(214, 0)
+	skinSelectorFrame.AutomaticSize = Enum.AutomaticSize.Y
+	skinSelectorFrame.BackgroundColor3 = T.PanelBackground
+	skinSelectorFrame.BackgroundTransparency = 0.15
+	skinSelectorFrame.BorderSizePixel = 0
+	skinSelectorFrame.Parent = leftCluster
+	addCorner(skinSelectorFrame, 10)
+	addStroke(skinSelectorFrame, T.AccentCyan, 1, 0.45)
+	addPadding(skinSelectorFrame, 7, 8, 8, 8)
+
+	local skinSelectorList = Instance.new("UIListLayout")
+	skinSelectorList.FillDirection = Enum.FillDirection.Vertical
+	skinSelectorList.SortOrder = Enum.SortOrder.LayoutOrder
+	skinSelectorList.Padding = UDim.new(0, 5)
+	skinSelectorList.Parent = skinSelectorFrame
+
+	local skinSelectorTitle = Instance.new("TextLabel")
+	skinSelectorTitle.LayoutOrder = 1
+	skinSelectorTitle.Size = UDim2.new(1, 0, 0, 18)
+	skinSelectorTitle.BackgroundTransparency = 1
+	skinSelectorTitle.TextXAlignment = Enum.TextXAlignment.Left
+	skinSelectorTitle.Text = "SKIN DEL HÉROE"
+	skinSelectorTitle.TextColor3 = Color3.fromRGB(185, 240, 255)
+	skinSelectorTitle.Font = Enum.Font.GothamBold
+	skinSelectorTitle.TextSize = 12
+	skinSelectorTitle.Parent = skinSelectorFrame
+
+	local skinSelectBtns: { [string]: { Button: TextButton, Label: string } } = {}
+	local builtSkinsForHeroId = ""
+
+	local function rebuildSkinSelector(heroId: string)
+		builtSkinsForHeroId = heroId
+		for _, entry in pairs(skinSelectBtns) do
+			entry.Button:Destroy()
+		end
+		table.clear(skinSelectBtns)
+
+		local heroSkins = Skins.GetForCharacter(heroId)
+		local options: { { Id: string, Label: string } } = {
+			{ Id = "", Label = "Aspecto Base" },
+		}
+		for _, sDef in ipairs(heroSkins) do
+			table.insert(options, { Id = sDef.Id, Label = sDef.Name })
+		end
+
+		for idx, opt in ipairs(options) do
+			local btn = Instance.new("TextButton")
+			btn.Name = "SelectSkin_" .. (if opt.Id == "" then "Base" else opt.Id)
+			btn.LayoutOrder = idx + 1
+			btn.Size = UDim2.new(1, 0, 0, 34)
+			btn.BackgroundColor3 = T.CardBackground
+			btn.BorderSizePixel = 0
+			btn.Text = opt.Label
+			btn.TextColor3 = Color3.fromRGB(245, 245, 255)
+			btn.Font = Enum.Font.GothamBold
+			btn.TextSize = 12
+			btn.Selectable = true
+			btn.Parent = skinSelectorFrame
+			btn:AddTag("HudInteractive")
+			addCorner(btn, 8)
+
+			local bScale = Instance.new("UIScale")
+			bScale.Parent = btn
+
+			btn.Activated:Connect(function()
+				pulseScale(bScale)
+				if callbacks.OnSelectSkin then
+					callbacks.OnSelectSkin(opt.Id)
+				end
+			end)
+			skinSelectBtns[opt.Id] = { Button = btn, Label = opt.Label }
+		end
+	end
+
+	rebuildSkinSelector(currentCharId)
+
 	-- Selector de Universo en el Lobby (elige mapa/dimensión antes de cruzar la Grieta)
 	local universeSelectorFrame = Instance.new("Frame")
 	universeSelectorFrame.Name = "LobbyUniverseSelector"
-	universeSelectorFrame.LayoutOrder = 3
+	universeSelectorFrame.LayoutOrder = 4
 	universeSelectorFrame.Size = UDim2.fromOffset(214, 0)
 	universeSelectorFrame.AutomaticSize = Enum.AutomaticSize.Y
 	universeSelectorFrame.BackgroundColor3 = T.PanelBackground
@@ -1181,6 +1347,14 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				pulseScale(scaleObj)
 				callbacks.OnCastClicked(castSlot)
 			end)
+		elseif spec.Key == "Passive" then
+			mainBtn.Activated:Connect(function()
+				local charDef = Characters[currentCharId]
+				if charDef and charDef.Passive.IsActive == true then
+					pulseScale(scaleObj)
+					callbacks.OnCastClicked("Passive")
+				end
+			end)
 		end
 
 		mainBtn.MouseEnter:Connect(function()
@@ -1425,7 +1599,9 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 		mainBtn.Activated:Connect(function()
 			pulseScale(scaleObj)
-			if mobileInspectMode or not spec.CastSlot then
+			local charDef = Characters[currentCharId]
+			local isActivePassive = (spec.Key == "Passive" and charDef ~= nil and charDef.Passive.IsActive == true)
+			if mobileInspectMode or (not spec.CastSlot and not isActivePassive) then
 				if hoveredSlot == spec.Key and tooltipFrame.Visible then
 					hoveredSlot = nil
 					tooltipFrame.Visible = false
@@ -1435,7 +1611,8 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				end
 				return
 			end
-			callbacks.OnCastClicked(spec.CastSlot)
+			local targetSlot: CastIntentSlot = if spec.CastSlot then spec.CastSlot else "Passive"
+			callbacks.OnCastClicked(targetSlot)
 		end)
 
 		-- Mantener presionado el botón táctil ATQ dispara ataques básicos continuos en celular
@@ -1867,6 +2044,11 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			visionBtn.Text = "👁 " .. newLabel
 		end
 	end)
+	sprintBtn.Activated:Connect(function()
+		if not shopFrame.Visible and not noticeFrame.Visible then
+			setSprinting(callbacks.OnToggleSprint())
+		end
+	end)
 
 	local function syncSkillWidgetSet(widgetMap: { [string]: SkillWidgetRefs }, isMobileSet: boolean)
 		local charDef = Characters[currentCharId]
@@ -1878,13 +2060,26 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		local points = if currentHero then currentHero.SkillPoints else 0
 		local ranks = if currentHero then currentHero.AbilityRanks else {}
 		local dashReady = hasDashEquipped()
+		local usesMana = AbilityMath.UsesMana(charDef)
+		local stance = if currentHero and currentHero.WeaponStance then currentHero.WeaponStance else "Melee"
 
 		-- Ataque Básico
 		local basic = AbilityMath.GetBasicAttack(charDef)
 		local basicWidget = widgetMap.BasicAttack
 		if basicWidget then
-			basicWidget.NameLabel.Text = if isMobileSet then "ATQ" else basic.Name
-			basicWidget.CostLabel.Text = if isMobileSet then "Básico" else "0 Maná"
+			if charDef.Id == "BC_AntiMagic" then
+				local isRanged = (stance == "Ranged")
+				basicWidget.NameLabel.Text = if isMobileSet
+					then "ATQ"
+					elseif isRanged then "Ráfaga Antimagia"
+					else basic.Name
+				basicWidget.CostLabel.Text = if isMobileSet
+					then (if isRanged then "Rango" else "CaC")
+					else (if isRanged then "A distancia" else "Cuerpo a cuerpo")
+			else
+				basicWidget.NameLabel.Text = if isMobileSet then "ATQ" else basic.Name
+				basicWidget.CostLabel.Text = if isMobileSet then "Básico" else "0 Maná"
+			end
 			basicWidget.Card.BackgroundColor3 = if currentInRun then T.CardBackground else T.CardLocked
 		end
 
@@ -1905,11 +2100,27 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				local rank = ranks[upSlot] or 0
 				w.NameLabel.Text = ability.Name
 
+				if upSlot == "Passive" then
+					if ability.IsActive == true then
+						w.KeyLabel.Text = if isMobileSet then "F" else "F · Ctrl+F"
+					else
+						w.KeyLabel.Text = if isMobileSet then "PAS" else "Pasiva · Ctrl+F"
+					end
+				end
+
 				if rank > 0 then
 					w.Card.BackgroundColor3 = T.CardBackground
 					w.NameLabel.TextColor3 = Color3.fromRGB(250, 250, 255)
 					local rd = AbilityMath.GetRankDef(ability, rank)
-					if rd.ManaCost and rd.ManaCost > 0 then
+					if upSlot == "Passive" and ability.Id == "WeaponSwap" then
+						local isRanged = (stance == "Ranged")
+						w.CostLabel.Text = if isMobileSet
+							then (if isRanged then "Rango" else "CaC")
+							elseif isRanged then "A distancia"
+							else "Cuerpo a cuerpo"
+					elseif not usesMana then
+						w.CostLabel.Text = if isMobileSet then "0 MP" else "Sin Maná"
+					elseif rd.ManaCost and rd.ManaCost > 0 then
 						local effCost = AbilityMath.ComputeManaCost(charDef, level, rd.ManaCost)
 						w.CostLabel.Text = if isMobileSet
 							then string.format("%d MP", effCost)
@@ -1959,8 +2170,11 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 		local reductionPct = AbilityMath.GetManaCostReduction(charDef, level) * 100
 		local hpRegen = AbilityMath.GetHealthRegen(charDef, level, 1)
+		local hpBonusPct = AbilityMath.GetMaxHealthBonusPercent(charDef, level) * 100
 		if charDef.Innate then
-			if reductionPct > 0 then
+			if hpBonusPct > 0 then
+				innateBadge.Text = string.format("%s: +%.1f%% HP · Sin Maná", charDef.Innate.Name, hpBonusPct)
+			elseif reductionPct > 0 then
 				innateBadge.Text = string.format("%s: -%.1f%% Maná", charDef.Innate.Name, reductionPct)
 			elseif hpRegen > 0 then
 				innateBadge.Text = string.format("%s: +%.1f HP/s", charDef.Innate.Name, hpRegen)
@@ -1998,6 +2212,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		pcDock.Visible = not shouldUseMobile
 		mobileStatusCard.Visible = shouldUseMobile
 		mobileActionCluster.Visible = shouldUseMobile
+		sprintBtn.Visible = preferred == Enum.PreferredInput.Touch
 		minimap.SetMobileMode(shouldUseMobile)
 
 		if shouldUseMobile then
@@ -2014,6 +2229,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			visionBtn.TextSize = 11
 
 			selectorFrame.Size = UDim2.fromOffset(186, 0)
+			skinSelectorFrame.Size = UDim2.fromOffset(186, 0)
 			universeSelectorFrame.Size = UDim2.fromOffset(186, 0)
 			tooltipFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 			tooltipFrame.Position = UDim2.fromScale(0.46, 0.52)
@@ -2031,6 +2247,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			visionBtn.TextSize = 12
 
 			selectorFrame.Size = UDim2.fromOffset(214, 0)
+			skinSelectorFrame.Size = UDim2.fromOffset(214, 0)
 			universeSelectorFrame.Size = UDim2.fromOffset(214, 0)
 			tooltipFrame.AnchorPoint = Vector2.new(0.5, 1)
 			tooltipFrame.Position = UDim2.new(0.5, 0, 1, -170)
@@ -2079,6 +2296,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		SetVisionButtonText = function(label: string)
 			visionBtn.Text = "👁 " .. label
 		end,
+		SetSprinting = setSprinting,
 
 		ShowBanner = showBanner,
 
@@ -2092,6 +2310,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		ApplyServerState = function(state: { [string]: any })
 			currentInRun = state.InRun == true
 			currentCharId = (state.CharacterId :: string?) or Config.Hero.DefaultCharacterId
+			currentSkinId = (state.SkinId :: string?) or ""
 			if typeof(state.UniverseId) == "string" and Universes[state.UniverseId :: Types.UniverseId] then
 				currentUniverseId = state.UniverseId :: Types.UniverseId
 			end
@@ -2138,6 +2357,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 			local phase = tostring(state.Phase or "Lobby")
 			currentPhase = phase
+			leavePreviewBtn.Visible = state.InRun == true and (phase == "AwaitingMiniBoss" or phase == "PreviewCleared")
 			local round = tonumber(state.Round) or 1
 			local totalRounds = tonumber(state.TotalRounds) or 5
 			local antechambers = math.max(1, totalRounds - 1)
@@ -2152,6 +2372,17 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				if hDef then
 					btn.Text = if selected then ("✓ " .. hDef.Name) else hDef.Name
 				end
+			end
+
+			if builtSkinsForHeroId ~= currentCharId then
+				rebuildSkinSelector(currentCharId)
+			end
+			local hasSkinsForHero = #Skins.GetForCharacter(currentCharId) > 0
+			skinSelectorFrame.Visible = (not currentInRun or phase == "Lobby") and hasSkinsForHero
+			for skinId, entry in pairs(skinSelectBtns) do
+				local selected = (skinId == currentSkinId)
+				entry.Button.BackgroundColor3 = if selected then Color3.fromRGB(40, 92, 118) else T.CardBackground
+				entry.Button.Text = if selected then ("✓ " .. entry.Label) else entry.Label
 			end
 
 			universeSelectorFrame.Visible = (not currentInRun or phase == "Lobby")
@@ -2172,7 +2403,9 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 			shopFrame.Visible = (currentInRun and phase == "Shop")
 			if shopFrame.Visible then
-				nextRoundBtn.Text = if round >= antechambers
+				nextRoundBtn.Text = if state.DungeonPrototype and round == 2
+					then "Ir a la sala del minijefe  →"
+					elseif round >= antechambers
 					then "Entrar a la Sala del JEFE FINAL  →"
 					else string.format("Ir a la Antesala %d / %d  →", round + 1, antechambers)
 				rebuildShopCards()
@@ -2201,6 +2434,15 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				progressFill.BackgroundColor3 = T.AccentPrimary
 				progressFill.Size = UDim2.fromScale(math.clamp(killed / total, 0, 1), 1)
 				progressText.Text = string.format("Enemigos: %d / %d", killed, total)
+			elseif phase == "PreviewCleared" then
+				phaseLabel.Text = "RONDA 3 — Megicula derrotada"
+				progressFill.Size = UDim2.fromScale(1, 1)
+				progressText.Text = "Recompensa recibida"
+			elseif phase == "AwaitingMiniBoss" then
+				phaseLabel.Text = "RONDA 3 — Sala del minijefe"
+				progressFill.BackgroundColor3 = T.AccentPrimary
+				progressFill.Size = UDim2.fromScale(0, 1)
+				progressText.Text = "Encuentro pendiente de diseño"
 			elseif phase == "Boss" then
 				phaseLabel.Text = tostring(state.BossName or "JEFE")
 				local maxHp = math.max(1, state.BossMaxHealth or 1)
@@ -2239,6 +2481,8 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 			if maxMana > 0 then
 				local mRatio = math.clamp(mana / maxMana, 0, 1)
+				manaBarFill.BackgroundColor3 = T.ManaFill
+				mobManaFill.BackgroundColor3 = T.ManaFill
 				manaBarFill.Size = UDim2.fromScale(mRatio, 1)
 				mobManaFill.Size = UDim2.fromScale(mRatio, 1)
 
@@ -2250,6 +2494,17 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 					local str = string.format("Maná: %d / %d", rMana, rMaxMana)
 					manaText.Text = str
 					mobManaText.Text = str
+				end
+			else
+				manaBarFill.BackgroundColor3 = Color3.fromRGB(115, 22, 38)
+				mobManaFill.BackgroundColor3 = Color3.fromRGB(115, 22, 38)
+				manaBarFill.Size = UDim2.fromScale(1, 1)
+				mobManaFill.Size = UDim2.fromScale(1, 1)
+				if lastDispMaxMana ~= 0 or lastDispMana ~= 0 then
+					lastDispMana = 0
+					lastDispMaxMana = 0
+					manaText.Text = "Antimagia (Sin Maná)"
+					mobManaText.Text = "Sin Maná"
 				end
 			end
 

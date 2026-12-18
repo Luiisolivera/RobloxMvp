@@ -17,42 +17,114 @@ def cdata(text: str) -> str:
 
 def script_class_and_name(file_path: Path) -> tuple[str, str]:
     name = file_path.name
-    if name.endswith(".server.luau"):
-        return "Script", name[: -len(".server.luau")]
-    if name.endswith(".client.luau"):
-        return "LocalScript", name[: -len(".client.luau")]
-    if name.endswith(".luau"):
-        return "ModuleScript", name[: -len(".luau")]
+    for ext in (".luau", ".lua"):
+        if name.endswith(".server" + ext):
+            return "Script", name[: -len(".server" + ext)]
+        if name.endswith(".client" + ext):
+            return "LocalScript", name[: -len(".client" + ext)]
+        if name.endswith(ext):
+            return "ModuleScript", name[: -len(ext)]
     raise ValueError(f"Extensión no soportada: {file_path}")
 
 
-def render_directory(dir_path: Path, indent: int = 6) -> str:
+INIT_SCRIPT_CANDIDATES = (
+    ("init.server.luau", "Script"),
+    ("init.server.lua", "Script"),
+    ("init.client.luau", "LocalScript"),
+    ("init.client.lua", "LocalScript"),
+    ("init.luau", "ModuleScript"),
+    ("init.lua", "ModuleScript"),
+)
+
+
+def render_script(file_path: Path, indent: int, instance_name: str | None = None) -> str:
+    pad = " " * indent
+    cls, name = script_class_and_name(file_path)
+    disabled = f'\n{pad}    <bool name="Disabled">false</bool>' if cls in ("Script", "LocalScript") else ""
+    return (
+        f'{pad}<Item class="{cls}">\n'
+        f"{pad}  <Properties>\n"
+        f'{pad}    <string name="Name">{instance_name or name}</string>{disabled}\n'
+        f'{pad}    <ProtectedString name="Source">{cdata(file_path.read_text(encoding="utf-8"))}</ProtectedString>\n'
+        f"{pad}  </Properties>\n"
+        f"{pad}</Item>"
+    )
+
+
+def find_init_script(dir_path: Path) -> tuple[Path, str] | None:
+    for filename, cls in INIT_SCRIPT_CANDIDATES:
+        candidate = dir_path / filename
+        if candidate.is_file():
+            return candidate, cls
+    return None
+
+
+def render_init_dir(dir_path: Path, init_path: Path, cls: str, indent: int) -> str:
+    pad = " " * indent
+    source = init_path.read_text(encoding="utf-8")
+    disabled = f'\n{pad}    <bool name="Disabled">false</bool>' if cls in ("Script", "LocalScript") else ""
+    children_xml = render_directory(dir_path, indent + 2, {init_path.name})
+    children_block = f"{children_xml}\n" if children_xml else ""
+    return (
+        f'{pad}<Item class="{cls}">\n'
+        f"{pad}  <Properties>\n"
+        f'{pad}    <string name="Name">{dir_path.name}</string>{disabled}\n'
+        f'{pad}    <ProtectedString name="Source">{cdata(source)}</ProtectedString>\n'
+        f"{pad}  </Properties>\n"
+        f"{children_block}{pad}</Item>"
+    )
+
+
+def render_module_dir(dir_path: Path, indent: int = 6) -> str:
+    init_info = find_init_script(dir_path)
+    if init_info is None:
+        raise ValueError(f"No se encontró script init en {dir_path}")
+    init_path, cls = init_info
+    return render_init_dir(dir_path, init_path, cls, indent)
+
+
+def render_rbxmx_item(rbxmx_path: Path, target_name: str, indent: int = 4) -> str:
+    root = ET.parse(rbxmx_path).getroot()
+    item = root.find("Item")
+    if item is None:
+        raise ValueError(f"No se encontró elemento <Item> raíz en {rbxmx_path}")
+    props = item.find("Properties")
+    if props is None:
+        props = ET.SubElement(item, "Properties")
+    name_prop = props.find("./string[@name='Name']")
+    if name_prop is None:
+        name_prop = ET.SubElement(props, "string", {"name": "Name"})
+    name_prop.text = target_name
+    pad = " " * indent
+    return pad + ET.tostring(item, encoding="unicode")
+
+
+def render_directory(dir_path: Path, indent: int = 6, exclude_names: set[str] | None = None) -> str:
     pad = " " * indent
     items: list[str] = []
+    excluded = exclude_names or set()
 
     for entry in sorted(dir_path.iterdir(), key=lambda p: (p.is_file(), p.name.lower())):
+        if entry.name in excluded:
+            continue
+
         if entry.is_dir():
-            children_xml = render_directory(entry, indent + 2)
-            items.append(
-                f'{pad}<Item class="Folder">\n'
-                f"{pad}  <Properties>\n"
-                f'{pad}    <string name="Name">{entry.name}</string>\n'
-                f"{pad}  </Properties>\n"
-                f"{children_xml}\n"
-                f"{pad}</Item>"
-            )
-        elif entry.is_file() and entry.name.endswith(".luau"):
-            cls, item_name = script_class_and_name(entry)
-            source = entry.read_text(encoding="utf-8")
-            disabled = f'\n{pad}    <bool name="Disabled">false</bool>' if cls in ("Script", "LocalScript") else ""
-            items.append(
-                f'{pad}<Item class="{cls}">\n'
-                f"{pad}  <Properties>\n"
-                f'{pad}    <string name="Name">{item_name}</string>{disabled}\n'
-                f'{pad}    <ProtectedString name="Source">{cdata(source)}</ProtectedString>\n'
-                f"{pad}  </Properties>\n"
-                f"{pad}</Item>"
-            )
+            init_info = find_init_script(entry)
+            if init_info is not None:
+                init_path, cls = init_info
+                items.append(render_init_dir(entry, init_path, cls, indent))
+            else:
+                children_xml = render_directory(entry, indent + 2)
+                items.append(
+                    f'{pad}<Item class="Folder">\n'
+                    f"{pad}  <Properties>\n"
+                    f'{pad}    <string name="Name">{entry.name}</string>\n'
+                    f"{pad}  </Properties>\n"
+                    f"{children_xml}\n"
+                    f"{pad}</Item>"
+                )
+        elif entry.is_file() and entry.name.endswith((".luau", ".lua")):
+            items.append(render_script(entry, indent))
 
     return "\n".join(items)
 
@@ -61,6 +133,15 @@ def build() -> None:
     shared_xml = render_directory(ROOT / "src" / "shared", 6)
     server_xml = render_directory(ROOT / "src" / "server", 6)
     client_xml = render_directory(ROOT / "src" / "client", 8)
+    third_party_xml = "\n".join(
+        [
+            render_script(ROOT / "vendor" / "roblox" / "spr.lua", 6, "spr"),
+            render_module_dir(ROOT / "vendor" / "roblox" / "CameraShaker", 6),
+        ]
+    )
+    reposo_xml = render_rbxmx_item(ROOT / "art" / "BossReloj" / "ReposoBossReloj.rbxmx", "ReposoBossReloj", 4)
+    ataques_xml = render_rbxmx_item(ROOT / "art" / "BossReloj" / "AtaquesBossReloj.rbxmx", "AtaquesBossReloj", 4)
+    boss_reloj_asset_xml = render_rbxmx_item(ROOT / "art" / "BossReloj" / "BossReloj.rbxmx", "BossRelojAsset", 4)
 
     rbxlx = f"""<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
   <External>null</External>
@@ -90,6 +171,20 @@ def build() -> None:
       </Properties>
 {shared_xml}
     </Item>
+    <Item class="Folder">
+      <Properties>
+        <string name="Name">ThirdParty</string>
+      </Properties>
+{third_party_xml}
+    </Item>
+{reposo_xml}
+{ataques_xml}
+  </Item>
+  <Item class="ServerStorage">
+    <Properties>
+      <string name="Name">ServerStorage</string>
+    </Properties>
+{boss_reloj_asset_xml}
   </Item>
   <Item class="ServerScriptService">
     <Properties>

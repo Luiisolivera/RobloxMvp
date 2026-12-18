@@ -3,10 +3,22 @@
 -- proyectiles de ataque básico, estelas de Dash (ej. Equipo de Maniobras 3D) y números flotantes de daño.
 -- Propietario: Rol 4 (Especialista de UI, Cámara, VFX, Animaciones y Audio).
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local LimitlessVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("JJK_Limitless"))
-local FoxNinjaVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("NAR_FoxNinja"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Types = require(Shared:WaitForChild("Types"))
+local Skins = require(Shared:WaitForChild("Definitions"):WaitForChild("Skins"))
+
+local VFXFolder = script.Parent:WaitForChild("VFX")
+local HeroVFX = VFXFolder:WaitForChild("Heroes")
+local EnemyVFX = VFXFolder:WaitForChild("Enemies")
+
+local LimitlessVFX = require(HeroVFX:WaitForChild("JJK_Limitless"))
+local FoxNinjaVFX = require(HeroVFX:WaitForChild("NAR_FoxNinja"))
+local AntiMagicVFX = require(HeroVFX:WaitForChild("BC_AntiMagic"))
+local MidRankDemonVFX = require(EnemyVFX:WaitForChild("MidRankDemonVFX"))
+local BossRelojVFX = require(EnemyVFX:WaitForChild("BossRelojVFX"))
 
 local VFXController = {}
 
@@ -166,8 +178,45 @@ function VFXController.SpawnDamageNumber(worldPos: Vector3, amount: number)
 	end)
 end
 
+-- Resuelve el override visual de la skin equipada para el slot lanzado
+local function resolveAbilityVisual(data: { [string]: any }, fallbackSlot: string): Types.AbilityVisualOverride?
+	local skinId = data.SkinId
+	if typeof(skinId) ~= "string" or skinId == "" then
+		return nil
+	end
+	local skinDef = Skins.GetById(skinId)
+	if not skinDef or not skinDef.AbilityVisuals then
+		return nil
+	end
+	local slotKey = if typeof(data.Slot) == "string" and data.Slot ~= "" then data.Slot else fallbackSlot
+	return skinDef.AbilityVisuals[slotKey]
+end
+
 -- Enrutador de eventos del Remote AbilityEffect (solo efectos visuales; cooldowns/rechazos los maneja UI)
 function VFXController.HandleEffect(kind: string, data: { [string]: any })
+	if kind == "BossRelojDeath" and typeof(data.Position) == "Vector3" then
+		BossRelojVFX.Death(data.Position)
+		return
+	end
+	if kind == "DemonArrow" then
+		MidRankDemonVFX.SpawnArrow(data)
+		return
+	elseif kind == "DemonArrowStop" then
+		MidRankDemonVFX.StopArrow(data.ProjectileId)
+		return
+	elseif kind == "DemonAim" then
+		MidRankDemonVFX.SpawnAim(data)
+		return
+	elseif kind == "DemonImpact" or kind == "DemonMeleeImpact" then
+		MidRankDemonVFX.SpawnImpact(data)
+		return
+	elseif kind == "DemonTelegraph" then
+		MidRankDemonVFX.SpawnTelegraph(data)
+		return
+	elseif kind == "DemonDeath" then
+		MidRankDemonVFX.SpawnDeath(data)
+		return
+	end
 	if kind == "Hit" then
 		VFXController.SpawnDamageNumber(data.Position, data.Damage)
 		return
@@ -180,22 +229,38 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 	elseif kind == "ClonePoof" then
 		FoxNinjaVFX.SpawnSmokePuff(data.Position, data.Spawn == true)
 		return
+	elseif kind == "Stun" then
+		AntiMagicVFX.SpawnStunEffect(data.Enemy, data.Position, data.Duration or 1.4)
+		return
+	elseif kind == "AntiMagicNegate" then
+		AntiMagicVFX.SpawnAntiMagicNegate(data.Position)
+		return
 	end
 
 	local abilityId = data.AbilityId
 	if data.Kind == "BasicAttack" and kind == "Cast" then
+		local visual = resolveAbilityVisual(data, "BasicAttack")
+		local boltColor = if visual and visual.PrimaryColor
+			then visual.PrimaryColor
+			else (data.Color or Color3.fromRGB(120, 200, 255))
 		VFXController.SpawnBasicAttack(
 			data.CastId or 0,
 			data.Origin,
 			data.Direction,
 			data.Speed,
 			data.Range,
-			data.Color or Color3.fromRGB(120, 200, 255)
+			boltColor
 		)
 	elseif kind == "Impact" and basicProjectiles[data.CastId or -1] then
 		VFXController.SpawnBasicImpact(data.CastId, data.Position)
 	elseif abilityId == "LapseBlue" and kind == "Cast" then
-		LimitlessVFX.SpawnBlue(data.Position, data.Radius, data.Duration)
+		local visual = resolveAbilityVisual(data, "Skill1")
+		LimitlessVFX.SpawnBlue(
+			data.Position,
+			data.Radius,
+			data.Duration,
+			if visual then visual.PrimaryColor else nil
+		)
 	elseif abilityId == "ReversalRed" then
 		if kind == "Cast" then
 			LimitlessVFX.SpawnRedProjectile(data.CastId or 0, data.Origin, data.Direction, data.Speed, data.Range)
@@ -222,7 +287,46 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 		end
 	elseif abilityId == "KuramaMode" and kind == "Cast" then
 		FoxNinjaVFX.SpawnKuramaActivation(data.Position)
+	elseif abilityId == "AntiMagicSlash" and kind == "Cast" then
+		AntiMagicVFX.SpawnMeleeSlash(data.Origin, data.Direction, data.Range or 11, data.Union == true)
+	elseif abilityId == "AntiMagicBurst" then
+		if kind == "Cast" then
+			AntiMagicVFX.SpawnRangedBurstBolt(
+				data.CastId or 0,
+				data.Origin,
+				data.Direction,
+				data.Speed or 135,
+				data.Range or 42,
+				data.Union == true
+			)
+		elseif kind == "Impact" then
+			AntiMagicVFX.SpawnRangedImpact(data.CastId or 0, data.Position)
+		end
+	elseif abilityId == "WeaponSwap" and kind == "Cast" then
+		AntiMagicVFX.SpawnWeaponSwap(data.Position, tostring(data.Stance or "Melee"))
+	elseif abilityId == "AntiMagicTornado" and kind == "Cast" then
+		AntiMagicVFX.SpawnTornado(
+			data.CasterUserId or 0,
+			data.Radius or 11,
+			data.Duration or 2.5,
+			data.Union == true
+		)
+	elseif abilityId == "BullThrust" then
+		if kind == "Cast" then
+			AntiMagicVFX.SpawnBullCharge(
+				data.CasterUserId or 0,
+				data.Origin,
+				data.Direction,
+				data.Duration or 0.38,
+				data.Union == true
+			)
+		elseif kind == "Impact" then
+			AntiMagicVFX.SpawnBullImpact(data.Position, data.Radius or 7.5, data.Union == true)
+		end
+	elseif abilityId == "DevilUnion" and kind == "Cast" then
+		AntiMagicVFX.SpawnUnionActivation(data.Position)
 	end
 end
 
+VFXController.BossRelojCameraOffset = BossRelojVFX.CameraOffset
 return VFXController

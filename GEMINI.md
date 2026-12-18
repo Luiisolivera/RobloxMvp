@@ -53,36 +53,97 @@ Este documento es la **fuente de verdad obligatoria** para cualquier agente de I
 
 ## 3. Arquitectura del Repositorio (`src/`)
 
-Todo el código fuente vive en `src/` y se sincroniza hacia Roblox Studio:
+Todo el código fuente vive en `src/` y se sincroniza hacia Roblox Studio mediante Rojo (`default.project.json`):
 
 ```text
 src/
-├── shared/                          # -> ReplicatedStorage.Shared
-│   ├── Config.luau                  # Constantes globales de balance y cámara/arena base
-│   ├── Types.luau                   # Contratos de tipos estrictos compartidos (CharacterDef, AnimeItemDef, etc.)
-│   ├── AssetRegistry.luau           # PlaceId (71010396569731), AssetIds y rutas de ReplicatedStorage.Assets
-│   └── Definitions/                 # Datos declarativos puros (evita acoplar datos con lógica)
-│       ├── Universes.luau           # Paletas, pisos de minijefes y jefe final por universo
-│       ├── Characters.luau          # Los 10+ personajes con Pasiva, Skill1, Skill2 y Ultimate
-│       ├── Items.luau               # Ítems anime universales de la tienda (ej. ODM_Gear_SNK)
-│       └── Enemies.luau             # Arquetipos Comunes, Élites, Minijefes y Jefes por universo
-├── server/                          # -> ServerScriptService.Server
-│   ├── GameServer.server.luau       # Punto de entrada del servidor y orquestación del loop
-│   ├── MapBuilder.luau              # Generación procedural en código de Lobby y Salas por universo
-│   ├── EnemyService.luau            # Spawn, plantillas 3D e IA de enemigos/jefes
-│   └── Services/                    # Servicios modulares por dominio
-│       ├── PartyService.luau        # Salas públicas/privadas y matchmaking de 4 jugadores
-│       ├── CombatService.luau       # Ejecución autoritativa de kits de personajes e ítems activos (Dash)
-│       ├── ProgressionService.luau  # Nivel por piso, Fragmentos, DataStore, Gacha, Skins y Mascotas
-│       └── MissionService.luau      # Misiones secundarias dentro de las salas procedurales
-└── client/                          # -> StarterPlayer.StarterPlayerScripts.Client
-    ├── ClientController.client.luau # Punto de entrada del cliente
-    └── Controllers/                 # Controladores modulares de cliente
-        ├── CameraController.luau    # Cámara isométrica 2.5D y screen shake
-        ├── InputController.luau     # Mapeo desacoplado de acciones (PC hoy -> Móvil/Consola post-MVP)
-        ├── UIController.luau        # Pantallas en español: Salas, Selección, HUD, Tienda, Gacha
-        └── VFXController.luau       # Efectos visuales en cliente, estelas y números de daño
+├── shared/                                  # -> ReplicatedStorage.Shared
+│   ├── Config.luau                          # Constantes globales de balance, prototipo y cámara/arena
+│   ├── MovementConfig.luau                  # Velocidades base y transiciones compartidas
+│   ├── AbilityMath.luau                     # Fórmulas de escalado de daño, maná y nivel
+│   ├── Types.luau                           # Contratos de tipos estrictos compartidos
+│   ├── AssetRegistry.luau                   # PlaceId (71010396569731), AssetIds y rutas de Assets
+│   ├── Configs/                             # Configs de runtime por enemigo o jefe
+│   │   ├── BossRelojConfig.luau
+│   │   ├── MidRankDemonConfig.luau
+│   │   ├── VaelConfig.luau
+│   │   └── VorakConfig.luau
+│   └── Definitions/                         # Datos declarativos puros (catálogos)
+│       ├── Universes.luau                   # Paletas, pisos de minijefes y jefe final por universo
+│       ├── Items.luau                       # Ítems anime universales de la tienda
+│       ├── Augments.luau                    # Aumentos de run
+│       ├── Characters/                      # Un módulo por héroe + init.luau
+│       ├── Enemies/                         # Common/, MiniBosses/, Bosses/ + init.luau
+│       └── Skins/                           # Carpeta por <HeroId>/ (Default.luau + skins) + init.luau
+├── server/                                  # -> ServerScriptService.Server
+│   ├── GameServer.server.luau               # Punto de entrada del servidor y orquestación del loop
+│   ├── MapBuilder.luau                      # Generación procedural en código de Lobby y Salas
+│   ├── EnemyService.luau                    # Registro y spawn unificado de enemigos y jefes
+│   ├── Maps/                                # Constructores modulares por universo
+│   │   └── Naruto/                          # Layout, Props, Stage
+│   ├── Enemies/                             # Una carpeta autocontenida por enemigo o jefe
+│   │   ├── BossReloj/                       # BossRelojService, BossRelojMeteorTargets
+│   │   ├── Megicula/                        # Brain.server, Model, Settings
+│   │   ├── MidRankDemon/                    # MidRankDemonService, DemonBowPose, Models/
+│   │   ├── Vael/                            # VaelBuilder, VaelController, VaelServer.server
+│   │   └── Vorak/                           # VorakBuilder, VorakController, VorakServer.server
+│   └── Services/                            # Servicios transversales por dominio
+│       ├── AppearanceBuilder.luau           # Construcción visual de personajes
+│       ├── AppearanceService.luau           # Aplicación de skins/apariencia en servidor
+│       ├── CombatService.luau               # Validación y ejecución autoritativa de combate
+│       ├── MissionService.luau              # Misiones secundarias dentro de salas procedurales
+│       ├── PartyService.luau                # Salas públicas/privadas y matchmaking de 4 jugadores
+│       ├── ProgressionService.luau          # Nivel por piso, Fragmentos, DataStore, Gacha, Skins y Pets
+│       ├── Combat/                          # CombatUtil, HeroRuntime, KitTypes, StatusEffects, Kits/<HeroId>.luau
+│       └── Npc/                             # Utilidades compartidas de IA (NpcAnimation, NpcMovement)
+└── client/                                  # -> StarterPlayer.StarterPlayerScripts.Client
+    ├── ClientController.client.luau         # Punto de entrada principal del cliente
+    ├── Enemies/                             # Boot y motion local agrupados por enemigo/jefe
+    │   ├── BossReloj/                       # BossRelojMotion.client, BossRelojGait
+    │   ├── Megicula/                        # MegiculaMotion.client
+    │   ├── Vael/                            # VaelClientBoot.client, VaelClient
+    │   └── Vorak/                           # VorakClientBoot.client, VorakClient
+    └── Controllers/                         # Controladores transversales de cliente
+        ├── CameraController.luau            # Cámara isométrica 2.5D y screen shake
+        ├── InputController.luau             # Mapeo desacoplado de acciones (PC hoy -> Móvil/Consola)
+        ├── MinimapController.luau           # Minimapa de sala/mazmorra
+        ├── PlayerMovement.luau              # Carrera, giro de ataque y locomoción local
+        ├── UIController.luau                # Pantallas en español: Salas, Selección, HUD, Tienda, Gacha
+        ├── VFXController.luau               # Router de eventos AbilityEffect hacia VFX específicos
+        └── VFX/                             # Módulos de VFX separados por dominio
+            ├── Heroes/                      # Un módulo por héroe (<HeroId>.luau)
+            └── Enemies/                     # Un módulo por enemigo/jefe (<Nombre>VFX.luau)
 ```
+
+---
+
+## 3.1 Normas Obligatorias para Agregar Contenido Nuevo
+
+Todo desarrollador o agente debe seguir esta estructura exacta antes de crear archivos nuevos; queda prohibido dejar scripts sueltos en la raíz de `src/shared/`, `src/server/` o `src/client/`:
+
+1. **Nuevo Héroe Jugable (`<HeroId>`):**
+   - **Definición:** Crear `src/shared/Definitions/Characters/<HeroId>.luau` (se auto-registra en `Characters/init.luau`).
+   - **Skins:** Crear carpeta `src/shared/Definitions/Skins/<HeroId>/` con `Default.luau` y las skins adicionales.
+   - **Kit en servidor:** Crear `src/server/Services/Combat/Kits/<HeroId>.luau` e implementarlo siguiendo `KitTypes.luau`.
+   - **VFX en cliente:** Crear `src/client/Controllers/VFX/Heroes/<HeroId>.luau` y conectarlo en `src/client/Controllers/VFXController.luau`.
+2. **Nuevo Enemigo o Jefe (`<Nombre>`):**
+   - **Catálogo:** Agregar su definición en `src/shared/Definitions/Enemies/<Common|MiniBosses|Bosses>/`.
+   - **Config de runtime:** Crear `src/shared/Configs/<Nombre>Config.luau` (reutilizando `MovementConfig.luau` cuando aplique).
+   - **Lógica de servidor:** Crear la carpeta `src/server/Enemies/<Nombre>/` con todos sus módulos (`Service`, `Controller`, `Builder`, `Models/`, etc.) y exponer su spawn en `src/server/EnemyService.luau`. Si necesita utilidades compartidas de navegación/animación, usar `src/server/Services/Npc/`.
+   - **Cliente / Motion:** Si tiene animación o HUD propio en cliente, crear `src/client/Enemies/<Nombre>/`.
+   - **VFX en cliente:** Crear `src/client/Controllers/VFX/Enemies/<Nombre>VFX.luau` y enrutarlo en `src/client/Controllers/VFXController.luau`.
+3. **Nuevo Universo o Mapa Procedural (`<Universo>`):**
+   - Registrar tema y rondas en `src/shared/Definitions/Universes.luau`.
+   - Crear `src/server/Maps/<Universo>/` (`Layout`, `Props`, `Stage`) y conectarlo en `src/server/MapBuilder.luau` y `src/client/Controllers/UIController.luau`.
+4. **Nuevo Ítem o Aumento:**
+   - Registrar datos declarativos en `src/shared/Definitions/Items.luau` o `src/shared/Definitions/Augments.luau`, e implementar cualquier efecto activo en `CombatService.luau`.
+5. **Assets 3D, `tools/`, `vendor/` e Higiene de Git:**
+   - **`tools/`** es exclusivo para utilidades locales, scripts Python de build y proyectos Rojo de preview aislado. **Nunca** montar scripts de `tools/` dentro de `default.project.json` ni de `build_rbxlx.py`; todo código usado en producción vive dentro de `src/`.
+   - **`vendor/roblox/`** aloja librerías de terceros con sus licencias y `versions.json`, sincronizadas a `ReplicatedStorage.ThirdParty`.
+   - **`art/`** guarda referencias y modelos `.rbxmx` montados en `default.project.json`. Evitar commitear `.rbxl` de prueba temporales, `.lock` o archivos generados pesados innecesarios.
+6. **Verificación Obligatoria Antes de Commit:**
+   - Todo archivo `.luau` nuevo debe iniciar con `--!strict`.
+   - Ejecutar `python build_rbxlx.py` y confirmar que termina con código 0 y genera/valida `SalvandoDimensiones_Offline.rbxlx` sin errores.
 
 ---
 
@@ -93,9 +154,9 @@ Para evitar conflictos de `git merge` entre los 4 desarrolladores, cada rol es p
 | Rol | Nombre del Rol | Responsabilidades Clave | Archivos Propietarios |
 | :--- | :--- | :--- | :--- |
 | **Rol 1** | **Core, Red, Salas y Meta-Progresión** | Flujo de 10 rondas, Salas Públicas/Privadas + Matchmaking (4 jugadores), DataStore de Fragmentos, Gacha, Skins y Mascotas. | `GameServer.server.luau`, `Services/PartyService.luau`, `Services/ProgressionService.luau`, `shared/Types.luau` |
-| **Rol 2** | **Combate, Héroes (10+) e Ítems Anime** | Programar Pasiva + 2 Skills + Ultimate de los 10+ personajes, subida de nivel en run e ítems comunes de tienda (ej. Dash SNK). | `Services/CombatService.luau`, `Definitions/Characters.luau`, `Definitions/Items.luau`, `Controllers/InputController.luau` |
-| **Rol 3** | **Mundos Procedurales, IA y Jefes** | Generación procedural de salas por universo en código, misiones secundarias, enemigos comunes/élites, 2 minijefes y jefe final, rigging 3D. | `MapBuilder.luau`, `EnemyService.luau`, `Services/MissionService.luau`, `Definitions/Universes.luau`, `Definitions/Enemies.luau`, `AssetRegistry.luau` |
-| **Rol 4** | **UI, Cámara, VFX, Animación y Audio** | Interfaces en español (Salas, Selección de héroe, HUD de 4 skills, Tienda, Gacha/Cosméticos), VFX en cliente, animaciones R15 y SFX. | `ClientController.client.luau`, `Controllers/UIController.luau`, `Controllers/VFXController.luau`, `Controllers/CameraController.luau`, `ReplicatedStorage.Assets.VFX/Animations` |
+| **Rol 2** | **Combate, Héroes (10+) e Ítems Anime** | Programar Pasiva + 2 Skills + Ultimate de los 10+ personajes, subida de nivel en run e ítems comunes de tienda (ej. Dash SNK). | `Services/CombatService.luau`, `Services/Combat/Kits/`, `Definitions/Characters/`, `Definitions/Items.luau`, `Controllers/InputController.luau` |
+| **Rol 3** | **Mundos Procedurales, IA y Jefes** | Generación procedural de salas por universo en código, misiones secundarias, enemigos comunes/élites, 2 minijefes y jefe final, rigging 3D. | `MapBuilder.luau`, `Maps/`, `EnemyService.luau`, `Enemies/`, `Services/MissionService.luau`, `Definitions/Universes.luau`, `Definitions/Enemies/`, `Configs/`, `AssetRegistry.luau` |
+| **Rol 4** | **UI, Cámara, VFX, Animación y Audio** | Interfaces en español (Salas, Selección de héroe, HUD de 4 skills, Tienda, Gacha/Cosméticos), VFX en cliente, animaciones R15 y SFX. | `ClientController.client.luau`, `Controllers/UIController.luau`, `Controllers/VFXController.luau`, `Controllers/VFX/`, `Controllers/CameraController.luau`, `ReplicatedStorage.Assets.VFX/Animations` |
 
 *(Ver guía operativa completa en `docs/TEAM_WORKFLOW.md`).*
 
