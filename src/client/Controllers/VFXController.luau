@@ -12,6 +12,7 @@ local Skins = require(Shared:WaitForChild("Definitions"):WaitForChild("Skins"))
 
 local LimitlessVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("JJK_Limitless"))
 local FoxNinjaVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("NAR_FoxNinja"))
+local AntiMagicVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("BC_AntiMagic"))
 
 local VFXController = {}
 
@@ -199,6 +200,12 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 	elseif kind == "ClonePoof" then
 		FoxNinjaVFX.SpawnSmokePuff(data.Position, data.Spawn == true)
 		return
+	elseif kind == "Stun" then
+		AntiMagicVFX.SpawnStunEffect(data.Enemy, data.Position, data.Duration or 1.4)
+		return
+	elseif kind == "AntiMagicNegate" then
+		AntiMagicVFX.SpawnAntiMagicNegate(data.Position)
+		return
 	end
 
 	local abilityId = data.AbilityId
@@ -251,6 +258,44 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 		end
 	elseif abilityId == "KuramaMode" and kind == "Cast" then
 		FoxNinjaVFX.SpawnKuramaActivation(data.Position)
+	elseif abilityId == "AntiMagicSlash" and kind == "Cast" then
+		AntiMagicVFX.SpawnMeleeSlash(data.Origin, data.Direction, data.Range or 11, data.Union == true)
+	elseif abilityId == "AntiMagicBurst" then
+		if kind == "Cast" then
+			AntiMagicVFX.SpawnRangedBurstBolt(
+				data.CastId or 0,
+				data.Origin,
+				data.Direction,
+				data.Speed or 135,
+				data.Range or 42,
+				data.Union == true
+			)
+		elseif kind == "Impact" then
+			AntiMagicVFX.SpawnRangedImpact(data.CastId or 0, data.Position)
+		end
+	elseif abilityId == "WeaponSwap" and kind == "Cast" then
+		AntiMagicVFX.SpawnWeaponSwap(data.Position, tostring(data.Stance or "Melee"))
+	elseif abilityId == "AntiMagicTornado" and kind == "Cast" then
+		AntiMagicVFX.SpawnTornado(
+			data.CasterUserId or 0,
+			data.Radius or 11,
+			data.Duration or 2.5,
+			data.Union == true
+		)
+	elseif abilityId == "BullThrust" then
+		if kind == "Cast" then
+			AntiMagicVFX.SpawnBullCharge(
+				data.CasterUserId or 0,
+				data.Origin,
+				data.Direction,
+				data.Duration or 0.38,
+				data.Union == true
+			)
+		elseif kind == "Impact" then
+			AntiMagicVFX.SpawnBullImpact(data.Position, data.Radius or 7.5, data.Union == true)
+		end
+	elseif abilityId == "DevilUnion" and kind == "Cast" then
+		AntiMagicVFX.SpawnUnionActivation(data.Position)
 	end
 end
 

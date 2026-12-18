@@ -95,7 +95,29 @@ function AbilityMath.GetHealthRegen(charDef: Types.CharacterDef, level: number, 
 	return math.max(0, baseRegen * (mult or 1))
 end
 
+-- Indica si el héroe utiliza maná (los usuarios de Antimagia no poseen ni consumen maná)
+function AbilityMath.UsesMana(charDef: Types.CharacterDef): boolean
+	if charDef.Innate and charDef.Innate.NoMana == true then
+		return false
+	end
+	local base = charDef.BaseMana or Config.Hero.DefaultBaseMana
+	return base > 0
+end
+
+-- Bono porcentual de vida máxima otorgado por la habilidad innata (ej. Antimagia: 10% + 0.2% por nivel)
+function AbilityMath.GetMaxHealthBonusPercent(charDef: Types.CharacterDef, level: number): number
+	local innate = charDef.Innate
+	if not innate or not innate.MaxHealthBonusBase then
+		return 0
+	end
+	local perLevel = innate.MaxHealthBonusPerLevel or 0
+	return math.max(0, innate.MaxHealthBonusBase + perLevel * math.max(0, level))
+end
+
 function AbilityMath.ComputeManaCost(charDef: Types.CharacterDef, level: number, baseCost: number): number
+	if not AbilityMath.UsesMana(charDef) then
+		return 0
+	end
 	return math.max(0, math.floor(baseCost * (1 - AbilityMath.GetManaCostReduction(charDef, level)) + 0.5))
 end
 
@@ -104,19 +126,30 @@ function AbilityMath.ComputeCooldown(baseCooldown: number, cooldownMult: number)
 end
 
 function AbilityMath.GetMaxMana(charDef: Types.CharacterDef, level: number): number
+	if not AbilityMath.UsesMana(charDef) then
+		return 0
+	end
 	local base = charDef.BaseMana or Config.Hero.DefaultBaseMana
 	local perLevel = charDef.ManaPerLevel or Config.Hero.DefaultManaPerLevel
 	return base + perLevel * math.max(0, level - 1)
 end
 
 function AbilityMath.GetManaRegen(charDef: Types.CharacterDef, level: number, regenBonus: number): number
+	if not AbilityMath.UsesMana(charDef) then
+		return 0
+	end
 	local base = charDef.BaseManaRegen or Config.Hero.DefaultManaRegen
 	local perLevel = charDef.ManaRegenPerLevel or Config.Hero.DefaultManaRegenPerLevel
 	return (base + perLevel * math.max(0, level - 1)) * (1 + regenBonus)
 end
 
 function AbilityMath.GetMaxHealth(charDef: Types.CharacterDef, level: number, bonus: number): number
-	return charDef.BaseHealth + charDef.HealthPerLevel * math.max(0, level - 1) + bonus
+	local baseHp = charDef.BaseHealth + charDef.HealthPerLevel * math.max(0, level - 1) + bonus
+	local pctBonus = AbilityMath.GetMaxHealthBonusPercent(charDef, level)
+	if pctBonus > 0 then
+		return math.floor(baseHp * (1 + pctBonus) + 0.5)
+	end
+	return baseHp
 end
 
 function AbilityMath.GetBasicAttack(charDef: Types.CharacterDef?): Types.BasicAttackDef

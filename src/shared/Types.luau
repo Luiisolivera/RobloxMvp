@@ -13,7 +13,7 @@ export type AbilitySlot = "Innate" | "Passive" | "Skill1" | "Skill2" | "Ultimate
 export type UpgradableSlot = "Passive" | "Skill1" | "Skill2" | "Ultimate"
 
 -- Acciones que el cliente puede solicitar lanzar (intención; el servidor valida todo)
-export type CastSlot = "BasicAttack" | "Skill1" | "Skill2" | "Ultimate"
+export type CastSlot = "BasicAttack" | "Passive" | "Skill1" | "Skill2" | "Ultimate"
 
 -- Valores de una habilidad en un rango concreto (rango 1..MaxRank)
 export type AbilityRankDef = {
@@ -38,6 +38,10 @@ export type AbilityRankDef = {
 	PowerBoost: number?, -- Bono porcentual de daño durante transformación (0.35 = +35%)
 	AttackSpeedBoost: number?, -- Reducción porcentual de CD del ataque básico (0.25 = +25% cadencia)
 	WalkSpeedBonus: number?,
+	-- Campos adicionales para kits de cambio de arma e incapacitación (ej. Anulador de Magia)
+	BurstCount: number?, -- Cantidad de ráfagas proyectiles en modo a distancia
+	BurstDamage: number?, -- Daño base de cada proyectil de ráfaga
+	StunDuration: number?, -- Duración de incapacitación en enemigos Comunes/Élite
 }
 
 export type AbilityDef = {
@@ -45,6 +49,7 @@ export type AbilityDef = {
 	Slot: AbilitySlot,
 	Name: string,
 	Description: string,
+	IsActive: boolean?, -- Si es true en el slot Passive, permite activarla con F / botón táctil
 	-- Sistema de rangos (nuevo). Si se omiten, AbilityMath genera rangos heredados desde Cooldown/BaseDamage.
 	MaxRank: number?,
 	RequiredLevels: { number }?, -- Nivel de héroe requerido para cada rango
@@ -66,6 +71,9 @@ export type InnateDef = {
 	ManaCostReductionMax: number?, -- Tope de reducción
 	HealthRegenBase: number?, -- Regeneración de vida por segundo en nivel 1
 	HealthRegenPerLevel: number?, -- Regeneración de vida adicional por cada nivel por encima de 1
+	NoMana: boolean?, -- Si es true, el héroe no posee ni gasta maná (ej. Antimagia)
+	MaxHealthBonusBase: number?, -- Bono porcentual base a la vida máxima (0.10 = +10%)
+	MaxHealthBonusPerLevel: number?, -- Bono porcentual adicional por nivel de héroe (0.002 = +0.2%)
 }
 
 -- Ataque básico (click izquierdo), sin coste de maná
@@ -231,6 +239,7 @@ export type HeroSnapshot = {
 	AbilityRanks: { [string]: number },
 	MaxMana: number,
 	Augments: { string },
+	WeaponStance: string?, -- Postura activa de arma para kits duales ("Melee" | "Ranged")
 }
 
 export type EnemyTier = "Common" | "Elite" | "MiniBoss" | "FinalBoss"

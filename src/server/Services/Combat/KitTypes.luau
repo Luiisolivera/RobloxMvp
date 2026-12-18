@@ -33,11 +33,16 @@ export type CastContext = BaseContext & {
 	DealDamage: (enemy: Model, amount: number) -> boolean,
 	RestoreMana: (amount: number) -> (),
 	IsActive: () -> boolean, -- El lanzador sigue vivo y en la run
+	GetAbilityRank: (slot: Types.UpgradableSlot) -> number,
+	GetWeaponStance: () -> string,
+	SetWeaponStance: (stance: string) -> (),
 }
 
 export type PassiveContext = BaseContext
 
 export type CharacterKit = {
+	BasicAttack: ((ctx: CastContext) -> ())?,
+	Passive: ((ctx: CastContext) -> ())?,
 	Skill1: ((ctx: CastContext) -> ())?,
 	Skill2: ((ctx: CastContext) -> ())?,
 	Ultimate: ((ctx: CastContext) -> ())?,

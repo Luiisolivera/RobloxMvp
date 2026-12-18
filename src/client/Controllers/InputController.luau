@@ -53,6 +53,8 @@ function InputController.ResolvePCInput(input: InputObject): ResolvedInput?
 		return { Kind = "Cast", Slot = "Skill2" }
 	elseif input.KeyCode == InputController.PCKeybinds.Ultimate then
 		return { Kind = "Cast", Slot = "Ultimate" }
+	elseif input.KeyCode == InputController.PCKeybinds.PassiveRankUp then
+		return { Kind = "Cast", Slot = "Passive" }
 	elseif input.KeyCode == InputController.PCKeybinds.ItemDash then
 		return { Kind = "Cast", Slot = "ItemDash" }
 	end

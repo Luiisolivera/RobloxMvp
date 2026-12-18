@@ -336,6 +336,14 @@ local function spawnConfiguredEnemy(
 	task.spawn(function()
 		local lastAttack = 0
 		while model.Parent and humanoid.Health > 0 do
+			local stunnedUntil = (model:GetAttribute("StunnedUntil") :: number?) or 0
+			if os.clock() < stunnedUntil then
+				humanoid.WalkSpeed = 0
+				humanoid:MoveTo(root.Position)
+				task.wait(0.1)
+				continue
+			end
+
 			local speedMult = math.clamp((model:GetAttribute("SpeedMult") :: number?) or 1, 0.05, 2)
 			humanoid.WalkSpeed = stats.WalkSpeed * speedMult
 
@@ -395,9 +403,20 @@ local function spawnConfiguredEnemy(
 						local effectiveAttackCooldown = stats.AttackCooldown / atkSpeedMult
 						if now - lastAttack >= effectiveAttackCooldown then
 							lastAttack = now
-							-- [Cambio documentado — Rol 2, Héroe Naruto] Probabilidad de esquivar (Pasiva Sustitución)
+							-- [Cambio documentado — Rol 2, Héroe Naruto / Asta] Esquiva (Sustitución) o inmunidad a distancia (Unión)
 							local dodgeChance = (nearestChar:GetAttribute("DodgeChance") :: number?) or 0
-							if dodgeChance > 0 and math.random() < dodgeChance then
+							local isRangedEnemy = (stats.AttackRange > 10)
+								or (nearestDist > 10)
+								or (model:GetAttribute("IsRanged") == true)
+							if isRangedEnemy and nearestChar:GetAttribute("RangedImmune") == true then
+								local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+								local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
+								if effectRemote and effectRemote:IsA("RemoteEvent") then
+									effectRemote:FireAllClients("AntiMagicNegate", {
+										Position = targetRoot.Position,
+									})
+								end
+							elseif dodgeChance > 0 and math.random() < dodgeChance then
 								local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
 								local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
 								if effectRemote and effectRemote:IsA("RemoteEvent") then

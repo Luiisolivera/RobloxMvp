@@ -229,6 +229,15 @@ local function formatTooltip(
 		local dmg = AbilityMath.ComputeDamage(charDef, level, basic.Damage, damageMult)
 		local cd = AbilityMath.ComputeCooldown(basic.Cooldown, cooldownMult)
 		local inputHint = if isTouch then "[Mantener ATQ]" else "[Click Izquierdo]"
+		if charDef.Id == "BC_AntiMagic" then
+			return string.format("%s %s", basic.Name, inputHint),
+				string.format(
+					"Cuerpo a cuerpo por defecto (tajo amplio de espada). Usa Cambio de Arma para alternar a ráfagas a distancia de menor daño.\nDaño CaC: %d  |  Enfriamiento: %.2fs  |  Alcance CaC: %d",
+					dmg,
+					cd,
+					basic.Range
+				)
+		end
 		return string.format("%s %s", basic.Name, inputHint),
 			string.format(
 				"Ataque básico sin coste de maná.\nDaño: %d  |  Enfriamiento: %.2fs  |  Alcance: %d",
@@ -293,6 +302,13 @@ local function formatTooltip(
 	if rd.WalkSpeedBonus then
 		table.insert(stats, string.format("Velocidad: +%d", rd.WalkSpeedBonus))
 	end
+	if rd.StunDuration then
+		table.insert(stats, string.format("Incapacitación: %.1fs (Común/Élite)", rd.StunDuration))
+	end
+	if rd.BurstCount and rd.BurstDamage then
+		local burstScaled = AbilityMath.ComputeDamage(charDef, level, rd.BurstDamage, damageMult)
+		table.insert(stats, string.format("Ráfaga a distancia: %dx%d daño", rd.BurstCount, burstScaled))
+	end
 	if rd.PullSpeed then
 		table.insert(stats, string.format("Atracción: %d/s", rd.PullSpeed))
 	end
@@ -305,7 +321,9 @@ local function formatTooltip(
 	if rd.Range then
 		table.insert(stats, string.format("Alcance: %d", rd.Range))
 	end
-	if rd.ManaCost then
+	if not AbilityMath.UsesMana(charDef) then
+		table.insert(stats, "Sin coste de maná")
+	elseif rd.ManaCost then
 		local effMana = AbilityMath.ComputeManaCost(charDef, level, rd.ManaCost)
 		table.insert(stats, string.format("Maná: %d (base %d)", effMana, rd.ManaCost))
 	end
@@ -1285,6 +1303,14 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				pulseScale(scaleObj)
 				callbacks.OnCastClicked(castSlot)
 			end)
+		elseif spec.Key == "Passive" then
+			mainBtn.Activated:Connect(function()
+				local charDef = Characters[currentCharId]
+				if charDef and charDef.Passive.IsActive == true then
+					pulseScale(scaleObj)
+					callbacks.OnCastClicked("Passive")
+				end
+			end)
 		end
 
 		mainBtn.MouseEnter:Connect(function()
@@ -1529,7 +1555,9 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 		mainBtn.Activated:Connect(function()
 			pulseScale(scaleObj)
-			if mobileInspectMode or not spec.CastSlot then
+			local charDef = Characters[currentCharId]
+			local isActivePassive = (spec.Key == "Passive" and charDef ~= nil and charDef.Passive.IsActive == true)
+			if mobileInspectMode or (not spec.CastSlot and not isActivePassive) then
 				if hoveredSlot == spec.Key and tooltipFrame.Visible then
 					hoveredSlot = nil
 					tooltipFrame.Visible = false
@@ -1539,7 +1567,8 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				end
 				return
 			end
-			callbacks.OnCastClicked(spec.CastSlot)
+			local targetSlot: CastIntentSlot = if spec.CastSlot then spec.CastSlot else "Passive"
+			callbacks.OnCastClicked(targetSlot)
 		end)
 
 		-- Mantener presionado el botón táctil ATQ dispara ataques básicos continuos en celular
@@ -1982,13 +2011,26 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		local points = if currentHero then currentHero.SkillPoints else 0
 		local ranks = if currentHero then currentHero.AbilityRanks else {}
 		local dashReady = hasDashEquipped()
+		local usesMana = AbilityMath.UsesMana(charDef)
+		local stance = if currentHero and currentHero.WeaponStance then currentHero.WeaponStance else "Melee"
 
 		-- Ataque Básico
 		local basic = AbilityMath.GetBasicAttack(charDef)
 		local basicWidget = widgetMap.BasicAttack
 		if basicWidget then
-			basicWidget.NameLabel.Text = if isMobileSet then "ATQ" else basic.Name
-			basicWidget.CostLabel.Text = if isMobileSet then "Básico" else "0 Maná"
+			if charDef.Id == "BC_AntiMagic" then
+				local isRanged = (stance == "Ranged")
+				basicWidget.NameLabel.Text = if isMobileSet
+					then "ATQ"
+					elseif isRanged then "Ráfaga Antimagia"
+					else basic.Name
+				basicWidget.CostLabel.Text = if isMobileSet
+					then (if isRanged then "Rango" else "CaC")
+					else (if isRanged then "A distancia" else "Cuerpo a cuerpo")
+			else
+				basicWidget.NameLabel.Text = if isMobileSet then "ATQ" else basic.Name
+				basicWidget.CostLabel.Text = if isMobileSet then "Básico" else "0 Maná"
+			end
 			basicWidget.Card.BackgroundColor3 = if currentInRun then T.CardBackground else T.CardLocked
 		end
 
@@ -2009,11 +2051,27 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				local rank = ranks[upSlot] or 0
 				w.NameLabel.Text = ability.Name
 
+				if upSlot == "Passive" then
+					if ability.IsActive == true then
+						w.KeyLabel.Text = if isMobileSet then "F" else "F · Ctrl+F"
+					else
+						w.KeyLabel.Text = if isMobileSet then "PAS" else "Pasiva · Ctrl+F"
+					end
+				end
+
 				if rank > 0 then
 					w.Card.BackgroundColor3 = T.CardBackground
 					w.NameLabel.TextColor3 = Color3.fromRGB(250, 250, 255)
 					local rd = AbilityMath.GetRankDef(ability, rank)
-					if rd.ManaCost and rd.ManaCost > 0 then
+					if upSlot == "Passive" and ability.Id == "WeaponSwap" then
+						local isRanged = (stance == "Ranged")
+						w.CostLabel.Text = if isMobileSet
+							then (if isRanged then "Rango" else "CaC")
+							elseif isRanged then "A distancia"
+							else "Cuerpo a cuerpo"
+					elseif not usesMana then
+						w.CostLabel.Text = if isMobileSet then "0 MP" else "Sin Maná"
+					elseif rd.ManaCost and rd.ManaCost > 0 then
 						local effCost = AbilityMath.ComputeManaCost(charDef, level, rd.ManaCost)
 						w.CostLabel.Text = if isMobileSet
 							then string.format("%d MP", effCost)
@@ -2063,8 +2121,11 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 		local reductionPct = AbilityMath.GetManaCostReduction(charDef, level) * 100
 		local hpRegen = AbilityMath.GetHealthRegen(charDef, level, 1)
+		local hpBonusPct = AbilityMath.GetMaxHealthBonusPercent(charDef, level) * 100
 		if charDef.Innate then
-			if reductionPct > 0 then
+			if hpBonusPct > 0 then
+				innateBadge.Text = string.format("%s: +%.1f%% HP · Sin Maná", charDef.Innate.Name, hpBonusPct)
+			elseif reductionPct > 0 then
 				innateBadge.Text = string.format("%s: -%.1f%% Maná", charDef.Innate.Name, reductionPct)
 			elseif hpRegen > 0 then
 				innateBadge.Text = string.format("%s: +%.1f HP/s", charDef.Innate.Name, hpRegen)
@@ -2357,6 +2418,8 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 			if maxMana > 0 then
 				local mRatio = math.clamp(mana / maxMana, 0, 1)
+				manaBarFill.BackgroundColor3 = T.ManaFill
+				mobManaFill.BackgroundColor3 = T.ManaFill
 				manaBarFill.Size = UDim2.fromScale(mRatio, 1)
 				mobManaFill.Size = UDim2.fromScale(mRatio, 1)
 
@@ -2368,6 +2431,17 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 					local str = string.format("Maná: %d / %d", rMana, rMaxMana)
 					manaText.Text = str
 					mobManaText.Text = str
+				end
+			else
+				manaBarFill.BackgroundColor3 = Color3.fromRGB(115, 22, 38)
+				mobManaFill.BackgroundColor3 = Color3.fromRGB(115, 22, 38)
+				manaBarFill.Size = UDim2.fromScale(1, 1)
+				mobManaFill.Size = UDim2.fromScale(1, 1)
+				if lastDispMaxMana ~= 0 or lastDispMana ~= 0 then
+					lastDispMana = 0
+					lastDispMaxMana = 0
+					manaText.Text = "Antimagia (Sin Maná)"
+					mobManaText.Text = "Sin Maná"
 				end
 			end
 

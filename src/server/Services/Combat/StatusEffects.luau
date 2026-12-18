@@ -155,6 +155,25 @@ function StatusEffects.Knockback(enemy: Model, fromPos: Vector3, distance: numbe
 end
 
 -- Limpieza periódica de lentitudes expiradas
+-- Incapacita (aturde) a enemigos Comunes y de Élite; minijefes y jefes finales son inmunes
+function StatusEffects.ApplyStun(enemy: Model, duration: number): boolean
+	if not enemy.Parent or StatusEffects.GetTier(enemy) == "Boss" then
+		return false
+	end
+	local now = os.clock()
+	local currentStun = (enemy:GetAttribute("StunnedUntil") :: number?) or 0
+	enemy:SetAttribute("StunnedUntil", math.max(currentStun, now + duration))
+	markDisplaced(enemy, duration)
+
+	local hum = enemy:FindFirstChildOfClass("Humanoid")
+	local root = CombatUtil.GetRoot(enemy)
+	if hum and root then
+		hum:MoveTo(root.Position)
+		root.AssemblyLinearVelocity = Vector3.zero
+	end
+	return true
+end
+
 local accumulator = 0
 RunService.Heartbeat:Connect(function(dt: number)
 	accumulator += dt

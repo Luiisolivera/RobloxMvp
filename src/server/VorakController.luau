@@ -478,15 +478,25 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 		char: Model,
 		targetHum: Humanoid,
 		damage: number,
-		hitRegistry: { [Humanoid]: boolean }
+		hitRegistry: { [Humanoid]: boolean },
+		isRanged: boolean?
 	)
 		if hitRegistry[targetHum] or targetHum.Health <= 0 then
 			return
 		end
 		hitRegistry[targetHum] = true
 
-		-- Respetar frames de invulnerabilidad o probabilidad de esquiva del sistema de héroes si existen
+		-- Respetar frames de invulnerabilidad, inmunidad a distancia (Unión) o probabilidad de esquiva
 		if char:GetAttribute("Invulnerable") == true then
+			return
+		end
+		if isRanged == true and char:GetAttribute("RangedImmune") == true then
+			local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+			local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
+			local tRoot = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if effectRemote and effectRemote:IsA("RemoteEvent") and tRoot then
+				effectRemote:FireAllClients("AntiMagicNegate", { Position = tRoot.Position })
+			end
 			return
 		end
 		local dodgeChance = (char:GetAttribute("DodgeChance") :: number?) or 0
@@ -511,7 +521,8 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 		hitRegistry: { [Humanoid]: boolean },
 		overlapParams: OverlapParams,
 		radialCenter: Vector3?,
-		radialRadius: number?
+		radialRadius: number?,
+		isRanged: boolean?
 	)
 		local parts = workspace:GetPartBoundsInBox(boxCFrame, boxSize, overlapParams)
 		for _, part in ipairs(parts) do
@@ -528,7 +539,7 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 						insideShape = flatDistance(checkPos, radialCenter) <= (radialRadius + 1.25)
 					end
 					if insideShape then
-						applyDamageToPlayerCharacter(ancestorModel, targetHum, damage, hitRegistry)
+						applyDamageToPlayerCharacter(ancestorModel, targetHum, damage, hitRegistry, isRanged)
 					end
 				end
 			end
@@ -710,7 +721,8 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 							hitRegistry,
 							overlapParams,
 							circle.Center,
-							circle.Radius
+							circle.Radius,
+							true
 						)
 					end
 				end

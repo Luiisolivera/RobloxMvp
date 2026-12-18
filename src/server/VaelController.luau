@@ -320,7 +320,8 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		damage: number,
 		onHitPlayer: ((player: Player, char: Model, pHrp: BasePart, pHum: Humanoid) -> ())?,
 		maxFlatRadius: number?,
-		radiusCenter: Vector3?
+		radiusCenter: Vector3?,
+		isRanged: boolean?
 	): { Player }
 		local params = OverlapParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
@@ -343,6 +344,16 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 							continue
 						end
 						if char:GetAttribute("Invulnerable") == true then
+							continue
+						end
+						if isRanged == true and char:GetAttribute("RangedImmune") == true then
+							hitPlayersMap[player] = true
+							participants[player] = true
+							local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+							local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
+							if effectRemote and effectRemote:IsA("RemoteEvent") then
+								effectRemote:FireAllClients("AntiMagicNegate", { Position = pHrp.Position })
+							end
 							continue
 						end
 
@@ -572,7 +583,7 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 				applyBoxHitbox(CFrame.new(destination), boxSize, cfg.Damage, function(_player, _char, pHrp, _pHum)
 					local outDir = flatDirection(destination, pHrp.Position, Vector3.new(0, 0, -1))
 					pHrp.AssemblyLinearVelocity = outDir * knockForce + Vector3.new(0, 26, 0)
-				end, radius, destination)
+				end, radius, destination, true)
 
 				broadcast("AttackImpact", {
 					AttackId = "Singularity",

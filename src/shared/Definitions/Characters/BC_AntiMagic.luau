@@ -1,52 +1,102 @@
 --!strict
--- Personaje jugable: Caballero de Antimagia (Universo Black Clover).
+-- HÉROE #3 COMPLETO: Anulador de Magia (inspirado en Asta, Universo Black Clover).
+-- Innata Antimagia: sin maná, +10% + 0.2% de vida máxima por nivel de héroe.
+-- Tercera habilidad activa en el slot Passive (F): Cambio de Arma (Cuerpo a Cuerpo por defecto <-> Ráfagas a distancia).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 
 local BC_AntiMagic: Types.CharacterDef = {
 	Id = "BC_AntiMagic",
-	Name = "Caballero de Antimagia",
+	Name = "Anulador de Magia",
 	Universe = "BlackClover",
-	Rarity = "Legendary",
+	Rarity = "Mythic",
+	SelectorOrder = 3,
+	-- La apariencia y modelo 3D base viven separados en Definitions/Skins/BC_AntiMagic/Default.luau
 	BaseHealth = 140,
 	HealthPerLevel = 17,
 	BaseWalkSpeed = 22,
-	AttackPerLevel = 5,
+	AttackPerLevel = 6,
+	BaseMana = 0,
+	ManaPerLevel = 0,
+	BaseManaRegen = 0,
+	ManaRegenPerLevel = 0,
+	PowerPerLevel = 0.065,
+	KitModule = "BC_AntiMagic",
+	Innate = {
+		Id = "AntiMagic",
+		Name = "Antimagia",
+		Description = "Careces por completo de maná, pero tu cuerpo entrenado con antimagia aumenta tu vida máxima en un 10% + 0.2% por cada nivel de héroe.",
+		NoMana = true,
+		MaxHealthBonusBase = 0.10,
+		MaxHealthBonusPerLevel = 0.002,
+	},
+	BasicAttack = {
+		Id = "AntiMagicSlash",
+		Name = "Tajo Antimagia",
+		Damage = 34,
+		Cooldown = 0.48,
+		Range = 11,
+		ProjectileSpeed = 135,
+		HitRadius = 4.0,
+		Color = Color3.fromRGB(220, 35, 55),
+	},
+	-- Reemplaza la pasiva tradicional por la tercera habilidad activa: Cambio de Arma (F)
 	Passive = {
-		Id = "ZeroManaGrit",
+		Id = "WeaponSwap",
 		Slot = "Passive",
-		Name = "Determinación Sin Maná",
-		Description = "Inmune a penalizaciones mágicas de reducción de enfriamiento y mayor tenacidad.",
-		Cooldown = 0,
-		BaseDamage = 0,
+		IsActive = true,
+		Name = "Cambio de Arma",
+		Description = "Alterna tu ataque básico entre cuerpo a cuerpo (espada pesada, por defecto) y a distancia (menor daño, pero dispara rápidas ráfagas de antimagia).",
+		MaxRank = 4,
+		RequiredLevels = { 1, 3, 5, 7 },
+		Ranks = {
+			{ Cooldown = 1.4, ManaCost = 0, BurstCount = 2, BurstDamage = 11, Range = 42, ProjectileSpeed = 135 },
+			{ Cooldown = 1.1, ManaCost = 0, BurstCount = 2, BurstDamage = 12, Range = 45, ProjectileSpeed = 140 },
+			{ Cooldown = 0.85, ManaCost = 0, BurstCount = 3, BurstDamage = 9, Range = 48, ProjectileSpeed = 145 },
+			{ Cooldown = 0.6, ManaCost = 0, BurstCount = 3, BurstDamage = 10, Range = 52, ProjectileSpeed = 150 },
+		},
 	},
 	Skill1 = {
-		Id = "BlackSlash",
+		Id = "AntiMagicTornado",
 		Slot = "Skill1",
-		Name = "Corte de Antimagia",
-		Description = "Lanza una media luna oscura que corta proyectiles y enemigos.",
-		Cooldown = 1.4,
-		BaseDamage = 32,
-		Range = 75,
+		Name = "Tornado de Antimagia",
+		Description = "Giras velozmente en círculos durante unos segundos desatando un torbellino cortante que inflige daño físico continuo a los enemigos en tu radio.",
+		MaxRank = 4,
+		RequiredLevels = { 1, 3, 5, 7 },
+		Ranks = {
+			{ Damage = 36, Duration = 2.5, Radius = 11.0, TickInterval = 0.25, Cooldown = 8.5, ManaCost = 0 },
+			{ Damage = 52, Duration = 2.8, Radius = 12.0, TickInterval = 0.25, Cooldown = 8.0, ManaCost = 0 },
+			{ Damage = 68, Duration = 3.2, Radius = 13.0, TickInterval = 0.25, Cooldown = 7.5, ManaCost = 0 },
+			{ Damage = 88, Duration = 3.6, Radius = 14.5, TickInterval = 0.25, Cooldown = 6.5, ManaCost = 0 },
+		},
 	},
 	Skill2 = {
 		Id = "BullThrust",
 		Slot = "Skill2",
-		Name = "Embestida del Toro Negro",
-		Description = "Se lanza hacia adelante con ambas espadas atravesando enemigos.",
-		Cooldown = 5.0,
-		BaseDamage = 50,
-		Range = 28,
+		Name = "Cuerno de Toro",
+		Description = "Cargas hacia adelante con tu espada arrollando a los enemigos comunes y de élite a tu paso y dejándolos incapacitados. A minijefes y jefes solo les inflige daño.",
+		MaxRank = 4,
+		RequiredLevels = { 1, 3, 5, 7 },
+		Ranks = {
+			{ Damage = 60, Range = 28, Radius = 7.5, StunDuration = 1.4, Cooldown = 8.0, ManaCost = 0 },
+			{ Damage = 90, Range = 30, Radius = 8.0, StunDuration = 1.7, Cooldown = 7.5, ManaCost = 0 },
+			{ Damage = 120, Range = 33, Radius = 8.5, StunDuration = 2.0, Cooldown = 7.0, ManaCost = 0 },
+			{ Damage = 155, Range = 36, Radius = 9.5, StunDuration = 2.4, Cooldown = 6.0, ManaCost = 0 },
+		},
 	},
 	Ultimate = {
-		Id = "BlackDivider",
+		Id = "DevilUnion",
 		Slot = "Ultimate",
-		Name = "Divisor Negro",
-		Description = "Agrandamiento colosal de la espada que parte el campo de batalla en dos.",
-		Cooldown = 22.0,
-		BaseDamage = 175,
-		Range = 45,
+		Name = "Unión",
+		Description = "Te fusionas con la antimagia: potencia todas tus habilidades físicas, aumenta tu velocidad y cadencia, y anula por completo el daño de ataques a distancia mientras dura.",
+		MaxRank = 3,
+		RequiredLevels = { 4, 8, 12 },
+		Ranks = {
+			{ PowerBoost = 0.40, AttackSpeedBoost = 0.25, WalkSpeedBonus = 5, Duration = 10.0, Cooldown = 40.0, ManaCost = 0 },
+			{ PowerBoost = 0.60, AttackSpeedBoost = 0.35, WalkSpeedBonus = 7, Duration = 12.0, Cooldown = 36.0, ManaCost = 0 },
+			{ PowerBoost = 0.85, AttackSpeedBoost = 0.45, WalkSpeedBonus = 9, Duration = 14.0, Cooldown = 32.0, ManaCost = 0 },
+		},
 	},
 }
 
