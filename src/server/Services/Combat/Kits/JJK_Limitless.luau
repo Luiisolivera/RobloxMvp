@@ -216,11 +216,10 @@ function Kit.Ultimate(ctx: KitTypes.CastContext)
 
 	-- Durante la carga el lanzador se mueve al 30% de su velocidad
 	local hum = ctx.Humanoid
-	local originalSpeed = hum.WalkSpeed
-	hum.WalkSpeed = originalSpeed * 0.3
+	hum:SetAttribute("MoveCastScale", 0.3)
 	task.wait(chargeTime)
-	if hum.Parent and hum.WalkSpeed < originalSpeed then
-		hum.WalkSpeed = originalSpeed
+	if hum.Parent then
+		hum:SetAttribute("MoveCastScale", nil)
 	end
 	if not ctx.IsActive() then
 		return

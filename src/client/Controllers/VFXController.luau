@@ -7,6 +7,8 @@ local TweenService = game:GetService("TweenService")
 
 local LimitlessVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("JJK_Limitless"))
 local FoxNinjaVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("NAR_FoxNinja"))
+local MidRankDemonVFX = require(script.Parent:WaitForChild("VFX"):WaitForChild("MidRankDemonVFX"))
+local BossRelojVFX = require(script.Parent.VFX.BossRelojVFX)
 
 local VFXController = {}
 
@@ -168,6 +170,29 @@ end
 
 -- Enrutador de eventos del Remote AbilityEffect (solo efectos visuales; cooldowns/rechazos los maneja UI)
 function VFXController.HandleEffect(kind: string, data: { [string]: any })
+	if kind == "BossRelojDeath" and typeof(data.Position) == "Vector3" then
+		BossRelojVFX.Death(data.Position)
+		return
+	end
+	if kind == "DemonArrow" then
+		MidRankDemonVFX.SpawnArrow(data)
+		return
+	elseif kind == "DemonArrowStop" then
+		MidRankDemonVFX.StopArrow(data.ProjectileId)
+		return
+	elseif kind == "DemonAim" then
+		MidRankDemonVFX.SpawnAim(data)
+		return
+	elseif kind == "DemonImpact" or kind == "DemonMeleeImpact" then
+		MidRankDemonVFX.SpawnImpact(data)
+		return
+	elseif kind == "DemonTelegraph" then
+		MidRankDemonVFX.SpawnTelegraph(data)
+		return
+	elseif kind == "DemonDeath" then
+		MidRankDemonVFX.SpawnDeath(data)
+		return
+	end
 	if kind == "Hit" then
 		VFXController.SpawnDamageNumber(data.Position, data.Damage)
 		return
@@ -225,4 +250,5 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 	end
 end
 
+VFXController.BossRelojCameraOffset = BossRelojVFX.CameraOffset
 return VFXController

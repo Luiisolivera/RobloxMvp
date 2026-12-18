@@ -16,6 +16,25 @@
       },
       "Shared": {
         "$path": "src/shared"
+      },
+      "ReposoBossReloj": {
+        "$path": "art/BossReloj/ReposoBossReloj.rbxmx"
+      },
+      "AtaquesBossReloj": {
+        "$path": "art/BossReloj/AtaquesBossReloj.rbxmx"
+      },
+      "ThirdParty": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "spr": { "$path": "vendor/roblox/spr.lua" },
+        "CameraShaker": { "$path": "vendor/roblox/CameraShaker" }
+      }
+    },
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "$ignoreUnknownInstances": true,
+      "BossRelojAsset": {
+        "$path": "art/BossReloj/BossReloj.rbxmx"
       }
     },
     "ServerScriptService": {
@@ -23,6 +42,11 @@
       "$ignoreUnknownInstances": true,
       "Server": {
         "$path": "src/server"
+      },
+      "DemonModels": {
+        "$className": "Folder",
+        "CrearBase": { "$path": "tools/Monstruo_Base.command.luau" },
+        "CrearArco": { "$path": "tools/Monstruo_Arco.command.luau" }
       }
     },
     "StarterPlayer": {

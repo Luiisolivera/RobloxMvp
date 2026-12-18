@@ -14,12 +14,15 @@ local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
+local MovementConfig = require(Shared:WaitForChild("MovementConfig"))
 
 local Controllers = script.Parent:WaitForChild("Controllers")
 local CameraController = require(Controllers:WaitForChild("CameraController"))
 local InputController = require(Controllers:WaitForChild("InputController"))
 local UIController = require(Controllers:WaitForChild("UIController"))
 local VFXController = require(Controllers:WaitForChild("VFXController"))
+local PlayerMovement = require(Controllers:WaitForChild("PlayerMovement"))
+PlayerMovement.Start(player)
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local castAbilityRemote = remotes:WaitForChild("CastAbility") :: RemoteEvent
@@ -27,6 +30,7 @@ local levelUpAbilityRemote = remotes:WaitForChild("LevelUpAbility") :: RemoteEve
 local abilityEffectRemote = remotes:WaitForChild("AbilityEffect") :: RemoteEvent
 local buyShopItemRemote = remotes:WaitForChild("BuyShopItem") :: RemoteEvent
 local nextRoundRemote = remotes:WaitForChild("NextRound") :: RemoteEvent
+local leavePreviewRemote = remotes:WaitForChild("LeaveDungeonPreview") :: RemoteEvent
 local selectCharacterRemote = remotes:WaitForChild("SelectCharacter") :: RemoteEvent
 local selectUniverseRemote = remotes:WaitForChild("SelectUniverse") :: RemoteEvent
 local stateUpdateRemote = remotes:WaitForChild("GameStateUpdate") :: RemoteEvent
@@ -144,10 +148,6 @@ local function sendCastIntent(slot: InputController.CastAction)
 		return
 	end
 	local aimPoint = resolveActionAimPoint(root, hum, slot)
-	local flat = Vector3.new(aimPoint.X - root.Position.X, 0, aimPoint.Z - root.Position.Z)
-	if flat.Magnitude > 0.25 then
-		root.CFrame = CFrame.lookAt(root.Position, root.Position + flat.Unit)
-	end
 	castAbilityRemote:FireServer(slot, aimPoint)
 end
 
@@ -171,6 +171,9 @@ hud = UIController.Mount(playerGui, {
 	OnNextRound = function()
 		nextRoundRemote:FireServer()
 	end,
+	OnLeavePreview = function()
+		leavePreviewRemote:FireServer()
+	end,
 	OnSelectCharacter = function(characterId: string)
 		selectCharacterRemote:FireServer(characterId)
 	end,
@@ -180,6 +183,7 @@ hud = UIController.Mount(playerGui, {
 	OnCycleVision = function(): string
 		return CameraController.CycleVisionPreset()
 	end,
+	OnToggleSprint = PlayerMovement.ToggleSprint,
 })
 
 local holdingBasicAttack = false
@@ -191,7 +195,12 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	end
 
 	-- Atajos de calidad de vida en PC: 'M' amplía/contrae el Minimapa y 'V' cambia el modo de Visión
-	if input.KeyCode == Enum.KeyCode.M then
+	if input.KeyCode == MovementConfig.SprintKey then
+		if not hud.IsModalOpen() then
+			hud.SetSprinting(PlayerMovement.ToggleSprint())
+		end
+		return
+	elseif input.KeyCode == Enum.KeyCode.M then
 		hud.ToggleMinimapExpanded()
 		return
 	elseif input.KeyCode == Enum.KeyCode.V then
@@ -233,7 +242,11 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 end)
 
 abilityEffectRemote.OnClientEvent:Connect(function(kind: string, data: { [string]: any })
-	if kind == "Cooldown" then
+	if kind == "AttackMotion" then
+		if data.Character == player.Character and typeof(data.Direction) == "Vector3" then
+			PlayerMovement.Attack(data.Direction)
+		end
+	elseif kind == "Cooldown" then
 		hud.StartCooldown(tostring(data.Slot or ""), tonumber(data.Duration) or 1)
 	elseif kind == "Rejected" then
 		if data.Reason then
@@ -296,6 +309,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 		CameraController.UpdateLookAhead(dt, root.Position, lookAheadTarget, isTouch)
 		cam.CFrame = CameraController.ComputeCameraCFrame(currentCamFocus :: Vector3, cam.ViewportSize, isTouch)
+			* VFXController.BossRelojCameraOffset(dt)
 	end
 
 	-- Mantener click izquierdo (PC) o botón ATQ (Celular) dispara ataques básicos al salir de cooldown

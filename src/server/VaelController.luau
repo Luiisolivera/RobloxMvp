@@ -4,7 +4,6 @@
 -- 4 ataques exclusivos (Attack_Domain, Attack_HeavyPunch, Attack_Singularity, Ultimate_AbyssJudgment),
 -- hitboxes con workspace:GetPartBoundsInBox + OverlapParams y limpieza determinista al morir.
 
-local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local VaelConfig = require(Shared:WaitForChild("VaelConfig"))
 local VaelBuilder = require(script.Parent:WaitForChild("VaelBuilder"))
+local NpcMovement = require(script.Parent.Services.NpcMovement)
 
 export type BossState = "Idle" | "Chase" | "Telegraph" | "Attack" | "Recovery" | "PhaseTransition" | "Dead"
 
@@ -117,11 +117,11 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 	local slowTokens: { [Humanoid]: number } = {}
 	local activeTempInstances: { Instance } = {}
 
-	-- Navegación
-	local currentWaypoints: { PathWaypoint } = {}
-	local waypointIndex = 1
-	local nextPathTime = 0
-	local computingPath = false
+	local facing = NpcMovement.CreateFacing(hrp)
+	local navigator = NpcMovement.CreateNavigator(model, humanoid, hrp,
+		VaelConfig.Navigation.PathAgentRadius, VaelConfig.Navigation.PathAgentHeight, false)
+	local nextThink = 0
+	local nextSlowToken = 0
 
 	-- Pose procedural (interpolación suave de Motor6D)
 	local wingOpenAmount = 0
@@ -263,11 +263,8 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 
 	local function facePosition(targetPos: Vector3)
 		local dir = flatDirection(hrp.Position, targetPos, hrp.CFrame.LookVector)
-		hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
+		NpcMovement.Face(facing, dir)
 	end
-
-	local losParams = RaycastParams.new()
-	losParams.FilterType = Enum.RaycastFilterType.Exclude
 
 	local groundRayParams = RaycastParams.new()
 	groundRayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -303,14 +300,6 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		for _, entry in ipairs(getAlivePlayersInRadius(hrp.Position, VaelConfig.DeaggroRadius)) do
 			participants[entry.Player] = true
 		end
-	end
-
-	local function hasLineOfSight(targetPos: Vector3): boolean
-		local origin = hrp.Position + Vector3.new(0, 4, 0)
-		local direction = targetPos - origin
-		losParams.FilterDescendantsInstances = buildWorldExcludeFilter()
-		local result = workspace:Raycast(origin, direction, losParams)
-		return result == nil
 	end
 
 	-- Hitbox autoritativa en servidor usando workspace:GetPartBoundsInBox + OverlapParams
@@ -373,20 +362,18 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 	end
 
 	local function applySlowToHumanoid(pHum: Humanoid, slowFactor: number, duration: number)
-		local originalSpeed = activeSlows[pHum] or pHum.WalkSpeed
-		if not activeSlows[pHum] then
-			activeSlows[pHum] = originalSpeed
-		end
-		local myToken = (slowTokens[pHum] or 0) + 1
+		nextSlowToken += 1
+		local myToken = nextSlowToken
+		activeSlows[pHum] = 1 - slowFactor
 		slowTokens[pHum] = myToken
-		pHum.WalkSpeed = math.max(2, originalSpeed * (1 - slowFactor))
+		pHum:SetAttribute("MoveSlow", 1 - slowFactor)
 
 		task.delay(duration, function()
 			if slowTokens[pHum] ~= myToken then
 				return
 			end
-			if pHum.Parent and activeSlows[pHum] then
-				pHum.WalkSpeed = activeSlows[pHum]
+			if pHum.Parent then
+				pHum:SetAttribute("MoveSlow", nil)
 			end
 			activeSlows[pHum] = nil
 			slowTokens[pHum] = nil
@@ -481,7 +468,7 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		facePosition(targetPos)
 		setCoreIntensity(true)
 
-		local aimCFrame = hrp.CFrame
+		local aimCFrame = CFrame.lookAt(hrp.Position, hrp.Position + flatDirection(hrp.Position, targetPos, hrp.CFrame.LookVector))
 		local hitboxCFrame = aimCFrame * CFrame.new(0, 0, -forwardOffset)
 		local groundY = getGroundY(hitboxCFrame.Position)
 		local impactTime = workspace:GetServerTimeNow() + cfg.Telegraph
@@ -538,7 +525,8 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		facePosition(targetPos)
 		setCoreIntensity(true)
 
-		local spawnPos = (hrp.CFrame * CFrame.new(2.2, 2.5, -4.5)).Position
+		local aimCFrame = CFrame.lookAt(hrp.Position, hrp.Position + flatDirection(hrp.Position, targetPos, hrp.CFrame.LookVector))
+		local spawnPos = (aimCFrame * CFrame.new(2.2, 2.5, -4.5)).Position
 		local destGroundY = getGroundY(targetPos)
 		local destination = Vector3.new(targetPos.X, destGroundY + 2.0, targetPos.Z)
 		local travelDist = (destination - spawnPos).Magnitude
@@ -710,6 +698,8 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 			return
 		end
 		destroyed = true
+		navigator.Destroy()
+		facing.Enabled = false
 		state = "Dead"
 		setInvulnerable(false)
 		cancelAttackThreads()
@@ -724,9 +714,9 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		end
 		table.clear(connections)
 
-		for pHum, origSpeed in pairs(activeSlows) do
+		for pHum in pairs(activeSlows) do
 			if pHum.Parent then
-				pHum.WalkSpeed = origSpeed
+				pHum:SetAttribute("MoveSlow", nil)
 			end
 		end
 		table.clear(activeSlows)
@@ -782,6 +772,7 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 	--------------------------------------------------------------------
 	-- LOOP PRINCIPAL: IA + NAVEGACIÓN HÍBRIDA + ANIMACIÓN PROCEDURAL
 	--------------------------------------------------------------------
+	local strideTime = 0
 	local function updateProceduralRig(dt: number, now: number)
 		wingOpenAmount += (targetWingOpen - wingOpenAmount) * math.min(1, dt * 3.5)
 
@@ -813,7 +804,13 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 			rShoulderOffset = CFrame.Angles(math.rad(-30), 0, math.rad(40))
 		end
 
-		local poseAlpha = math.min(1, dt * 10)
+		local velocity = hrp.AssemblyLinearVelocity
+		local speed = Vector2.new(velocity.X, velocity.Z).Magnitude
+		strideTime += dt * speed * 0.55
+		local stride = if state == "Chase" then math.sin(strideTime) * math.min(0.47, speed * 0.045) else 0
+		local poseAlpha = 1 - math.exp(-dt * 10)
+		rig.LeftHip.C0 = rig.LeftHip.C0:Lerp(rig.BaseC0[rig.LeftHip] * CFrame.Angles(stride, 0, 0), poseAlpha)
+		rig.RightHip.C0 = rig.RightHip.C0:Lerp(rig.BaseC0[rig.RightHip] * CFrame.Angles(-stride, 0, 0), poseAlpha)
 		rig.RootJoint.C0 = rig.RootJoint.C0:Lerp(rig.BaseC0[rig.RootJoint] * rootOffset, poseAlpha)
 		rig.LeftShoulder.C0 = rig.LeftShoulder.C0:Lerp(rig.BaseC0[rig.LeftShoulder] * lShoulderOffset, poseAlpha)
 		rig.RightShoulder.C0 = rig.RightShoulder.C0:Lerp(rig.BaseC0[rig.RightShoulder] * rShoulderOffset, poseAlpha)
@@ -872,6 +869,10 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 
 		local now = os.clock()
 		updateProceduralRig(dt, now)
+		if now < nextThink then
+			return
+		end
+		nextThink = now + 0.12
 
 		if state == "Telegraph" or state == "Attack" or state == "Recovery" or state == "PhaseTransition" then
 			return
@@ -879,6 +880,7 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 
 		local displacedUntil = (model:GetAttribute("DisplacedUntil") :: number?) or 0
 		if now < displacedUntil then
+			navigator.Stop()
 			return
 		end
 
@@ -886,7 +888,7 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		if #nearby == 0 then
 			if state ~= "Idle" then
 				state = "Idle"
-				humanoid:MoveTo(hrp.Position)
+				navigator.Stop()
 				broadcast("StateChanged", { State = "Idle" })
 			end
 			return
@@ -915,48 +917,10 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 		facePosition(targetHrp.Position)
 
 		if selectAndRunAttack(targetHrp, dist) then
+			navigator.Stop()
 			return
 		end
-
-		if hasLineOfSight(targetHrp.Position) then
-			humanoid:MoveTo(targetHrp.Position)
-		else
-			if now >= nextPathTime and not computingPath then
-				nextPathTime = now + VaelConfig.Navigation.PathRecalculateInterval
-				computingPath = true
-				local startPos = hrp.Position
-				local goalPos = targetHrp.Position
-				task.spawn(function()
-					local path = PathfindingService:CreatePath({
-						AgentRadius = VaelConfig.Navigation.PathAgentRadius,
-						AgentHeight = VaelConfig.Navigation.PathAgentHeight,
-						AgentCanJump = false,
-					})
-					local ok = pcall(function()
-						path:ComputeAsync(startPos, goalPos)
-					end)
-					if not destroyed and state ~= "Dead" then
-						if ok and path.Status == Enum.PathStatus.Success then
-							currentWaypoints = path:GetWaypoints()
-							waypointIndex = 2
-						else
-							currentWaypoints = {}
-						end
-					end
-					computingPath = false
-				end)
-			end
-
-			if #currentWaypoints > 0 and waypointIndex <= #currentWaypoints then
-				local wp = currentWaypoints[waypointIndex]
-				humanoid:MoveTo(wp.Position)
-				if flatDistance(hrp.Position, wp.Position) <= VaelConfig.Navigation.WaypointReachedDistance then
-					waypointIndex += 1
-				end
-			else
-				humanoid:MoveTo(targetHrp.Position)
-			end
-		end
+		navigator.Go(targetHrp.Position, targetEntry.Player.Character)
 	end))
 
 	broadcast("BossSpawned", { Title = VaelConfig.PhaseTitles[1] })

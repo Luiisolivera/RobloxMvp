@@ -26,6 +26,20 @@ def script_class_and_name(file_path: Path) -> tuple[str, str]:
     raise ValueError(f"Extensión no soportada: {file_path}")
 
 
+def render_script(file_path: Path, indent: int, instance_name: str | None = None) -> str:
+    pad = " " * indent
+    cls, name = script_class_and_name(file_path)
+    disabled = f'\n{pad}    <bool name="Disabled">false</bool>' if cls in ("Script", "LocalScript") else ""
+    return (
+        f'{pad}<Item class="{cls}">\n'
+        f"{pad}  <Properties>\n"
+        f'{pad}    <string name="Name">{instance_name or name}</string>{disabled}\n'
+        f'{pad}    <ProtectedString name="Source">{cdata(file_path.read_text(encoding="utf-8"))}</ProtectedString>\n'
+        f"{pad}  </Properties>\n"
+        f"{pad}</Item>"
+    )
+
+
 def render_directory(dir_path: Path, indent: int = 6) -> str:
     pad = " " * indent
     items: list[str] = []
@@ -42,17 +56,7 @@ def render_directory(dir_path: Path, indent: int = 6) -> str:
                 f"{pad}</Item>"
             )
         elif entry.is_file() and entry.name.endswith(".luau"):
-            cls, item_name = script_class_and_name(entry)
-            source = entry.read_text(encoding="utf-8")
-            disabled = f'\n{pad}    <bool name="Disabled">false</bool>' if cls in ("Script", "LocalScript") else ""
-            items.append(
-                f'{pad}<Item class="{cls}">\n'
-                f"{pad}  <Properties>\n"
-                f'{pad}    <string name="Name">{item_name}</string>{disabled}\n'
-                f'{pad}    <ProtectedString name="Source">{cdata(source)}</ProtectedString>\n'
-                f"{pad}  </Properties>\n"
-                f"{pad}</Item>"
-            )
+            items.append(render_script(entry, indent))
 
     return "\n".join(items)
 
@@ -61,6 +65,13 @@ def build() -> None:
     shared_xml = render_directory(ROOT / "src" / "shared", 6)
     server_xml = render_directory(ROOT / "src" / "server", 6)
     client_xml = render_directory(ROOT / "src" / "client", 8)
+    models_xml = "\n".join(
+        render_script(ROOT / "tools" / filename, 6, name)
+        for filename, name in (
+            ("Monstruo_Base.command.luau", "CrearBase"),
+            ("Monstruo_Arco.command.luau", "CrearArco"),
+        )
+    )
 
     rbxlx = f"""<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
   <External>null</External>
@@ -100,6 +111,12 @@ def build() -> None:
         <string name="Name">Server</string>
       </Properties>
 {server_xml}
+    </Item>
+    <Item class="Folder">
+      <Properties>
+        <string name="Name">DemonModels</string>
+      </Properties>
+{models_xml}
     </Item>
   </Item>
   <Item class="StarterPlayer">

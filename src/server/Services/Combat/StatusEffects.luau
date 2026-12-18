@@ -22,6 +22,7 @@ type SlowEntry = {
 }
 
 local slowsByEnemy: { [Model]: { [string]: SlowEntry } } = {}
+local pulls: { [Model]: { Drive: LinearVelocity, Until: number } } = {}
 
 function StatusEffects.GetTier(enemy: Model): CCTier
 	if enemy:GetAttribute("IsBoss") == true then
@@ -107,14 +108,19 @@ function StatusEffects.Pull(enemy: Model, center: Vector3, speed: number, dt: nu
 	end
 	local offset = Vector3.new(center.X - root.Position.X, 0, center.Z - root.Position.Z)
 	local dist = offset.Magnitude
-	if dist < 1.5 then
-		markDisplaced(enemy, 0.15)
-		return
-	end
-	local step = math.min(speed * mult * dt, dist - 1.5)
 	markDisplaced(enemy, 0.2)
-	root.AssemblyLinearVelocity = Vector3.zero
-	root.CFrame = root.CFrame + offset.Unit * step
+	local pull = pulls[enemy]
+	if not pull or pull.Drive.Parent ~= root then
+		if pull then
+			pull.Drive:Destroy()
+		end
+		pull = { Drive = CombatUtil.CreateHorizontalDrive(root, "PullDrive"), Until = 0 }
+		pulls[enemy] = pull
+	end
+	pull.Until = os.clock() + math.max(dt * 1.5, 0.14)
+	local rate = math.min(speed * mult, math.max(0, dist - 1.5) / math.max(dt, 0.016))
+	local velocity = if rate > 0 then offset.Unit * rate else Vector3.zero
+	pull.Drive.PlaneVelocity = Vector2.new(velocity.X, velocity.Z)
 end
 
 -- Empuja un enemigo lejos de `fromPos` una distancia (studs) durante `duration` segundos
@@ -138,19 +144,23 @@ function StatusEffects.Knockback(enemy: Model, fromPos: Vector3, distance: numbe
 	local startPos = root.Position
 	local targetPos = CombatUtil.ClampToArena(startPos + dir * finalDistance, 4)
 	markDisplaced(enemy, duration + 0.1)
+	local pull = pulls[enemy]
+	if pull then
+		pull.Drive:Destroy()
+		pulls[enemy] = nil
+	end
 
 	task.spawn(function()
+		local drive = CombatUtil.CreateHorizontalDrive(root, "KnockbackDrive")
+		local delta = targetPos - startPos
 		local elapsed = 0
 		while elapsed < duration and root.Parent and CombatUtil.IsAlive(enemy) do
-			local dt = RunService.Heartbeat:Wait()
-			elapsed += dt
 			local alpha = math.clamp(elapsed / duration, 0, 1)
-			-- Desaceleración suave (ease-out)
-			local eased = 1 - (1 - alpha) * (1 - alpha)
-			local pos = startPos:Lerp(targetPos, eased)
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.CFrame = CFrame.new(pos) * (root.CFrame - root.CFrame.Position)
+			local velocity = delta * (2 * (1 - alpha) / duration)
+			drive.PlaneVelocity = Vector2.new(velocity.X, velocity.Z)
+			elapsed += RunService.Heartbeat:Wait()
 		end
+		drive:Destroy()
 	end)
 end
 
@@ -162,6 +172,13 @@ RunService.Heartbeat:Connect(function(dt: number)
 		return
 	end
 	accumulator = 0
+	local now = os.clock()
+	for enemy, pull in pairs(pulls) do
+		if now >= pull.Until or not CombatUtil.IsAlive(enemy) then
+			pull.Drive:Destroy()
+			pulls[enemy] = nil
+		end
+	end
 	for enemy in pairs(slowsByEnemy) do
 		if not enemy.Parent then
 			slowsByEnemy[enemy] = nil
