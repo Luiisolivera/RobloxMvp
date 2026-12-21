@@ -14,6 +14,7 @@ local VFXFolder = script.Parent:WaitForChild("VFX")
 local HeroVFX = VFXFolder:WaitForChild("Heroes")
 local EnemyVFX = VFXFolder:WaitForChild("Enemies")
 
+local VesselVFX = require(HeroVFX:WaitForChild("JJK_Vessel"))
 local LimitlessVFX = require(HeroVFX:WaitForChild("JJK_Limitless"))
 local FoxNinjaVFX = require(HeroVFX:WaitForChild("NAR_FoxNinja"))
 local AntiMagicVFX = require(HeroVFX:WaitForChild("BC_AntiMagic"))
@@ -133,8 +134,8 @@ function VFXController.SpawnBasicImpact(castId: number, position: Vector3)
 	end)
 end
 
--- Número flotante de daño sobre el enemigo golpeado
-function VFXController.SpawnDamageNumber(worldPos: Vector3, amount: number)
+-- Número flotante de daño sobre el enemigo golpeado (destaca golpes críticos)
+function VFXController.SpawnDamageNumber(worldPos: Vector3, amount: number, isCrit: boolean?)
 	local anchor = Instance.new("Part")
 	anchor.Name = "DamageNumberAnchor"
 	anchor.Anchored = true
@@ -145,16 +146,20 @@ function VFXController.SpawnDamageNumber(worldPos: Vector3, amount: number)
 	anchor.Parent = getVfxFolder()
 
 	local gui = Instance.new("BillboardGui")
-	gui.Size = if amount >= 120 then UDim2.new(0, 120, 0, 44) else UDim2.new(0, 90, 0, 34)
+	gui.Size = if isCrit
+		then UDim2.new(0, 145, 0, 48)
+		elseif amount >= 120 then UDim2.new(0, 120, 0, 44)
+		else UDim2.new(0, 90, 0, 34)
 	gui.AlwaysOnTop = true
 	gui.Parent = anchor
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundTransparency = 1
-	lbl.Text = "-" .. tostring(amount)
-	lbl.TextColor3 = if amount >= 120
-		then Color3.fromRGB(225, 125, 255)
+	lbl.Text = if isCrit then ("CRIT -" .. tostring(amount)) else ("-" .. tostring(amount))
+	lbl.TextColor3 = if isCrit
+		then Color3.fromRGB(255, 175, 45)
+		elseif amount >= 120 then Color3.fromRGB(225, 125, 255)
 		else Color3.fromRGB(255, 235, 95)
 	lbl.TextStrokeTransparency = 0.15
 	lbl.Font = Enum.Font.GothamBlack
@@ -169,6 +174,122 @@ function VFXController.SpawnDamageNumber(worldPos: Vector3, amount: number)
 	local fade = TweenService:Create(
 		lbl,
 		TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ TextTransparency = 1, TextStrokeTransparency = 1 }
+	)
+	rise:Play()
+	fade:Play()
+	rise.Completed:Connect(function()
+		anchor:Destroy()
+	end)
+end
+
+-- Explosión en área provocada por ítems (ej. Kunai de Sello Explosivo)
+function VFXController.SpawnItemExplosion(position: Vector3, radius: number)
+	local blast = Instance.new("Part")
+	blast.Name = "ItemExplosionVFX"
+	blast.Shape = Enum.PartType.Ball
+	blast.Anchored = true
+	blast.CanCollide = false
+	blast.CastShadow = false
+	blast.Material = Enum.Material.Neon
+	blast.Color = Color3.fromRGB(255, 120, 35)
+	blast.Transparency = 0.25
+	blast.Size = Vector3.new(1.5, 1.5, 1.5)
+	blast.Position = position
+	blast.Parent = getVfxFolder()
+
+	local diameter = math.max(4, radius * 2)
+	local tween = TweenService:Create(
+		blast,
+		TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(diameter, diameter, diameter), Transparency = 1 }
+	)
+	tween:Play()
+	tween.Completed:Connect(function()
+		blast:Destroy()
+	end)
+end
+
+-- Efecto visual al consumir una Vida Extra (columna dorada, onda y aviso flotante)
+function VFXController.SpawnExtraLifeRevive(position: Vector3)
+	local pillar = Instance.new("Part")
+	pillar.Name = "ExtraLifePillarVFX"
+	pillar.Shape = Enum.PartType.Cylinder
+	pillar.Anchored = true
+	pillar.CanCollide = false
+	pillar.CastShadow = false
+	pillar.Material = Enum.Material.Neon
+	pillar.Color = Color3.fromRGB(255, 224, 98)
+	pillar.Transparency = 0.2
+	pillar.Size = Vector3.new(28, 4.5, 4.5)
+	pillar.CFrame = CFrame.new(position + Vector3.new(0, 10, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	pillar.Parent = getVfxFolder()
+
+	local pillarTween = TweenService:Create(
+		pillar,
+		TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(32, 11, 11), Transparency = 1 }
+	)
+	pillarTween:Play()
+	pillarTween.Completed:Connect(function()
+		pillar:Destroy()
+	end)
+
+	local ring = Instance.new("Part")
+	ring.Name = "ExtraLifeRingVFX"
+	ring.Shape = Enum.PartType.Ball
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CastShadow = false
+	ring.Material = Enum.Material.Neon
+	ring.Color = Color3.fromRGB(255, 130, 175)
+	ring.Transparency = 0.3
+	ring.Size = Vector3.new(2, 2, 2)
+	ring.Position = position
+	ring.Parent = getVfxFolder()
+
+	local ringTween = TweenService:Create(
+		ring,
+		TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(22, 22, 22), Transparency = 1 }
+	)
+	ringTween:Play()
+	ringTween.Completed:Connect(function()
+		ring:Destroy()
+	end)
+
+	local anchor = Instance.new("Part")
+	anchor.Name = "ExtraLifeTextAnchor"
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+	anchor.Position = position + Vector3.new(0, 4.5, 0)
+	anchor.Parent = getVfxFolder()
+
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.new(0, 200, 0, 46)
+	gui.AlwaysOnTop = true
+	gui.Parent = anchor
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = "¡VIDA EXTRA!"
+	lbl.TextColor3 = Color3.fromRGB(255, 232, 110)
+	lbl.TextStrokeTransparency = 0.1
+	lbl.Font = Enum.Font.GothamBlack
+	lbl.TextScaled = true
+	lbl.Parent = gui
+
+	local rise = TweenService:Create(
+		anchor,
+		TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Position = anchor.Position + Vector3.new(0, 5, 0) }
+	)
+	local fade = TweenService:Create(
+		lbl,
+		TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
 		{ TextTransparency = 1, TextStrokeTransparency = 1 }
 	)
 	rise:Play()
@@ -194,6 +315,10 @@ end
 
 -- Enrutador de eventos del Remote AbilityEffect (solo efectos visuales; cooldowns/rechazos los maneja UI)
 function VFXController.HandleEffect(kind: string, data: { [string]: any })
+	if kind == "Vessel" then
+		VesselVFX.Handle(data)
+		return
+	end
 	if kind == "BossRelojDeath" and typeof(data.Position) == "Vector3" then
 		BossRelojVFX.Death(data.Position)
 		return
@@ -218,7 +343,13 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 		return
 	end
 	if kind == "Hit" then
-		VFXController.SpawnDamageNumber(data.Position, data.Damage)
+		VFXController.SpawnDamageNumber(data.Position, data.Damage, data.IsCrit == true)
+		return
+	elseif kind == "ItemExplosion" and typeof(data.Position) == "Vector3" then
+		VFXController.SpawnItemExplosion(data.Position, tonumber(data.Radius) or 10)
+		return
+	elseif kind == "ExtraLifeRevive" and typeof(data.Position) == "Vector3" then
+		VFXController.SpawnExtraLifeRevive(data.Position)
 		return
 	elseif kind == "Dash" then
 		VFXController.SpawnDashTrail(data.Origin, data.Direction, data.Distance or 22)
@@ -328,5 +459,6 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 	end
 end
 
+VFXController.VesselCameraOffset = VesselVFX.CameraOffset
 VFXController.BossRelojCameraOffset = BossRelojVFX.CameraOffset
 return VFXController

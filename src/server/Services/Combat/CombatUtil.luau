@@ -6,7 +6,10 @@
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Types = require(Shared:WaitForChild("Types"))
+local AbilityMath = require(Shared:WaitForChild("AbilityMath"))
 
 local CombatUtil = {}
 
@@ -17,6 +20,95 @@ export type ArenaBounds = {
 	HalfSizeX: number?,
 	HalfSizeZ: number?,
 }
+
+-- Callback registrado por GameServer para consumir una Vida Extra antes de que el Humanoid muera
+local lethalReviveHandler: ((humanoid: Humanoid) -> boolean)? = nil
+
+function CombatUtil.SetLethalReviveHandler(handler: ((humanoid: Humanoid) -> boolean)?)
+	lethalReviveHandler = handler
+end
+
+-- La defensa se aplica antes del golpe, incluso si el daño bruto sería letal.
+-- Usa Defense contra ataques "Physical" y SpecialDefense contra ataques "Special", más DefenseBonus aditivo.
+-- Los ataques mágicos ("Special") se anulan por completo si el objetivo tiene MagicImmune (ej. Unión de Asta).
+-- También evalúa invulnerabilidad temporal, esquiva por ítems, escudo de sala y Vidas Extra.
+-- Devuelve true si el daño se aplicó (o fue absorbido/revivido) o false si fue anulado/esquivado.
+function CombatUtil.ApplyEnemyDamage(humanoid: Humanoid, damage: number, damageType: Types.DamageType?): boolean
+	if humanoid.Health <= 0 then
+		return false
+	end
+	local char = humanoid.Parent
+	local resolvedType: Types.DamageType = damageType or "Physical"
+
+	if char and char:IsA("Model") then
+		local invulnUntil = (char:GetAttribute("InvulnerableUntil") :: number?) or 0
+		if invulnUntil > os.clock() then
+			return false
+		end
+	end
+
+	if resolvedType == "Special" and char and char:IsA("Model") and char:GetAttribute("MagicImmune") == true then
+		local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+		local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
+		local root = char:FindFirstChild("HumanoidRootPart")
+		if effectRemote and effectRemote:IsA("RemoteEvent") and root and root:IsA("BasePart") then
+			effectRemote:FireAllClients("AntiMagicNegate", {
+				Position = root.Position,
+			})
+		end
+		return false
+	end
+
+	-- Esquiva pasiva del héroe (ej. Sustitución de NAR_FoxNinja) e ítems (ej. Pergamino de Sustitución)
+	if char and char:IsA("Model") then
+		local heroDodge = (char:GetAttribute("DodgeChance") :: number?) or 0
+		local itemDodge = (char:GetAttribute("ItemDodgeChance") :: number?) or 0
+		local totalDodge = math.min(0.50, math.max(0, heroDodge) + math.max(0, itemDodge))
+		if totalDodge > 0 and math.random() < totalDodge then
+			local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+			local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
+			local root = char:FindFirstChild("HumanoidRootPart")
+			if effectRemote and effectRemote:IsA("RemoteEvent") and root and root:IsA("BasePart") then
+				effectRemote:FireAllClients("Dodge", {
+					Position = root.Position,
+				})
+			end
+			return false
+		end
+	end
+
+	local statAttr = if resolvedType == "Special" then "SpecialDefense" else "PhysicalDefense"
+	local statDef = (humanoid:GetAttribute(statAttr) :: number?) or 0
+	local bonus = (humanoid:GetAttribute("DefenseBonus") :: number?) or 0
+	local finalDamage = AbilityMath.ComputeMitigatedDamage(damage, statDef, bonus)
+
+	-- Absorción de escudo temporal de inicio de sala (ej. Talismán de Barrera Maldita)
+	local shieldHp = (humanoid:GetAttribute("ShieldHP") :: number?) or 0
+	if shieldHp > 0 then
+		if shieldHp >= finalDamage then
+			humanoid:SetAttribute("ShieldHP", math.max(0, shieldHp - finalDamage))
+			return true
+		else
+			finalDamage -= shieldHp
+			humanoid:SetAttribute("ShieldHP", 0)
+		end
+	end
+
+	if finalDamage <= 0 then
+		return true
+	end
+
+	-- Si el daño sería letal y el jugador posee Vidas Extra, activar resurrección sin disparar Died
+	if finalDamage >= humanoid.Health then
+		local extraLives = (humanoid:GetAttribute("ExtraLives") :: number?) or 0
+		if extraLives > 0 and lethalReviveHandler and lethalReviveHandler(humanoid) then
+			return true
+		end
+	end
+
+	humanoid:TakeDamage(finalDamage)
+	return true
+end
 
 -- Radio extra de impacto para jefes (son más grandes)
 CombatUtil.BOSS_HIT_BONUS = 2.5
@@ -95,7 +187,7 @@ function CombatUtil.CreateHorizontalDrive(root: BasePart, name: string): LinearV
 	end
 	local drive = Instance.new("LinearVelocity")
 	drive.Name = name
-	drive.Attachment0 = attachment
+	drive.Attachment0 = attachment :: Attachment
 	drive.RelativeTo = Enum.ActuatorRelativeTo.World
 	drive.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
 	drive.PrimaryTangentAxis = Vector3.xAxis

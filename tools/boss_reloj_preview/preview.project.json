@@ -16,8 +16,8 @@
         },
         "Config": { "$path": "../../src/shared/Config.luau" }
       },
-      "ReposoBossReloj": { "$path": "../../art/BossReloj/ReposoBossReloj.rbxmx" },
-      "AtaquesBossReloj": { "$path": "../../art/BossReloj/AtaquesBossReloj.rbxmx" },
+      "ReposoBossReloj": { "$path": "../../art/Bosses/BossReloj/ReposoBossReloj.rbxmx" },
+      "AtaquesBossReloj": { "$path": "../../art/Bosses/BossReloj/AtaquesBossReloj.rbxmx" },
       "ThirdParty": {
         "$className": "Folder",
         "spr": { "$path": "../../vendor/roblox/spr.lua" },
@@ -27,7 +27,7 @@
     },
     "ServerStorage": {
       "$className": "ServerStorage",
-      "BossRelojAsset": { "$path": "../../art/BossReloj/BossReloj.rbxmx" }
+      "BossRelojAsset": { "$path": "../../art/Bosses/BossReloj/BossReloj.rbxmx" }
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",

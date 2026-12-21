@@ -1,3 +1,4 @@
+--!strict
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -7,45 +8,52 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Shared.Configs.BossRelojConfig)
 local CombatUtil = require(script.Parent.Parent.Parent.Services.Combat.CombatUtil)
-local meteorTargets = require(script.Parent.BossRelojMeteorTargets)
-local Moves = Config.Moves
+type InRun = (Player) -> boolean
+type Target = { player: Player, root: BasePart, hum: Humanoid, range: number }
+type Move = { cooldown: number?, duration: number, sample: number?, hits: {number}, damage: {number}? }
+type Meteor = { point: { number }, drift: { number }, height: number }
+type Planner = (Model, { [string]: any }, Vector3, { Target }) -> { { Meteor } }
+local meteorTargets: Planner = (require :: any)(script.Parent.BossRelojMeteorTargets)
+local Moves = Config.Moves :: { [string]: Move }
 local Walk = Config.Walk
 local BossRelojService = {}
 
-local function participant(player, isInRun, floor)
-	if not isInRun(player) or player:GetAttribute("InDungeon") ~= true then return end
+local function participant(player: Player, isInRun: InRun, floor: Vector3): (BasePart?, Humanoid?)
+	if not isInRun(player) or player:GetAttribute("InDungeon") ~= true then return nil, nil end
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
-	if root and hum and hum.Health > 0 and not character:FindFirstChildOfClass("ForceField")
+	if character and root and root:IsA("BasePart") and hum and hum.Health > 0 and not character:FindFirstChildOfClass("ForceField")
 		and character:GetAttribute("Invulnerable") ~= true
 		and math.abs(root.Position.Y - floor.Y) < 10 and CombatUtil.IsInsideArena(root.Position) then
 		return root, hum
 	end
+	return nil, nil
 end
 
-local function candidates(isInRun, floor)
-	local list = {}
+local function candidates(isInRun: InRun, floor: Vector3): { Target }
+	local list: { Target } = {}
 	for _, player in Players:GetPlayers() do
 		local root, hum = participant(player, isInRun, floor)
-		if root then
+		if root and hum then
 			table.insert(list, { player = player, root = root, hum = hum, range = Config.Flat(root.Position - floor).Magnitude })
 		end
 	end
-	table.sort(list, function(a, b)
+	table.sort(list, function(a: Target, b: Target)
 		if a.range == b.range then return a.player.UserId < b.player.UserId end
 		return a.range < b.range
 	end)
 	return list
 end
 
-function BossRelojService.Spawn(floorPosition, parent, onDied, isInRun, publishDeath)
+function BossRelojService.Spawn(floorPosition: Vector3, parent: Instance, onDied: (Model) -> (),
+	isInRun: InRun, publishDeath: ((Vector3) -> ())?): Model
 	local asset = ServerStorage:WaitForChild("BossRelojAsset")
-	local figure = assert(asset:FindFirstChild("BossReloj_Estudio"), "Falta el modelo del reloj"):Clone()
-	local staff = assert(asset:FindFirstChild("ArmaReloj"), "Falta el báculo del reloj"):Clone()
+	local figure = assert(asset:FindFirstChild("BossReloj_Estudio"), "Falta el modelo del reloj"):Clone() :: Model
+	local staff = assert(asset:FindFirstChild("ArmaReloj"), "Falta el báculo del reloj"):Clone() :: Model
 	figure.Name = "JefeDelReloj"
 	local root = assert(figure.PrimaryPart, "Falta la raíz del jefe")
-	local fist = assert(figure:FindFirstChild("FistR"), "Falta la mano del jefe")
+	local fist = assert(figure:FindFirstChild("FistR"), "Falta la mano del jefe") :: BasePart
 	local grip = assert(staff.PrimaryPart, "Falta el pivote del báculo")
 	-- El báculo conserva su montaje interno y queda unido a la mano.
 	staff:PivotTo(CFrame.new(fist.Position + Vector3.new(0, 2.7, -0.8)))
@@ -58,7 +66,8 @@ function BossRelojService.Spawn(floorPosition, parent, onDied, isInRun, publishD
 	gripJoint.C0 = fist.CFrame:ToObjectSpace(grip.CFrame)
 	gripJoint.Parent = grip
 	staff.Parent = figure
-	for name, position in { Tip = Vector3.new(0, -10.7, 0), Crystal = Vector3.new(0, -6.7, -0.25) } do
+	local positions: { [string]: Vector3 } = { Tip = Vector3.new(0, -10.7, 0), Crystal = Vector3.new(0, -6.7, -0.25) }
+	for name, position in positions do
 		local attachment = Instance.new("Attachment")
 		attachment.Name, attachment.Position = name, position
 		attachment.Parent = grip
@@ -94,13 +103,13 @@ function BossRelojService.Spawn(floorPosition, parent, onDied, isInRun, publishD
 
 	local running = true
 	local attackId, phase, lastEco = 0, 1, nil
-	local nextUse = {}
+	local nextUse: { [string]: number } = {}
 	local front = root.CFrame.LookVector
-	local state
+	local state: { [string]: any }? = nil
 	local function groundOrigin()
 		return root.Position - Vector3.yAxis * Config.Height
 	end
-	local function publish(value)
+	local function publish(value: { [string]: any }?)
 		state = value
 		figure:SetAttribute(Config.State, if state then HttpService:JSONEncode(state) else nil)
 	end
@@ -117,7 +126,7 @@ function BossRelojService.Spawn(floorPosition, parent, onDied, isInRun, publishD
 		onDied(figure)
 	end)
 
-	local function waitUntil(deadline, expected)
+	local function waitUntil(deadline: number, expected: { [string]: any }?)
 		while running and figure.Parent and humanoid.Health > 0 do
 			if expected and state ~= expected then return false end
 			local remaining = deadline - workspace:GetServerTimeNow()
@@ -130,8 +139,8 @@ function BossRelojService.Spawn(floorPosition, parent, onDied, isInRun, publishD
 	local castParams = RaycastParams.new()
 	castParams.FilterType = Enum.RaycastFilterType.Exclude
 	castParams.RespectCanCollide = true
-	local function approach(player)
-		local excluded = { figure }
+	local function approach(player: Player)
+		local excluded: { Instance } = { figure }
 		for _, other in Players:GetPlayers() do
 			if other.Character then table.insert(excluded, other.Character) end
 		end
@@ -183,7 +192,7 @@ function BossRelojService.Spawn(floorPosition, parent, onDied, isInRun, publishD
 		front = root.CFrame.LookVector
 	end
 
-	local function attack(name, target)
+	local function attack(name: string, target: Target?)
 		local move = Moves[name]
 		local start = workspace:GetServerTimeNow() + 0.25
 		local origin = groundOrigin()
@@ -193,23 +202,23 @@ function BossRelojService.Spawn(floorPosition, parent, onDied, isInRun, publishD
 			if direction.Magnitude > 0.01 then front = direction.Unit end
 		end
 		local bounds = CombatUtil.GetArenaBounds()
-		local arena = { center = Config.Pack(bounds.Center), radius = bounds.Radius }
+		local arena: { [string]: any } = { center = Config.Pack(bounds.Center), radius = bounds.Radius }
 		if bounds.Shape == "Rect" then
 			arena.halfX, arena.halfZ = bounds.HalfSizeX, bounds.HalfSizeZ
 		end
-		local cast = { id = attackId, move = name, start = start, origin = Config.Pack(origin),
+		local cast: { [string]: any } = { id = attackId, move = name, start = start, origin = Config.Pack(origin),
 			forward = Config.Pack(front), arena = arena }
-		local function floorPoint(position)
+		local function floorPoint(position: Vector3)
 			return Config.Pack(Vector3.new(position.X, floorPosition.Y, position.Z))
 		end
-		if name == "Eco" then cast.a = floorPoint(target.root.Position) end
+		if name == "Eco" and target then cast.a = floorPoint(target.root.Position) end
 		if name == "Meteoros" then cast.meteors = meteorTargets(figure, arena, origin, candidates(isInRun, origin)) end
 		if move.cooldown then nextUse[name] = start + move.cooldown end
 		publish(cast)
-		if name == "Eco" then
-			if not waitUntil(start + move.sample, cast) then return end
+		if name == "Eco" and target then
+			if not waitUntil(start + assert(move.sample), cast) then return end
 			local live = participant(target.player, isInRun, floorPosition)
-			if live ~= target.root then
+			if not live or live ~= target.root then
 				publish(nil)
 				return
 			end
@@ -221,7 +230,7 @@ function BossRelojService.Spawn(floorPosition, parent, onDied, isInRun, publishD
 			-- Una entrada por jugador y exactamente una comprobación por impacto.
 			for _, entry in candidates(isInRun, floorPosition) do
 				if Config.Contains(cast, index, entry.root.Position) then
-					entry.hum:TakeDamage(move.damage[index])
+					CombatUtil.ApplyEnemyDamage(entry.hum, assert(move.damage)[index], "Special")
 				end
 			end
 		end
@@ -273,12 +282,12 @@ function BossRelojService.Spawn(floorPosition, parent, onDied, isInRun, publishD
 					if name ~= last then break end
 				end
 			end
-			if selected then
+			if selected and slot then
 				local target = options[1]
 				if selected == "Segundero" then
 					target = options[#options]
 				elseif selected == "Eco" then
-					table.sort(options, function(a, b) return a.player.UserId < b.player.UserId end)
+					table.sort(options, function(a: Target, b: Target) return a.player.UserId < b.player.UserId end)
 					target = options[1]
 					for _, option in options do
 						if lastEco == nil or option.player.UserId > lastEco then target = option; break end
@@ -286,7 +295,7 @@ function BossRelojService.Spawn(floorPosition, parent, onDied, isInRun, publishD
 					lastEco = target.player.UserId
 				end
 				cursor, last = slot % #order + 1, selected
-				attack(selected, target)
+				attack(selected :: string, target)
 			end
 			if not waitUntil(workspace:GetServerTimeNow() + (if selected then 0.45 else 0.25)) then break end
 		end

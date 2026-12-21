@@ -190,6 +190,7 @@ function AppearanceService.ApplyCharacterSkin(
 			local clone = template:Clone()
 			clone.Name = player.Name
 			clone:SetAttribute("CustomCharacterId", activeKey)
+			clone:SetAttribute("HeroId", charDef.Id)
 
 			for _, desc in ipairs(clone:GetDescendants()) do
 				if desc:IsA("BasePart") then
@@ -235,10 +236,12 @@ function AppearanceService.ApplyCharacterSkin(
 			local applied = AppearanceBuilder.Apply(oldCharacter, mergedAppearance)
 			if applied then
 				oldCharacter:SetAttribute("AppliedAppearanceId", activeKey)
+				oldCharacter:SetAttribute("HeroId", charDef.Id)
 				return true
 			end
 		else
 			AppearanceBuilder.Clear(oldCharacter)
+			oldCharacter:SetAttribute("HeroId", charDef.Id)
 		end
 	end
 

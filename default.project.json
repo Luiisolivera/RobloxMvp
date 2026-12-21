@@ -12,16 +12,32 @@
       "$ignoreUnknownInstances": true,
       "Assets": {
         "$className": "Folder",
-        "$ignoreUnknownInstances": true
+        "$ignoreUnknownInstances": true,
+        "Characters": {
+          "$path": "art/Characters",
+          "$ignoreUnknownInstances": true
+        },
+        "Skins": {
+          "$path": "art/Skins",
+          "$ignoreUnknownInstances": true
+        },
+        "Enemies": {
+          "$path": "art/Enemies",
+          "$ignoreUnknownInstances": true
+        },
+        "Bosses": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        }
       },
       "Shared": {
         "$path": "src/shared"
       },
       "ReposoBossReloj": {
-        "$path": "art/BossReloj/ReposoBossReloj.rbxmx"
+        "$path": "art/Bosses/BossReloj/ReposoBossReloj.rbxmx"
       },
       "AtaquesBossReloj": {
-        "$path": "art/BossReloj/AtaquesBossReloj.rbxmx"
+        "$path": "art/Bosses/BossReloj/AtaquesBossReloj.rbxmx"
       },
       "ThirdParty": {
         "$className": "Folder",
@@ -34,7 +50,7 @@
       "$className": "ServerStorage",
       "$ignoreUnknownInstances": true,
       "BossRelojAsset": {
-        "$path": "art/BossReloj/BossReloj.rbxmx"
+        "$path": "art/Bosses/BossReloj/BossReloj.rbxmx"
       }
     },
     "ServerScriptService": {

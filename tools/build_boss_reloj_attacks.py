@@ -143,7 +143,7 @@ def build():
             key = item(sequence, "Keyframe", label)
             xml(key[0], "float", t, name="Time")
             articulate(key, sample(t), sample(t - .09), sample(t + .10) if t > 0 else REST)
-    write_xml(Path(__file__).resolve().parents[1] / "art/BossReloj/AtaquesBossReloj.rbxmx", tree)
+    write_xml(Path(__file__).resolve().parents[1] / "art/Bosses/BossReloj/AtaquesBossReloj.rbxmx", tree)
 
 
 if __name__ == "__main__":

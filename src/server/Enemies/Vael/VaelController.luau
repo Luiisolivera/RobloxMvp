@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local VaelConfig = require(Shared:WaitForChild("Configs"):WaitForChild("VaelConfig"))
 local VaelBuilder = require(script.Parent:WaitForChild("VaelBuilder"))
+local CombatUtil = require(script.Parent.Parent.Parent.Services.Combat.CombatUtil)
 local NpcMovement = require(script.Parent.Parent.Parent.Services.Npc.NpcMovement)
 
 export type BossState = "Idle" | "Chase" | "Telegraph" | "Attack" | "Recovery" | "PhaseTransition" | "Dead"
@@ -335,16 +336,6 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 						if char:GetAttribute("Invulnerable") == true then
 							continue
 						end
-						if isRanged == true and char:GetAttribute("RangedImmune") == true then
-							hitPlayersMap[player] = true
-							participants[player] = true
-							local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
-							local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
-							if effectRemote and effectRemote:IsA("RemoteEvent") then
-								effectRemote:FireAllClients("AntiMagicNegate", { Position = pHrp.Position })
-							end
-							continue
-						end
 
 						hitPlayersMap[player] = true
 						participants[player] = true
@@ -359,10 +350,11 @@ function VaelController.Spawn(options: SpawnOptions): VaelInstance
 							continue
 						end
 
-						table.insert(hitList, player)
-						pHum:TakeDamage(damage)
-						if onHitPlayer then
-							onHitPlayer(player, char, pHrp, pHum)
+						if CombatUtil.ApplyEnemyDamage(pHum, damage, "Special") then
+							table.insert(hitList, player)
+							if onHitPlayer then
+								onHitPlayer(player, char, pHrp, pHum)
+							end
 						end
 					end
 				end

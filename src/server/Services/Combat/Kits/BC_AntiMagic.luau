@@ -5,7 +5,7 @@
 --   Passive  — Cambio de Arma (activa con F): alterna entre cuerpo a cuerpo y ráfagas a distancia.
 --   Skill1   — Tornado de Antimagia: giro continuo en círculos que inflige daño físico en área.
 --   Skill2   — Cuerno de Toro: embiste con su espada arrastrando e incapacitando a enemigos Comunes/Élite (a Jefes solo daña).
---   Ultimate — Unión: potencia habilidades físicas, velocidad y cadencia, e inmuniza contra ataques a distancia.
+--   Ultimate — Unión: potencia habilidades físicas, velocidad y cadencia, e inmuniza contra ataques mágicos (Especiales).
 -- Propietario: Rol 2 (Combate, Héroes e Ítems Anime).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -66,6 +66,8 @@ function Kit.BasicAttack(ctx: KitTypes.CastContext)
 				ctx.FireEffect("Cast", {
 					AbilityId = "AntiMagicBurst",
 					CastId = boltCastId,
+					CasterUserId = ctx.Player.UserId,
+					BurstIndex = i,
 					Origin = origin,
 					Direction = boltDir,
 					Speed = speed,
@@ -277,6 +279,7 @@ function Kit.Skill2(ctx: KitTypes.CastContext)
 	ctx.FireEffect("Impact", {
 		AbilityId = ctx.AbilityId,
 		CastId = ctx.CastId,
+		CasterUserId = ctx.Player.UserId,
 		Position = impactPos,
 		Radius = impactRadius,
 		Union = isUnion,
@@ -315,7 +318,7 @@ function Kit.Skill2(ctx: KitTypes.CastContext)
 end
 
 --------------------------------------------------------------------
--- ULTIMATE: UNIÓN (potencia habilidades físicas + inmunidad a distancia)
+-- ULTIMATE: UNIÓN (potencia habilidades físicas + inmunidad a ataques mágicos/especiales)
 --------------------------------------------------------------------
 function Kit.Ultimate(ctx: KitTypes.CastContext)
 	local rd = ctx.RankDef
@@ -327,7 +330,7 @@ function Kit.Ultimate(ctx: KitTypes.CastContext)
 
 	ctx.ApplyPowerBuff(duration, powerBoost, atkSpeedBoost, 1.0)
 	ctx.Character:SetAttribute("ActiveBuffId", "DevilUnion")
-	ctx.Character:SetAttribute("RangedImmune", true)
+	ctx.Character:SetAttribute("MagicImmune", true)
 
 	local myToken = (unionTokens[ctx.Player] or 0) + 1
 	unionTokens[ctx.Player] = myToken
@@ -354,8 +357,8 @@ function Kit.Ultimate(ctx: KitTypes.CastContext)
 			if ctx.Character:GetAttribute("ActiveBuffId") == "DevilUnion" then
 				ctx.Character:SetAttribute("ActiveBuffId", nil)
 			end
-			if ctx.Character:GetAttribute("RangedImmune") == true then
-				ctx.Character:SetAttribute("RangedImmune", nil)
+			if ctx.Character:GetAttribute("MagicImmune") == true then
+				ctx.Character:SetAttribute("MagicImmune", nil)
 			end
 		end
 	end)

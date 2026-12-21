@@ -21,19 +21,25 @@ local CameraController = require(Controllers:WaitForChild("CameraController"))
 local InputController = require(Controllers:WaitForChild("InputController"))
 local UIController = require(Controllers:WaitForChild("UIController"))
 local VFXController = require(Controllers:WaitForChild("VFXController"))
+local HeroAnimationController = require(Controllers:WaitForChild("HeroAnimationController"))
 local PlayerMovement = require(Controllers:WaitForChild("PlayerMovement"))
 PlayerMovement.Start(player)
+HeroAnimationController.Start()
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local castAbilityRemote = remotes:WaitForChild("CastAbility") :: RemoteEvent
 local levelUpAbilityRemote = remotes:WaitForChild("LevelUpAbility") :: RemoteEvent
 local abilityEffectRemote = remotes:WaitForChild("AbilityEffect") :: RemoteEvent
 local buyShopItemRemote = remotes:WaitForChild("BuyShopItem") :: RemoteEvent
+local rerollShopRemote = remotes:WaitForChild("RerollShop") :: RemoteEvent
 local nextRoundRemote = remotes:WaitForChild("NextRound") :: RemoteEvent
 local leavePreviewRemote = remotes:WaitForChild("LeaveDungeonPreview") :: RemoteEvent
 local selectCharacterRemote = remotes:WaitForChild("SelectCharacter") :: RemoteEvent
 local selectSkinRemote = remotes:WaitForChild("SelectSkin") :: RemoteEvent
 local selectUniverseRemote = remotes:WaitForChild("SelectUniverse") :: RemoteEvent
+local openRiftSelectorRemote = remotes:WaitForChild("OpenRiftSelector") :: RemoteEvent
+local openMerchantShopRemote = remotes:WaitForChild("OpenMerchantShop") :: RemoteEvent
+local confirmRiftEntryRemote = remotes:WaitForChild("ConfirmRiftEntry") :: RemoteEvent
 local stateUpdateRemote = remotes:WaitForChild("GameStateUpdate") :: RemoteEvent
 
 --------------------------------------------------------------------
@@ -169,6 +175,9 @@ hud = UIController.Mount(playerGui, {
 	OnBuyItem = function(itemId: string)
 		buyShopItemRemote:FireServer(itemId)
 	end,
+	OnRerollShop = function()
+		rerollShopRemote:FireServer()
+	end,
 	OnNextRound = function()
 		nextRoundRemote:FireServer()
 	end,
@@ -184,6 +193,9 @@ hud = UIController.Mount(playerGui, {
 	OnSelectUniverse = function(universeId: string)
 		selectUniverseRemote:FireServer(universeId)
 	end,
+	OnConfirmRiftEntry = function(universeId: string, characterId: string, skinId: string, arcId: string?, difficultyId: string?)
+		confirmRiftEntryRemote:FireServer(universeId, characterId, skinId, arcId, difficultyId)
+	end,
 	OnCycleVision = function(): string
 		return CameraController.CycleVisionPreset()
 	end,
@@ -192,9 +204,16 @@ hud = UIController.Mount(playerGui, {
 
 local holdingBasicAttack = false
 local lastAutoBasicSent = 0
+local nextVesselBasic: number? = nil
 
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed then
+		return
+	end
+
+	-- Cerrar la tienda del Mercader Dimensional con Escape o botón B en mando
+	if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.ButtonB then
+		hud.CloseMerchantShop()
 		return
 	end
 
@@ -251,6 +270,9 @@ abilityEffectRemote.OnClientEvent:Connect(function(kind: string, data: { [string
 			PlayerMovement.Attack(data.Direction)
 		end
 	elseif kind == "Cooldown" then
+		if data.Slot == "BasicAttack" then
+			nextVesselBasic = data.ReadyAt
+		end
 		hud.StartCooldown(tostring(data.Slot or ""), tonumber(data.Duration) or 1)
 	elseif kind == "Rejected" then
 		if data.Reason then
@@ -258,11 +280,23 @@ abilityEffectRemote.OnClientEvent:Connect(function(kind: string, data: { [string
 		end
 	else
 		VFXController.HandleEffect(kind, data)
+		HeroAnimationController.HandleEffect(kind, data)
 	end
 end)
 
 stateUpdateRemote.OnClientEvent:Connect(function(state: { [string]: any })
+	if not state.InRun or state.CharacterId ~= "JJK_Vessel" then
+		nextVesselBasic = nil
+	end
 	hud.ApplyServerState(state)
+end)
+
+openRiftSelectorRemote.OnClientEvent:Connect(function(payload: { [string]: any })
+	hud.OpenRiftSelector(payload)
+end)
+
+openMerchantShopRemote.OnClientEvent:Connect(function(offer: Types.ShopOfferState?)
+	hud.OpenMerchantShop(offer)
 end)
 
 --------------------------------------------------------------------
@@ -312,14 +346,20 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 
 		CameraController.UpdateLookAhead(dt, root.Position, lookAheadTarget, isTouch)
+		CameraController.UpdateShake(dt, isTouch)
 		cam.CFrame = CameraController.ComputeCameraCFrame(currentCamFocus :: Vector3, cam.ViewportSize, isTouch)
 			* VFXController.BossRelojCameraOffset(dt)
+			* VFXController.VesselCameraOffset(dt)
 	end
 
 	-- Mantener click izquierdo (PC) o botón ATQ (Celular) dispara ataques básicos al salir de cooldown
 	local wantsAutoAttack = holdingBasicAttack or hud.IsHoldingMobileAttack()
-	if wantsAutoAttack and not hud.IsModalOpen() and os.clock() - lastAutoBasicSent >= 0.46 then
+	-- El básico de 0,55 s no cabe en el intervalo fijo de 0,46 s. El servidor sigue validando cada intento.
+	local elapsed = os.clock() - lastAutoBasicSent
+	local ready = if nextVesselBasic then workspace:GetServerTimeNow() >= nextVesselBasic and elapsed >= 0.12 else elapsed >= 0.46
+	if wantsAutoAttack and not hud.IsModalOpen() and ready then
 		lastAutoBasicSent = os.clock()
+		nextVesselBasic = nil
 		sendCastIntent("BasicAttack")
 	end
 

@@ -55,11 +55,17 @@ local function notifyChanged(player: Player)
 end
 
 function HeroRuntime.GetMaxMana(st: HeroState): number
-	return AbilityMath.GetMaxMana(st.CharDef, st.Level)
+	local base = AbilityMath.GetMaxMana(st.CharDef, st.Level)
+	if base <= 0 then
+		return 0
+	end
+	local bonus = math.max(0, (st.Player:GetAttribute("ItemMaxManaBonus") :: number?) or 0)
+	return base + bonus
 end
 
 function HeroRuntime.GetRegenBonus(st: HeroState): number
-	local bonus = 0
+	local bonus = ((st.Player:GetAttribute("ManaRegenBoost") :: number?) or 0)
+		+ ((st.Player:GetAttribute("ItemManaRegenBonus") :: number?) or 0)
 	for augmentId in pairs(st.Augments) do
 		local def = Augments.ById[augmentId]
 		if def and def.ManaRegenBonus then
@@ -72,6 +78,21 @@ end
 local function writeManaAttributes(st: HeroState)
 	st.Player:SetAttribute("Mana", math.floor(st.Mana))
 	st.Player:SetAttribute("MaxMana", HeroRuntime.GetMaxMana(st))
+end
+
+-- Sincroniza atributos de maná cuando un ítem altera MaxManaBonus durante la run
+function HeroRuntime.SyncManaAttributes(player: Player, addDelta: number?)
+	local st = states[player]
+	if not st then
+		return
+	end
+	local maxMana = HeroRuntime.GetMaxMana(st)
+	if addDelta and addDelta > 0 and maxMana > 0 then
+		st.Mana = math.min(maxMana, st.Mana + addDelta)
+	else
+		st.Mana = math.min(maxMana, st.Mana)
+	end
+	writeManaAttributes(st)
 end
 
 local function writeWeaponStanceAttributes(st: HeroState)
@@ -206,8 +227,9 @@ end
 
 function HeroRuntime.IsReady(st: HeroState, key: string): boolean
 	local endsAt = st.CooldownEnds[key]
-	-- Tolerancia de 0.08 s por latencia de red
-	return endsAt == nil or os.clock() >= endsAt - 0.08
+	-- Los dos juegos de habilidades del Recipiente usan plazos completos, incluso con autoataque.
+	local tolerance = if st.CharDef.Innate and st.CharDef.Innate.PossessedKit then 0 else 0.08
+	return endsAt == nil or os.clock() >= endsAt - tolerance
 end
 
 function HeroRuntime.StartCooldown(st: HeroState, key: string, duration: number)
@@ -325,7 +347,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 
 		local hpRegenMult = if now < st.BuffEndsAt then st.BuffHealthRegenMult else 1
-		local hpRegen = AbilityMath.GetHealthRegen(st.CharDef, st.Level, hpRegenMult)
+		local itemHpRegen = math.max(0, (player:GetAttribute("ItemHealthRegenFlat") :: number?) or 0)
+		local hpRegen = AbilityMath.GetHealthRegen(st.CharDef, st.Level, hpRegenMult) + itemHpRegen
 		if hpRegen > 0 then
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")

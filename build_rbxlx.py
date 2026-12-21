@@ -99,6 +99,46 @@ def render_rbxmx_item(rbxmx_path: Path, target_name: str, indent: int = 4) -> st
     return pad + ET.tostring(item, encoding="unicode")
 
 
+def render_asset_directory(
+    dir_path: Path,
+    indent: int = 8,
+    exclude_names: set[str] | None = None,
+) -> str:
+    """Incrusta recursivamente carpetas y modelos .rbxmx dentro de ReplicatedStorage.Assets."""
+    if not dir_path.is_dir():
+        return ""
+
+    pad = " " * indent
+    items: list[str] = []
+    excluded = exclude_names or set()
+
+    for entry in sorted(dir_path.iterdir(), key=lambda p: (p.is_file(), p.name.lower())):
+        if entry.name.startswith(".") or entry.name in excluded:
+            continue
+
+        if entry.is_dir():
+            children_xml = render_asset_directory(entry, indent + 2)
+            children_block = f"{children_xml}\n" if children_xml else ""
+            items.append(
+                f'{pad}<Item class="Folder">\n'
+                f"{pad}  <Properties>\n"
+                f'{pad}    <string name="Name">{entry.name}</string>\n'
+                f"{pad}  </Properties>\n"
+                f"{children_block}{pad}</Item>"
+            )
+        elif entry.is_file():
+            suffix = entry.suffix.lower()
+            if suffix == ".rbxmx":
+                items.append(render_rbxmx_item(entry, entry.stem, indent))
+            elif suffix == ".rbxm":
+                print(
+                    f"AVISO: {entry.relative_to(ROOT)} es binario (.rbxm); "
+                    "Rojo lo sincroniza pero build_rbxlx.py solo incrusta .rbxmx."
+                )
+
+    return "\n".join(items)
+
+
 def render_directory(dir_path: Path, indent: int = 6, exclude_names: set[str] | None = None) -> str:
     pad = " " * indent
     items: list[str] = []
@@ -139,9 +179,32 @@ def build() -> None:
             render_module_dir(ROOT / "vendor" / "roblox" / "CameraShaker", 6),
         ]
     )
-    reposo_xml = render_rbxmx_item(ROOT / "art" / "BossReloj" / "ReposoBossReloj.rbxmx", "ReposoBossReloj", 4)
-    ataques_xml = render_rbxmx_item(ROOT / "art" / "BossReloj" / "AtaquesBossReloj.rbxmx", "AtaquesBossReloj", 4)
-    boss_reloj_asset_xml = render_rbxmx_item(ROOT / "art" / "BossReloj" / "BossReloj.rbxmx", "BossRelojAsset", 4)
+    assets_characters_xml = render_asset_directory(ROOT / "art" / "Characters", 8)
+    assets_skins_xml = render_asset_directory(ROOT / "art" / "Skins", 8)
+    assets_enemies_xml = render_asset_directory(ROOT / "art" / "Enemies", 8)
+    assets_bosses_xml = render_asset_directory(ROOT / "art" / "Bosses", 8, {"BossReloj"})
+    reposo_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "ReposoBossReloj.rbxmx", "ReposoBossReloj", 4)
+    ataques_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "AtaquesBossReloj.rbxmx", "AtaquesBossReloj", 4)
+    boss_reloj_asset_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "BossReloj.rbxmx", "BossRelojAsset", 4)
+
+    def wrap_asset_folder(name: str, body: str) -> str:
+        body_block = f"{body}\n" if body else ""
+        return (
+            f'      <Item class="Folder">\n'
+            f"        <Properties>\n"
+            f'          <string name="Name">{name}</string>\n'
+            f"        </Properties>\n"
+            f"{body_block}      </Item>"
+        )
+
+    assets_children_xml = "\n".join(
+        [
+            wrap_asset_folder("Characters", assets_characters_xml),
+            wrap_asset_folder("Skins", assets_skins_xml),
+            wrap_asset_folder("Enemies", assets_enemies_xml),
+            wrap_asset_folder("Bosses", assets_bosses_xml),
+        ]
+    )
 
     rbxlx = f"""<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
   <External>null</External>
@@ -164,6 +227,7 @@ def build() -> None:
       <Properties>
         <string name="Name">Assets</string>
       </Properties>
+{assets_children_xml}
     </Item>
     <Item class="Folder">
       <Properties>

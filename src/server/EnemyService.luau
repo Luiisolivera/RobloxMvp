@@ -140,6 +140,7 @@ type SpawnEnemyConfig = {
 	Name: string,
 	BaseHealth: number,
 	BaseDamage: number,
+	DamageType: Types.DamageType?,
 	WalkSpeed: number,
 	AttackRange: number,
 	AttackCooldown: number,
@@ -407,20 +408,12 @@ local function spawnConfiguredEnemy(
 						local effectiveAttackCooldown = stats.AttackCooldown / atkSpeedMult
 						if now - lastAttack >= effectiveAttackCooldown then
 							lastAttack = now
-							-- [Cambio documentado — Rol 2, Héroe Naruto / Asta] Esquiva (Sustitución) o inmunidad a distancia (Unión)
+							-- [Cambio documentado — Rol 2, Héroe Naruto / Asta] Esquiva (Sustitución); MagicImmune (Unión) se aplica dentro de CombatUtil
 							local dodgeChance = (nearestChar:GetAttribute("DodgeChance") :: number?) or 0
 							local isRangedEnemy = (stats.AttackRange > 10)
 								or (nearestDist > 10)
 								or (model:GetAttribute("IsRanged") == true)
-							if isRangedEnemy and nearestChar:GetAttribute("RangedImmune") == true then
-								local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
-								local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
-								if effectRemote and effectRemote:IsA("RemoteEvent") then
-									effectRemote:FireAllClients("AntiMagicNegate", {
-										Position = targetRoot.Position,
-									})
-								end
-							elseif dodgeChance > 0 and math.random() < dodgeChance then
+							if dodgeChance > 0 and math.random() < dodgeChance then
 								local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
 								local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
 								if effectRemote and effectRemote:IsA("RemoteEvent") then
@@ -429,7 +422,9 @@ local function spawnConfiguredEnemy(
 									})
 								end
 							else
-								targetHum:TakeDamage(attackDamage)
+								local enemyDamageType: Types.DamageType = stats.DamageType
+									or (if isRangedEnemy then "Special" else "Physical")
+								CombatUtil.ApplyEnemyDamage(targetHum, attackDamage, enemyDamageType)
 							end
 							-- Flash visual de ataque
 							if core then
@@ -492,6 +487,7 @@ function EnemyService.SpawnByArchetype(
 		Name = def.Name,
 		BaseHealth = def.BaseHealth,
 		BaseDamage = def.BaseDamage,
+		DamageType = def.DamageType,
 		WalkSpeed = def.WalkSpeed,
 		AttackRange = def.AttackRange,
 		AttackCooldown = def.AttackCooldown,

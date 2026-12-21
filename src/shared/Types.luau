@@ -9,6 +9,47 @@ export type UniverseId = "JJK" | "DragonBall" | "BlackClover" | "Naruto"
 -- del héroe sin gastar puntos). Ver docs/ARCHITECTURE.md §4 "Sistema de Héroes".
 export type AbilitySlot = "Innate" | "Passive" | "Skill1" | "Skill2" | "Ultimate"
 
+-- Tipo de daño utilizado para escalar ataque y defensa (Físico vs. Especial)
+export type DamageType = "Physical" | "Special"
+
+-- Valores base opcionales de los atributos derivados (antes de sumar Fuerza/Agilidad/Inteligencia)
+export type CharacterBaseStats = {
+	Health: number?,
+	Mana: number?,
+	PhysicalAttack: number?,
+	SpecialAttack: number?,
+	Defense: number?,
+	SpecialDefense: number?,
+	MoveSpeed: number?,
+	AttackSpeed: number?,
+}
+
+-- Atributos primarios de un personaje (nivel 1 + ganancia por nivel)
+export type CharacterAttributesDef = {
+	Strength: number,
+	Agility: number,
+	Intelligence: number,
+	StrengthPerLevel: number,
+	AgilityPerLevel: number,
+	IntelligencePerLevel: number,
+	BaseStats: CharacterBaseStats?,
+}
+
+-- Atributos primarios y derivados ya calculados para un nivel concreto
+export type DerivedAttributes = {
+	Strength: number,
+	Agility: number,
+	Intelligence: number,
+	MaxHealth: number,
+	MaxMana: number,
+	PhysicalAttack: number,
+	SpecialAttack: number,
+	Defense: number,
+	SpecialDefense: number,
+	MoveSpeedBonusPercent: number,
+	AttackSpeedBonusPercent: number,
+}
+
 -- Slots que se suben con puntos de habilidad (estilo Dota: 1 punto por nivel de héroe)
 export type UpgradableSlot = "Passive" | "Skill1" | "Skill2" | "Ultimate"
 
@@ -17,6 +58,14 @@ export type CastSlot = "BasicAttack" | "Passive" | "Skill1" | "Skill2" | "Ultima
 
 -- Valores de una habilidad en un rango concreto (rango 1..MaxRank)
 export type AbilityRankDef = {
+	-- Recipiente Maldito. Las proporciones usan 1 = 100 % y el retraso se mide en segundos.
+	AttackRatio: number?, -- Multiplicador por impacto sobre el ataque efectivo, sin volver a escalar por nivel.
+	EchoDelay: number?,
+	EchoMultiplier: number?, -- Sólo modifica el segundo golpe de Puño divergente.
+	ProcChance: number?,
+	DefenseBoost: number?, -- Defensa aditiva, no reducción directa de daño.
+	ManaRegenBoost: number?,
+	MaxHealthScale: number?,
 	Damage: number?, -- Daño directo (o DPS si la habilidad es de daño por segundo)
 	Cooldown: number?,
 	ManaCost: number?,
@@ -49,6 +98,7 @@ export type AbilityDef = {
 	Slot: AbilitySlot,
 	Name: string,
 	Description: string,
+	DamageType: DamageType?, -- Tipo de daño ("Physical" | "Special") para escalado y mitigación
 	IsActive: boolean?, -- Si es true en el slot Passive, permite activarla con F / botón táctil
 	-- Sistema de rangos (nuevo). Si se omiten, AbilityMath genera rangos heredados desde Cooldown/BaseDamage.
 	MaxRank: number?,
@@ -63,6 +113,15 @@ export type AbilityDef = {
 
 -- Habilidad innata: escala automáticamente con el nivel del héroe (no usa puntos)
 export type InnateDef = {
+	-- Recipiente Maldito. Las cargas dependen de aciertos y la forma alternativa comparte puntos y rangos.
+	BonusPerStack: number?,
+	MaxStacks: number?,
+	PossessedKit: {
+		BasicAttack: BasicAttackDef,
+		Passive: AbilityDef,
+		Skill1: AbilityDef,
+		Skill2: AbilityDef,
+	}?,
 	Id: string,
 	Name: string,
 	Description: string,
@@ -81,6 +140,7 @@ export type BasicAttackDef = {
 	Id: string,
 	Name: string,
 	Damage: number,
+	DamageType: DamageType?, -- Tipo de daño ("Physical" | "Special")
 	Cooldown: number,
 	Range: number,
 	ProjectileSpeed: number,
@@ -158,6 +218,7 @@ export type CharacterDef = {
 	HealthPerLevel: number,
 	BaseWalkSpeed: number,
 	AttackPerLevel: number,
+	Attributes: CharacterAttributesDef?, -- Atributos primarios opcionales; si se omiten se leen de CharacterAttributesConfig
 	ModelTemplateName: string?,
 	Appearance: AppearanceDef?, -- Skin por IDs/colores si no hay modelo 3D en Studio
 	-- [Cambio documentado — Rol 2] Maná, poder por nivel, innata y ataque básico.
@@ -201,14 +262,19 @@ export type SkinDef = {
 
 export type ItemCategory = "Mobility" | "Offense" | "Defense" | "Utility"
 
+export type ItemRarity = "Common" | "Rare" | "Epic"
+
 export type AnimeItemDef = {
 	Id: string,
 	Name: string,
 	AnimeInspiration: string,
 	Category: ItemCategory,
+	Rarity: ItemRarity?,
 	Description: string,
 	ShopCostGold: number,
 	Cooldown: number?,
+	UniquePerRun: boolean?,
+	IsConsumable: boolean?,
 	StatModifiers: {
 		DamageMult: number?,
 		CooldownReduction: number?,
@@ -216,7 +282,48 @@ export type AnimeItemDef = {
 		WalkSpeedBonus: number?,
 		GrantsDash: boolean?,
 		DashDistance: number?,
+		PhysicalDamageMult: number?,
+		SpecialDamageMult: number?,
+		AttackSpeedBonus: number?,
+		MaxManaBonus: number?,
+		ManaRegenBonus: number?,
+		NoManaCooldownFallback: number?,
+		PhysicalDefenseBonus: number?,
+		SpecialDefenseBonus: number?,
+		RoomShieldPercent: number?,
+		DodgeChanceBonus: number?,
+		HealthRegenFlat: number?,
+		CritChance: number?,
+		CritDamageBonus: number?,
+		LifestealPercent: number?,
+		ExplosiveProcChance: number?,
+		ExplosiveRadius: number?,
+		ExplosiveDamageRatio: number?,
+		OnHitSlowPercent: number?,
+		OnHitSlowDuration: number?,
+		DashDistanceBonusMult: number?,
+		GoldRewardMult: number?,
+		XpRewardMult: number?,
+		ExtraLives: number?,
+		InstantHealPercent: number?,
+		InstantManaPercent: number?,
+		NextRoomDamageBonus: number?,
+		NextRoomAttackSpeedBonus: number?,
 	}?,
+}
+
+-- Estado de la oferta aleatoria del Mercader Dimensional en una fase
+export type ShopOfferState = {
+	Round: number,
+	ShopTier: number?,
+	RerollsRemaining: number?,
+	RerollCost: number?,
+	AugmentId: string?,
+	ItemIds: { string },
+	PurchasedKeys: { [string]: boolean },
+	ExtraLifeCost: number,
+	ExtraLives: number,
+	MaxExtraLives: number,
 }
 
 -- Aumentos estilo Dota 2: mejoras específicas de un héroe compradas en la Tienda Entre Salas con Oro
@@ -252,6 +359,7 @@ export type EnemyArchetypeDef = {
 	TemplateName: string,
 	BaseHealth: number,
 	BaseDamage: number,
+	DamageType: DamageType?, -- Tipo de daño que inflige el enemigo ("Physical" | "Special")
 	WalkSpeed: number,
 	AttackRange: number,
 	AttackCooldown: number,
@@ -259,6 +367,15 @@ export type EnemyArchetypeDef = {
 	FragmentReward: number,
 	PrimaryColor: Color3,
 	Appearance: AppearanceDef?,
+}
+
+-- Definición declarativa de un arco narrativo dentro de un universo (3 arcos por mundo)
+export type ArcDef = {
+	Id: string,
+	Order: number,
+	DisplayName: string,
+	Description: string,
+	BossPool: { string }?,
 }
 
 export type UniverseThemeDef = {
@@ -272,6 +389,7 @@ export type UniverseThemeDef = {
 	TotalRounds: number,
 	MiniBossRounds: { number },
 	FinalBossRound: number,
+	Arcs: { ArcDef }?,
 }
 
 -- Información de la zona de combate activa (enviada al cliente para Minimapa y HUD)

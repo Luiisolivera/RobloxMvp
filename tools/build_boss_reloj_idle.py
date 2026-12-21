@@ -176,7 +176,7 @@ def build_playtest(output):
 
 if __name__ == "__main__":
     arguments = argparse.ArgumentParser(description=__doc__)
-    arguments.add_argument("--output", type=Path, default=REPOSITORY / "art" / "BossReloj")
+    arguments.add_argument("--output", type=Path, default=REPOSITORY / "art" / "Bosses" / "BossReloj")
     arguments.add_argument("--repack-rig", action="store_true", help="Regenerate the static rig formats as well")
     arguments.add_argument("--playtest", action="store_true", help="Build the client-playable inspection place")
     options = arguments.parse_args()

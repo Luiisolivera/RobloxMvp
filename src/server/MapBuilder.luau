@@ -143,7 +143,7 @@ function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, NextRoundPortal: Mod
 
 	local riftPrompt = Instance.new("ProximityPrompt")
 	riftPrompt.ActionText = "Entrar a la Grieta"
-	riftPrompt.ObjectText = "Arena Dimensional"
+	riftPrompt.ObjectText = "Grieta Dimensional"
 	riftPrompt.HoldDuration = 0.25
 	riftPrompt.MaxActivationDistance = 14
 	riftPrompt.Parent = riftCore

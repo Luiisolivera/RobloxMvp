@@ -12,6 +12,7 @@ local BC_MidnightEye_MiniBoss: Types.EnemyArchetypeDef = {
 	TemplateName = "CommonEnemy",
 	BaseHealth = 330,
 	BaseDamage = 22,
+	DamageType = "Special",
 	WalkSpeed = 15.0,
 	AttackRange = 8.5,
 	AttackCooldown = 1.3,
