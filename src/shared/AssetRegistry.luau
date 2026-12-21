@@ -19,6 +19,17 @@ AssetRegistry.PublishedAssets = {
 	CommonCloneEnemyMesh = "rbxassetid://100577561713051",
 }
 
+-- Nombre del contenedor de mallas comprimidas de la galería en ReplicatedStorage
+AssetRegistry.GalleryModelsName = "GalleryModels"
+
+-- Modelos de jefes montados explícitamente en ServerStorage (excluidos de ReplicatedStorage.Assets.Bosses para evitar duplicados)
+AssetRegistry.ServerBossAssets = {
+	BossReloj = "BossRelojAsset",
+	Vetto = "VettoRig",
+	Pain = "PainAsset",
+	Jogo = "JogoAsset",
+}
+
 -- Subcarpetas estándar dentro de ReplicatedStorage.Assets (protegidas con $ignoreUnknownInstances)
 AssetRegistry.Folders = {
 	Root = "Assets",

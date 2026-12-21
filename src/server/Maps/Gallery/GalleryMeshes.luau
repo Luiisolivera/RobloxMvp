@@ -2,8 +2,8 @@
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local config = require(ReplicatedStorage.Shared.Configs.GaleriaConfig)
-local Mallas = {}
+local config = require(ReplicatedStorage.Shared.Configs.GalleryConfig)
+local GalleryMeshes = {}
 local cache: { [string]: Model } = {}
 local loading: { [string]: boolean } = {}
 
@@ -26,8 +26,8 @@ local function bake(object: EditableMesh | EditableImage): Content
 end
 
 local function build(id: string): Model
-	local source = ReplicatedStorage:FindFirstChild("GaleriaModelos")
-	assert(source, "Falta ReplicatedStorage.GaleriaModelos")
+	local source = ReplicatedStorage:FindFirstChild("GalleryModels")
+	assert(source, "Falta ReplicatedStorage.GalleryModels")
 	local folder = source:WaitForChild(id)
 	local model = Instance.new("Model")
 	model.Name = id
@@ -84,7 +84,7 @@ local function build(id: string): Model
 	return model
 end
 
-function Mallas.Get(id: string): Model?
+function GalleryMeshes.Get(id: string): Model?
 	while loading[id] do task.wait() end
 	if cache[id] then return cache[id] end
 	loading[id] = true
@@ -98,4 +98,4 @@ function Mallas.Get(id: string): Model?
 	return cache[id]
 end
 
-return Mallas
+return GalleryMeshes

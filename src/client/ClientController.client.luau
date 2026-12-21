@@ -13,13 +13,16 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
 local Types = require(Shared:WaitForChild("Types"))
 local MovementConfig = require(Shared:WaitForChild("MovementConfig"))
 
 local Controllers = script.Parent:WaitForChild("Controllers")
 local CameraController = require(Controllers:WaitForChild("CameraController"))
 local GalleryInspection = require(Controllers:WaitForChild("GalleryInspection"))
-GalleryInspection.Start()
+if Config.Gallery.Enabled then
+	GalleryInspection.Start()
+end
 local InputController = require(Controllers:WaitForChild("InputController"))
 local UIController = require(Controllers:WaitForChild("UIController"))
 local VFXController = require(Controllers:WaitForChild("VFXController"))

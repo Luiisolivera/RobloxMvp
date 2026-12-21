@@ -1,4 +1,5 @@
 --!strict
+-- Configuración declarativa de la Galería de Personajes y Jefes del Lobby.
 type Entry = { Id: string, Name: string, Native: string? }
 local characters: { Entry } = {
 	{ Id = "Jogo", Name = "Jogo", Native = "JogoAsset" },

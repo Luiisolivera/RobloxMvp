@@ -49,8 +49,8 @@
           "$path": "vendor/roblox/CameraShaker"
         }
       },
-      "GaleriaModelos": {
-        "$path": "art/Galeria/GaleriaModelos.rbxmx"
+      "GalleryModels": {
+        "$path": "art/Gallery/GalleryModels.rbxmx"
       }
     },
     "ServerStorage": {
@@ -60,13 +60,13 @@
         "$path": "art/Bosses/BossReloj/BossReloj.rbxmx"
       },
       "VettoRig": {
-        "$path": "art/Personajes/Vetto/VettoRig.rbxmx"
+        "$path": "art/Bosses/Vetto/VettoRig.rbxmx"
       },
       "PainAsset": {
-        "$path": "art/Pain/Pain.rbxmx"
+        "$path": "art/Bosses/Pain/Pain.rbxmx"
       },
       "JogoAsset": {
-        "$path": "art/Personajes/Jogo/JogoAsset.rbxmx"
+        "$path": "art/Bosses/Jogo/JogoAsset.rbxmx"
       }
     },
     "ServerScriptService": {

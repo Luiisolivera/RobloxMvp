@@ -66,7 +66,9 @@ function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, NextRoundPortal: Mod
 	lobbyFolder.Parent = mapFolder
 
 	local lobbyCenter = Config.Game.LobbyPosition - Vector3.new(0, 6, 0)
-	require(script.Parent.Maps.Galeria.Galeria).Build(lobbyFolder, lobbyCenter, mapFolder)
+	if Config.Gallery.Enabled then
+		require(script.Parent.Maps.Gallery.Gallery).Build(lobbyFolder, lobbyCenter, mapFolder)
+	end
 
 	createPart({
 		Name = "LobbyFloor",

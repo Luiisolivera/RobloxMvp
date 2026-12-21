@@ -118,7 +118,7 @@ function Inspection.Start()
 		end
 	end)
 	ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
-		if who == player and prompt.Name == "InspeccionarGaleria" then
+		if who == player and prompt.Name == "InspectGallery" then
 			local position = prompt:GetAttribute("Focus")
 			if typeof(position) == "Vector3" then open(position) end
 		end

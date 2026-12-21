@@ -4,11 +4,17 @@
 RiftDemo.rbxlx
 SalvandoDimensiones_Offline.rbxlx
 
-# Fuentes 3D crudas (no se ejecutan en Roblox; solo se versionan los .rbxmx/.rbxm exportados)
+# Fuentes 3D crudas (no se ejecutan en Roblox; solo se versionan los .rbxmx exportados)
 *.glb
 *.gltf
 *.fbx
 *.blend
+
+# Places de prueba, videos de preview y binarios .rbxm duplicados en art/ (solo se versionan .rbxmx + metadatos/imágenes ligeros)
+art/**/*.rbxl
+art/**/*.rbxlx
+art/**/*.rbxm
+art/**/*.mp4
 
 # Gestores de paquetes Luau (se regeneran con wally / aftman / rokit si se usan)
 /Packages/

@@ -1,10 +1,10 @@
 --!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
-local config = require(ReplicatedStorage.Shared.Configs.GaleriaConfig)
-local Mallas = require(script.Parent.GaleriaMallas)
-local VettoPlayback = require(script.Parent.GaleriaVetto)
-local Galeria = {}
+local config = require(ReplicatedStorage.Shared.Configs.GalleryConfig)
+local GalleryMeshes = require(script.Parent.GalleryMeshes)
+local VettoPlayback = require(script.Parent.GalleryVetto)
+local Gallery = {}
 
 local function part(parent: Instance, name: string, size: Vector3, pos: Vector3, color: Color3, material: Enum.Material): Part
 	local p = Instance.new("Part")
@@ -52,9 +52,9 @@ local function sign(p: BasePart, text: string, height: number)
 	label.Parent = gui
 end
 
-function Galeria.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
+function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 	local folder = Instance.new("Folder")
-	folder.Name = "Galeria"
+	folder.Name = "Gallery"
 	folder:SetAttribute("Selected", 1)
 	folder.Parent = parent
 	local c = config.Center
@@ -76,7 +76,7 @@ function Galeria.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 		local entry = config.Characters[index]
 		if not entry.Native then
 			task.defer(function()
-				local model = Mallas.Get(entry.Id)
+				local model = GalleryMeshes.Get(entry.Id)
 				if model and folder:GetAttribute("Selected") == index then
 					model.Parent = folder
 					nativeDisplay = model
@@ -121,7 +121,7 @@ function Galeria.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 	end
 	local dark = Color3.fromRGB(35, 32, 53)
 	local glow = Color3.fromRGB(145, 104, 255)
-	local entrance = part(lobby, "AccesoGaleria", Vector3.new(5, 5, 5), lobbyCenter + Vector3.new(-26, 2.5, -7), dark, Enum.Material.Slate)
+	local entrance = part(lobby, "GalleryEntrance", Vector3.new(5, 5, 5), lobbyCenter + Vector3.new(-26, 2.5, -7), dark, Enum.Material.Slate)
 	sign(entrance, "GALERÍA DE PERSONAJES", 5)
 	local enter = prompt(entrance, "Entrar", "Galería de personajes")
 	enter.Triggered:Connect(function(player)
@@ -140,7 +140,7 @@ function Galeria.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 	ring.CFrame = CFrame.new(ring.Position) * CFrame.Angles(0, 0, math.pi / 2)
 	ring.CanCollide = false
 	local inspect = prompt(pedestal, "Inspeccionar", "Personaje")
-	inspect.Name = "InspeccionarGaleria"
+	inspect.Name = "InspectGallery"
 	inspect.MaxActivationDistance = 18
 	inspect:SetAttribute("Focus", c + Vector3.new(0, 8.12, -5))
 	local labelPart = part(folder, "Cartel", Vector3.new(1, 1, 1), c + Vector3.new(0, 16, -5), dark, Enum.Material.SmoothPlastic)
@@ -215,4 +215,4 @@ function Galeria.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 	refresh()
 end
 
-return Galeria
+return Gallery

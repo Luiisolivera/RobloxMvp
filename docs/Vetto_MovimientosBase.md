@@ -5,8 +5,8 @@ Este paquete construye la **Capa 1 (locomoción, movilidad y estados)** de Vetto
 ## Verificación del modelo y rig existente
 
 - **Proyecto:** `C:\Users\Usuario 1\Documents\ChatGPT\SALANDO ME`
-- **Original preservado intacto:** `art/Personajes/Vetto/Vetto.blend` (SHA256 `615401f7320e20862f45111a51c4aacc103437c785234366cb6690f937f7c86f`)
-- **Carpeta previa preservada:** `art/Personajes/Vetto/Fase3/`
+- **Original preservado intacto (local, ignorado en Git):** `art/Bosses/Vetto/Vetto.blend` (SHA256 `615401f7320e20862f45111a51c4aacc103437c785234366cb6690f937f7c86f`)
+- **Carpeta previa preservada (si existe localmente):** `art/Bosses/Vetto/Fase3/`
 - **Geometría:** 268 mallas editables en `.blend` / `VettoBody` unida en FBX — **15 750 triángulos**, **8 411 vértices**, altura **10.0 studs**, frente hacia `−Y` en Blender.
 - **Rig personalizado confirmado (22 huesos):** `Root`, `Pelvis`, `Torso`, `Head`, `Mane`, `Mane.L`, `Mane.R`, `UpperArm.L/R`, `Forearm.L/R`, `Hand.L/R`, `Tabard`, `Drape.L/R`, `Thigh.L/R`, `Shin.L/R`, `Foot.L/R`.
 - **Anclas VFX (empties, sin huesos extra):** `FX_Fist.L`, `FX_Fist.R`, `FX_Foot.L`, `FX_Foot.R`, `FX_Torso`.
@@ -17,13 +17,14 @@ Este paquete construye la **Capa 1 (locomoción, movilidad y estados)** de Vetto
 - `tools/miniboss_base_motion.py` — Biblioteca paramétrica reutilizable (perfiles: `beast_brawler`, `heavy_juggernaut`, `agile_stalker`).
 - `tools/vetto_base_motion.py` — Generador que prepara el rig, hornea los 13 clips a 30 FPS y exporta FBX + `MotionManifest.json`.
 - `tools/verify_vetto_base_motion.py` — Reimportación QA en limpio + render de hoja de poses.
-- `art/Personajes/Vetto/MovimientosBase/Vetto_MovimientosBase.blend` — Versión editable con 268 piezas y las 13 acciones.
-- `art/Personajes/Vetto/MovimientosBase/Vetto_MovimientosBase.fbx` — Malla unida `VettoBody` en pose base.
-- `art/Personajes/Vetto/MovimientosBase/Animaciones/*.fbx` — Los 13 clips independientes.
-- `art/Personajes/Vetto/MovimientosBase/Texturas/Vetto_*.png` — Paleta PBR (`Albedo`, `Metalness`, `Roughness`).
-- `art/Personajes/Vetto/MovimientosBase/MotionManifest.json` — Metadatos completos de clips y eventos.
-- `art/Personajes/Vetto/MovimientosBase/Verificacion.json` — Reporte QA de reimportación.
-- `art/Personajes/Vetto/MovimientosBase/Poses_MovimientosBase.png` — Hoja visual de las 13 poses clave.
+- `art/Bosses/Vetto/MovimientosBase/Vetto_MovimientosBase.blend` — *(solo local, ignorado en Git)* Versión editable con 268 piezas y las 13 acciones.
+- `art/Bosses/Vetto/MovimientosBase/Vetto_MovimientosBase.fbx` — *(solo local, ignorado en Git)* Malla unida `VettoBody` en pose base.
+- `art/Bosses/Vetto/MovimientosBase/Animaciones/*.fbx` — *(solo local, ignorado en Git)* Los 13 clips independientes.
+- `art/Bosses/Vetto/MovimientosBase/Texturas/Vetto_*.png` — Paleta PBR (`Albedo`, `Metalness`, `Roughness`).
+- `art/Bosses/Vetto/MovimientosBase/MotionManifest.json` — Metadatos completos de clips y eventos.
+- `art/Bosses/Vetto/MovimientosBase/Verificacion.json` — Reporte QA de reimportación.
+- `art/Bosses/Vetto/MovimientosBase/Poses_MovimientosBase.png` — Hoja visual de las 13 poses clave.
+- `art/Bosses/Vetto/VettoRig.rbxmx` — Rig exportado y versionado en Git (montado en `ServerStorage.VettoRig`).
 - `src/shared/Configs/MinibossBaseMotionConfig.luau` — Catálogo estricto (`--!strict`) con `BaseLibrary` y `Characters.Vetto` (`SignatureAttacks = {}`).
 
 ## Los 13 clips base (30 FPS, 0 ataques)
@@ -54,7 +55,7 @@ Este paquete construye la **Capa 1 (locomoción, movilidad y estados)** de Vetto
 ## Pendiente en Roblox Studio (cuando se conecte)
 
 1. Importar `Vetto_MovimientosBase.fbx` en Roblox Studio como rig personalizado (comprobar altura final de `10 studs`).
-2. En el Animation Editor, importar cada `.fbx` de `art/Personajes/Vetto/MovimientosBase/Animaciones/`, recrear los `KeyframeMarker` según la tabla de arriba, publicar y pegar los `rbxassetid://...` en `MinibossBaseMotionConfig.luau -> Characters.Vetto.AnimationIds`.
+2. En el Animation Editor, importar cada `.fbx` local de `art/Bosses/Vetto/MovimientosBase/Animaciones/`, recrear los `KeyframeMarker` según la tabla de arriba, publicar bajo el **Grupo / Universo compartido** y pegar los `rbxassetid://...` en `MinibossBaseMotionConfig.luau -> Characters.Vetto.AnimationIds`.
 3. **VFX y cámara (herramientas del proyecto):** para la integración en cliente aprovechar la skill `roblox-vfx` junto con `spr`, **VFX Editor** (`tools/roblox-vfx-editor`) y **`RbxCameraShaker`** (`ReplicatedStorage.ThirdParty`) para:
    - Polvo/estela en `FX_Foot.L/R` en los markers `StepL/R`, `Burst`, `Brake` y `Land`.
    - Onda expansiva y micro-sacudida de cámara en `RoarPeak` (`Roar_Enrage`) y `GroundImpact` (`Death_Collapse`).
@@ -62,6 +63,6 @@ Este paquete construye la **Capa 1 (locomoción, movilidad y estados)** de Vetto
 
 ## Integración en la galería
 
-`GaleriaVetto.luau` reproduce los 13 clips en orden sobre `VettoRig`. Al seleccionar Vetto aparecen controles para avanzar o retroceder el movimiento. Los IDs publicados se guardan en `MinibossBaseMotionConfig.luau`.
+`GalleryVetto.luau` reproduce los 13 clips en orden sobre `VettoRig` (cuando `Config.Gallery.Enabled = true`). Al seleccionar Vetto aparecen controles para avanzar o retroceder el movimiento. Los IDs publicados se guardan en `MinibossBaseMotionConfig.luau`.
 
-Los clips se publicaron bajo Aguerope06. Queda pendiente conceder al universo de Salvando Dimensiones acceso a esos recursos y sincronizar y verificar la galería en el lugar 71010396569731. El proyecto local se genera con `python build_rbxlx.py`.
+Los clips actuales se publicaron inicialmente bajo una cuenta personal (`Aguerope06`). Queda pendiente republicarlos bajo el **Grupo / Universo compartido** (o conceder acceso al universo `10789141073` de *Salvando Dimensiones*) y sincronizar y verificar la galería en el lugar `71010396569731`. El proyecto local se genera con `python build_rbxlx.py`.

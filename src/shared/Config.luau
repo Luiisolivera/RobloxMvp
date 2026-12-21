@@ -13,6 +13,11 @@ Config.DungeonPrototype = {
 	},
 }
 
+-- Galería de exhibición e inspección de modelos/animaciones en el Lobby (desactivar en producción si se requiere)
+Config.Gallery = {
+	Enabled = true,
+}
+
 Config.Game = {
 	LobbyPosition = Vector3.new(0, 6, 0),
 	ArenaCenter = Vector3.new(0, 6, 160),

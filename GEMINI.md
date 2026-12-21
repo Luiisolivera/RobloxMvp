@@ -63,9 +63,13 @@ src/
 │   ├── AbilityMath.luau                     # Fórmulas de escalado de daño, maná y nivel
 │   ├── Types.luau                           # Contratos de tipos estrictos compartidos
 │   ├── AssetRegistry.luau                   # PlaceId (71010396569731), AssetIds y rutas de Assets
-│   ├── Configs/                             # Configs de runtime por enemigo o jefe
+│   ├── Configs/                             # Configs de runtime por enemigo, jefe o sistema
 │   │   ├── BossRelojConfig.luau
+│   │   ├── CharacterAttributesConfig.luau
+│   │   ├── GalleryConfig.luau
 │   │   ├── MidRankDemonConfig.luau
+│   │   ├── MinibossBaseMotionConfig.luau
+│   │   ├── RoguelikeConfig.luau
 │   │   ├── VaelConfig.luau
 │   │   └── VorakConfig.luau
 │   └── Definitions/                         # Datos declarativos puros (catálogos)
@@ -79,7 +83,8 @@ src/
 │   ├── GameServer.server.luau               # Punto de entrada del servidor y orquestación del loop
 │   ├── MapBuilder.luau                      # Generación procedural en código de Lobby y Salas
 │   ├── EnemyService.luau                    # Registro y spawn unificado de enemigos y jefes
-│   ├── Maps/                                # Constructores modulares por universo
+│   ├── Maps/                                # Constructores modulares por universo / sala
+│   │   ├── Gallery/                         # Gallery, GalleryMeshes, GalleryVetto (controlado por Config.Gallery.Enabled)
 │   │   └── Naruto/                          # Layout, Props, Stage
 │   ├── Enemies/                             # Una carpeta autocontenida por enemigo o jefe
 │   │   ├── BossReloj/                       # BossRelojService, BossRelojMeteorTargets
@@ -90,10 +95,12 @@ src/
 │   └── Services/                            # Servicios transversales por dominio
 │       ├── AppearanceBuilder.luau           # Construcción visual de personajes
 │       ├── AppearanceService.luau           # Aplicación de skins/apariencia en servidor
+│       ├── CharacterModelBuilder.luau       # Modelos estilizados de héroes
 │       ├── CombatService.luau               # Validación y ejecución autoritativa de combate
 │       ├── MissionService.luau              # Misiones secundarias dentro de salas procedurales
 │       ├── PartyService.luau                # Salas públicas/privadas y matchmaking de 4 jugadores
 │       ├── ProgressionService.luau          # Nivel por piso, Fragmentos, DataStore, Gacha, Skins y Pets
+│       ├── ShopNpcService.luau              # NPC Mercader Dimensional y stock por fase
 │       ├── Combat/                          # CombatUtil, HeroRuntime, KitTypes, StatusEffects, Kits/<HeroId>.luau
 │       └── Npc/                             # Utilidades compartidas de IA (NpcAnimation, NpcMovement)
 └── client/                                  # -> StarterPlayer.StarterPlayerScripts.Client
@@ -105,11 +112,14 @@ src/
     │   └── Vorak/                           # VorakClientBoot.client, VorakClient
     └── Controllers/                         # Controladores transversales de cliente
         ├── CameraController.luau            # Cámara isométrica 2.5D y screen shake
+        ├── GalleryInspection.luau           # Inspección local de estatuas (Config.Gallery.Enabled)
+        ├── HeroAnimationController.luau     # Animaciones de héroes en cliente
         ├── InputController.luau             # Mapeo desacoplado de acciones (PC hoy -> Móvil/Consola)
         ├── MinimapController.luau           # Minimapa de sala/mazmorra
         ├── PlayerMovement.luau              # Carrera, giro de ataque y locomoción local
         ├── UIController.luau                # Pantallas en español: Salas, Selección, HUD, Tienda, Gacha
         ├── VFXController.luau               # Router de eventos AbilityEffect hacia VFX específicos
+        ├── Animations/                      # Clips/poses por héroe (Heroes/<HeroId>.luau)
         └── VFX/                             # Módulos de VFX separados por dominio
             ├── Heroes/                      # Un módulo por héroe (<HeroId>.luau)
             └── Enemies/                     # Un módulo por enemigo/jefe (<Nombre>VFX.luau)
@@ -137,10 +147,15 @@ Todo desarrollador o agente debe seguir esta estructura exacta antes de crear ar
    - Crear `src/server/Maps/<Universo>/` (`Layout`, `Props`, `Stage`) y conectarlo en `src/server/MapBuilder.luau` y `src/client/Controllers/UIController.luau`.
 4. **Nuevo Ítem o Aumento:**
    - Registrar datos declarativos en `src/shared/Definitions/Items.luau` o `src/shared/Definitions/Augments.luau`, e implementar cualquier efecto activo en `CombatService.luau`.
-5. **Assets 3D, `tools/`, `vendor/` e Higiene de Git:**
+5. **Assets 3D (`art/`), `tools/`, `vendor/` e Higiene de Git:**
+   - **Estructura unificada en `art/` (siempre en inglés):** `art/{Characters,Skins,Enemies,Bosses,Gallery}`.
+     - `Characters/`, `Skins/` y `Enemies/` se auto-montan en `ReplicatedStorage.Assets.*` vía Rojo (`default.project.json`) y `build_rbxlx.py`.
+     - `Bosses/<Nombre>/` se monta explícitamente en `ServerStorage` (`BossRelojAsset`, `VettoRig`, `PainAsset`, `JogoAsset`) y **debe excluirse** de `render_asset_directory` en `build_rbxlx.py` para evitar duplicados.
+     - `Gallery/GalleryModels.rbxmx` se monta en `ReplicatedStorage.GalleryModels` y la exhibición del Lobby se activa/desactiva con `Config.Gallery.Enabled`.
+   - **Política estricta de binarios en Git:** En `art/` solo se versionan archivos `.rbxmx` y metadatos/imágenes ligeros (`.json`, `.png`, `.jpg`, `.md`). **Nunca** versionar `.blend`, `.fbx`, `.glb`, `.gltf`, `.mp4`, `.rbxm` duplicados ni `.rbxl`/`.rbxlx` de prueba (todos ignorados en `.gitignore`; consérvalos localmente en disco).
+   - **Publicación de animaciones:** Publicar siempre las animaciones bajo el **Grupo / Universo compartido** del proyecto (o conceder permiso de uso al `universeId: 10789141073`) antes de usar sus `rbxassetid://...` en producción.
    - **`tools/`** es exclusivo para utilidades locales, scripts Python de build y proyectos Rojo de preview aislado. **Nunca** montar scripts de `tools/` dentro de `default.project.json` ni de `build_rbxlx.py`; todo código usado en producción vive dentro de `src/`.
    - **`vendor/roblox/`** aloja librerías de terceros con sus licencias y `versions.json`, sincronizadas a `ReplicatedStorage.ThirdParty`.
-   - **`art/`** guarda referencias y modelos `.rbxmx` montados en `default.project.json`. Evitar commitear `.rbxl` de prueba temporales, `.lock` o archivos generados pesados innecesarios.
 6. **Verificación Obligatoria Antes de Commit:**
    - Todo archivo `.luau` nuevo debe iniciar con `--!strict`.
    - Ejecutar `python build_rbxlx.py` y confirmar que termina con código 0 y genera/valida `SalvandoDimensiones_Offline.rbxlx` sin errores.
@@ -177,9 +192,14 @@ Para evitar conflictos de `git merge` entre los 4 desarrolladores, cada rol es p
 
 ---
 
-## 6. Sincronización con Roblox Studio, MCP y Assets Predefinidos
+## 6. Sincronización con Roblox Studio, MCP, Ramas y Flujo Híbrido Oficial
 
 - **Place Colaborativo Maestro en la Nube:** `placeId: 71010396569731` (`universeId: 10789141073`) con **Team Create**.
+- **Flujo Híbrido Oficial (Git es la fuente de verdad):**
+  - Todo el código vive en `src/` y los modelos exportados viven como `.rbxmx` en `art/{Characters,Skins,Enemies,Bosses,Gallery}`.
+  - Ambos se sincronizan hacia Studio con **Rojo** (`default.project.json`) y se validan/compilan offline con `python build_rbxlx.py` (`SalvandoDimensiones_Offline.rbxlx`).
+  - Las animaciones finales se publican bajo el **Grupo / Universo compartido** (o con acceso concedido al `universeId: 10789141073`).
+- **Ramas por Integrante:** El equipo trabaja en ramas por integrante (`Alejandro`, `Aguero`, `Acevedo`, `Jhuver`) que se integran periódicamente a `main`. Antes de hacer merge entre ramas o hacia `main`, respaldar con `git commit` + `git push`, ejecutar `git fetch` / `git pull`, resolver conflictos respetando la estructura en inglés y verificar `python build_rbxlx.py`.
 - **Protección de Assets 3D:** `default.project.json` tiene `"$ignoreUnknownInstances": true` y declara `ReplicatedStorage.Assets` como contenedor protegido. Ahí residen los modelos 3D riggeados (como `CommonEnemy` / `rbxassetid://100577561713051`), animaciones, VFX y sonidos creados en Studio. Ningún asset es inmutable: pueden iterarse y mejorarse en Studio, registrando sus nombres/IDs en `src/shared/AssetRegistry.luau`.
 - **Regla de Oro al usar el MCP `Roblox_Studio`:**
   1. **`src/` en Git es la fuente de verdad del código:** Si editas o creas un script dentro de Roblox Studio usando herramientas MCP (`multi_edit` o `execute_luau`), **DEBES realizar exactamente el mismo cambio en el archivo `.luau` local dentro de `src/`** en el mismo turno para que no se pierda al hacer `git commit` o sincronizar Rojo.

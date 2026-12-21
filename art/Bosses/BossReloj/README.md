@@ -1,5 +1,7 @@
 # Jefe final del reloj
 
+> **Política de archivos en Git:** los lugares de estudio/prueba (`.rbxl` y `BossReloj_Estudio.rbxlx`) y los binarios `.rbxm` se regeneran localmente con los scripts de `tools/` y están ignorados en `.gitignore`. En Git solo se versionan los `.rbxmx`, este `README.md` y las capturas `Vistas/*.jpg`.
+
 Abre **BossReloj_Estudio.rbxlx** en Roblox Studio para inspeccionar la figura y el arma con iluminación de estudio. También están guardadas en `ReplicatedStorage > Assets > Bosses`. **BossReloj.rbxmx** contiene ambos modelos para importar en otro lugar.
 
 En el editor de animaciones, selecciona **BossReloj_Estudio**. Sus 26 articulaciones `Motor6D` mueven el torso, la cabeza, brazos, antebrazos, manos, piernas, pies, alas, tres grupos de melena, halo y seis ruedas. El modelo incluye `AnimationController > Animator`. El arma tiene su propio pivote `Grip` para vincularla a una mano cuando la pose lo requiera.

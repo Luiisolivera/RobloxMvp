@@ -205,7 +205,7 @@ def build() -> None:
     assets_characters_xml = render_asset_directory(ROOT / "art" / "Characters", 8)
     assets_skins_xml = render_asset_directory(ROOT / "art" / "Skins", 8)
     assets_enemies_xml = render_asset_directory(ROOT / "art" / "Enemies", 8)
-    assets_bosses_xml = render_asset_directory(ROOT / "art" / "Bosses", 8, {"BossReloj"})
+    assets_bosses_xml = render_asset_directory(ROOT / "art" / "Bosses", 8, {"BossReloj", "Vetto", "Pain", "Jogo"})
     reposo_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "ReposoBossReloj.rbxmx", "ReposoBossReloj", 4)
     ataques_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "AtaquesBossReloj.rbxmx", "AtaquesBossReloj", 4)
     boss_reloj_asset_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "BossReloj.rbxmx", "BossRelojAsset", 4)
@@ -229,10 +229,10 @@ def build() -> None:
         ]
     )
 
-    gallery_xml = render_rbxmx_item(ROOT / "art/Galeria/GaleriaModelos.rbxmx", "GaleriaModelos", 4)
-    vetto_xml = render_rbxmx_item(ROOT / "art/Personajes/Vetto/VettoRig.rbxmx", "VettoRig", 4)
-    pain_xml = render_rbxmx_item(ROOT / "art/Pain/Pain.rbxmx", "PainAsset", 4)
-    jogo_xml = render_rbxmx_item(ROOT / "art/Personajes/Jogo/JogoAsset.rbxmx", "JogoAsset", 4)
+    gallery_xml = render_rbxmx_item(ROOT / "art" / "Gallery" / "GalleryModels.rbxmx", "GalleryModels", 4)
+    vetto_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Vetto" / "VettoRig.rbxmx", "VettoRig", 4)
+    pain_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Pain" / "Pain.rbxmx", "PainAsset", 4)
+    jogo_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Jogo" / "JogoAsset.rbxmx", "JogoAsset", 4)
 
     rbxlx = f"""<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
   <External>null</External>
