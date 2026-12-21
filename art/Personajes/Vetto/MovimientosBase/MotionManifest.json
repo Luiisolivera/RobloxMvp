@@ -1,0 +1,320 @@
+{
+  "character": "Vetto",
+  "step": 1,
+  "scope": "Reusable miniboss base locomotion, mobility, and states (NO attacks)",
+  "profile": {
+    "name": "beast_brawler",
+    "speedScale": 1.0,
+    "leanBias": 2.0,
+    "crouchBias": 3.0,
+    "armSpread": 2.0,
+    "aggression": 1.15
+  },
+  "sourceBlend": "art/Personajes/Vetto/Vetto.blend",
+  "sourceSha256": "615401f7320e20862f45111a51c4aacc103437c785234366cb6690f937f7c86f",
+  "fps": 30,
+  "bones": 22,
+  "parents": {
+    "Root": null,
+    "Pelvis": "Root",
+    "Torso": "Pelvis",
+    "Head": "Torso",
+    "Mane": "Head",
+    "Mane.R": "Mane",
+    "Mane.L": "Mane",
+    "UpperArm.R": "Torso",
+    "Forearm.R": "UpperArm.R",
+    "Hand.R": "Forearm.R",
+    "UpperArm.L": "Torso",
+    "Forearm.L": "UpperArm.L",
+    "Hand.L": "Forearm.L",
+    "Tabard": "Pelvis",
+    "Drape.R": "Pelvis",
+    "Thigh.R": "Pelvis",
+    "Shin.R": "Thigh.R",
+    "Foot.R": "Shin.R",
+    "Drape.L": "Pelvis",
+    "Thigh.L": "Pelvis",
+    "Shin.L": "Thigh.L",
+    "Foot.L": "Shin.L"
+  },
+  "fxAnchors": [
+    "FX_Fist.L",
+    "FX_Fist.R",
+    "FX_Foot.L",
+    "FX_Foot.R",
+    "FX_Torso"
+  ],
+  "vertices": 8411,
+  "triangles": 15750,
+  "signatureAttacksReserved": [],
+  "clips": {
+    "Idle_Combat": {
+      "category": "Locomotion",
+      "priority": "Idle",
+      "looped": true,
+      "frames": 97,
+      "durationSeconds": 3.2,
+      "events": [],
+      "sampleFrame": 24,
+      "description": "Guardia bestial asimétrica con respiración marcada y acecho.",
+      "file": "Animaciones/Idle_Combat.fbx"
+    },
+    "Walk_Stalk": {
+      "category": "Locomotion",
+      "priority": "Movement",
+      "looped": true,
+      "frames": 41,
+      "durationSeconds": 1.3333,
+      "events": [
+        {
+          "frame": 1,
+          "name": "StepL"
+        },
+        {
+          "frame": 21,
+          "name": "StepR"
+        }
+      ],
+      "sampleFrame": 10,
+      "description": "Acecho pesado con contra-rotación de hombros y guardia activa.",
+      "file": "Animaciones/Walk_Stalk.fbx"
+    },
+    "Run_Predator": {
+      "category": "Locomotion",
+      "priority": "Movement",
+      "looped": true,
+      "frames": 25,
+      "durationSeconds": 0.8,
+      "events": [
+        {
+          "frame": 1,
+          "name": "StepL"
+        },
+        {
+          "frame": 13,
+          "name": "StepR"
+        }
+      ],
+      "sampleFrame": 7,
+      "description": "Carrera depredadora inclinada hacia delante con fase corta de vuelo.",
+      "file": "Animaciones/Run_Predator.fbx"
+    },
+    "Strafe_Left": {
+      "category": "Locomotion",
+      "priority": "Movement",
+      "looped": true,
+      "frames": 31,
+      "durationSeconds": 1.0,
+      "events": [
+        {
+          "frame": 1,
+          "name": "StepL"
+        },
+        {
+          "frame": 16,
+          "name": "StepR"
+        }
+      ],
+      "sampleFrame": 8,
+      "description": "Desplazamiento lateral izquierdo rodeando al jugador sin bajar la guardia.",
+      "file": "Animaciones/Strafe_Left.fbx"
+    },
+    "Strafe_Right": {
+      "category": "Locomotion",
+      "priority": "Movement",
+      "looped": true,
+      "frames": 31,
+      "durationSeconds": 1.0,
+      "events": [
+        {
+          "frame": 1,
+          "name": "StepR"
+        },
+        {
+          "frame": 16,
+          "name": "StepL"
+        }
+      ],
+      "sampleFrame": 8,
+      "description": "Desplazamiento lateral derecho simétrico manteniendo frente y guardia.",
+      "file": "Animaciones/Strafe_Right.fbx"
+    },
+    "Dash_Burst": {
+      "category": "Mobility",
+      "priority": "Action",
+      "looped": false,
+      "frames": 31,
+      "durationSeconds": 1.0,
+      "events": [
+        {
+          "frame": 3,
+          "name": "Anticipate"
+        },
+        {
+          "frame": 7,
+          "name": "Burst"
+        },
+        {
+          "frame": 19,
+          "name": "Brake"
+        }
+      ],
+      "sampleFrame": 13,
+      "description": "Impulso explosivo frontal (no ataque) para cerrar distancia.",
+      "file": "Animaciones/Dash_Burst.fbx"
+    },
+    "Backstep_Evade": {
+      "category": "Mobility",
+      "priority": "Action",
+      "looped": false,
+      "frames": 27,
+      "durationSeconds": 0.8667,
+      "events": [
+        {
+          "frame": 5,
+          "name": "Leap"
+        },
+        {
+          "frame": 17,
+          "name": "Land"
+        }
+      ],
+      "sampleFrame": 11,
+      "description": "Salto táctico hacia atrás en guardia defensiva.",
+      "file": "Animaciones/Backstep_Evade.fbx"
+    },
+    "Turn_Left": {
+      "category": "Mobility",
+      "priority": "Movement",
+      "looped": false,
+      "frames": 19,
+      "durationSeconds": 0.6,
+      "events": [
+        {
+          "frame": 6,
+          "name": "Pivot"
+        },
+        {
+          "frame": 13,
+          "name": "Plant"
+        }
+      ],
+      "sampleFrame": 9,
+      "description": "Giro de combate 90° a la izquierda con cambio de peso.",
+      "file": "Animaciones/Turn_Left.fbx"
+    },
+    "Turn_Right": {
+      "category": "Mobility",
+      "priority": "Movement",
+      "looped": false,
+      "frames": 19,
+      "durationSeconds": 0.6,
+      "events": [
+        {
+          "frame": 6,
+          "name": "Pivot"
+        },
+        {
+          "frame": 13,
+          "name": "Plant"
+        }
+      ],
+      "sampleFrame": 9,
+      "description": "Giro de combate 90° a la derecha con cambio de peso.",
+      "file": "Animaciones/Turn_Right.fbx"
+    },
+    "Hit_PoiseFlinch": {
+      "category": "State",
+      "priority": "Action2",
+      "looped": false,
+      "frames": 23,
+      "durationSeconds": 0.7333,
+      "events": [
+        {
+          "frame": 4,
+          "name": "Impact"
+        },
+        {
+          "frame": 14,
+          "name": "Recover"
+        }
+      ],
+      "sampleFrame": 5,
+      "description": "Estremecimiento seco con aplomo/armadura sin perder la base.",
+      "file": "Animaciones/Hit_PoiseFlinch.fbx"
+    },
+    "Stagger_Knee": {
+      "category": "State",
+      "priority": "Action3",
+      "looped": false,
+      "frames": 69,
+      "durationSeconds": 2.2667,
+      "events": [
+        {
+          "frame": 16,
+          "name": "KneeDrop"
+        },
+        {
+          "frame": 20,
+          "name": "Vulnerable"
+        },
+        {
+          "frame": 50,
+          "name": "RecoverStart"
+        }
+      ],
+      "sampleFrame": 32,
+      "description": "Caída sobre rodilla derecha en estado vulnerable con respiración pesada.",
+      "file": "Animaciones/Stagger_Knee.fbx"
+    },
+    "Roar_Enrage": {
+      "category": "State",
+      "priority": "Action3",
+      "looped": false,
+      "frames": 55,
+      "durationSeconds": 1.8,
+      "events": [
+        {
+          "frame": 8,
+          "name": "Inhale"
+        },
+        {
+          "frame": 18,
+          "name": "RoarPeak"
+        },
+        {
+          "frame": 42,
+          "name": "Settle"
+        }
+      ],
+      "sampleFrame": 22,
+      "description": "Rugido de fase/aggro abriendo pecho y brazos (no ataque).",
+      "file": "Animaciones/Roar_Enrage.fbx"
+    },
+    "Death_Collapse": {
+      "category": "State",
+      "priority": "Action4",
+      "looped": false,
+      "frames": 73,
+      "durationSeconds": 2.4,
+      "events": [
+        {
+          "frame": 22,
+          "name": "Kneel"
+        },
+        {
+          "frame": 46,
+          "name": "GroundImpact"
+        },
+        {
+          "frame": 60,
+          "name": "Rest"
+        }
+      ],
+      "sampleFrame": 58,
+      "description": "Derrota con peso: cae de rodillas y se desploma hacia delante.",
+      "file": "Animaciones/Death_Collapse.fbx"
+    }
+  }
+}

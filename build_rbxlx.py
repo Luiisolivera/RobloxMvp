@@ -9,6 +9,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent
+SHARED_STRINGS: dict[str, str] = {}
 
 
 def cdata(text: str) -> str:
@@ -85,9 +86,30 @@ def render_module_dir(dir_path: Path, indent: int = 6) -> str:
 
 def render_rbxmx_item(rbxmx_path: Path, target_name: str, indent: int = 4) -> str:
     root = ET.parse(rbxmx_path).getroot()
+    # Las referencias SharedString dependen de la tabla situada al final del
+    # archivo de origen. Los valores vacíos corresponden a propiedades
+    # predeterminadas y se omiten para que Studio no busque un hash sin datos.
+    local_strings = {
+        entry.get("md5"): "".join((entry.text or "").split())
+        for entry in root.findall("./SharedStrings/SharedString")
+    }
     item = root.find("Item")
     if item is None:
         raise ValueError(f"No se encontró elemento <Item> raíz en {rbxmx_path}")
+    for properties in item.iter("Properties"):
+        for prop in list(properties):
+            if prop.tag != "SharedString":
+                continue
+            digest = (prop.text or "").strip()
+            if digest not in local_strings:
+                raise ValueError(f"SharedString sin definición en {rbxmx_path}: {digest}")
+            value = local_strings[digest]
+            if not value:
+                properties.remove(prop)
+            else:
+                if digest in SHARED_STRINGS and SHARED_STRINGS[digest] != value:
+                    raise ValueError(f"SharedString incompatible: {digest}")
+                SHARED_STRINGS[digest] = value
     props = item.find("Properties")
     if props is None:
         props = ET.SubElement(item, "Properties")
@@ -170,6 +192,7 @@ def render_directory(dir_path: Path, indent: int = 6, exclude_names: set[str] | 
 
 
 def build() -> None:
+    SHARED_STRINGS.clear()
     shared_xml = render_directory(ROOT / "src" / "shared", 6)
     server_xml = render_directory(ROOT / "src" / "server", 6)
     client_xml = render_directory(ROOT / "src" / "client", 8)
@@ -205,6 +228,11 @@ def build() -> None:
             wrap_asset_folder("Bosses", assets_bosses_xml),
         ]
     )
+
+    gallery_xml = render_rbxmx_item(ROOT / "art/Galeria/GaleriaModelos.rbxmx", "GaleriaModelos", 4)
+    vetto_xml = render_rbxmx_item(ROOT / "art/Personajes/Vetto/VettoRig.rbxmx", "VettoRig", 4)
+    pain_xml = render_rbxmx_item(ROOT / "art/Pain/Pain.rbxmx", "PainAsset", 4)
+    jogo_xml = render_rbxmx_item(ROOT / "art/Personajes/Jogo/JogoAsset.rbxmx", "JogoAsset", 4)
 
     rbxlx = f"""<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
   <External>null</External>
@@ -243,12 +271,16 @@ def build() -> None:
     </Item>
 {reposo_xml}
 {ataques_xml}
+{gallery_xml}
   </Item>
   <Item class="ServerStorage">
     <Properties>
       <string name="Name">ServerStorage</string>
     </Properties>
 {boss_reloj_asset_xml}
+{vetto_xml}
+{pain_xml}
+{jogo_xml}
   </Item>
   <Item class="ServerScriptService">
     <Properties>
@@ -279,6 +311,12 @@ def build() -> None:
   </Item>
 </roblox>
 """
+
+    if SHARED_STRINGS:
+        table = ET.Element("SharedStrings")
+        for digest, value in SHARED_STRINGS.items():
+            ET.SubElement(table, "SharedString", {"md5": digest}).text = value
+        rbxlx = rbxlx.replace("</roblox>", ET.tostring(table, encoding="unicode") + "\n</roblox>")
 
     out_path = ROOT / "SalvandoDimensiones_Offline.rbxlx"
     out_path.write_text(rbxlx, encoding="utf-8")

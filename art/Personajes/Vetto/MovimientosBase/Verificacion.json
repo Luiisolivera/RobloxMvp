@@ -1,0 +1,170 @@
+{
+  "Vetto_MovimientosBase": {
+    "frames": 1,
+    "maxError": 3.3940973480639514e-06,
+    "loopError": null,
+    "floor": [
+      -8.482545581500744e-07,
+      -8.482545581500744e-07
+    ],
+    "height": 10.0,
+    "bones": 22,
+    "triangles": 15750
+  },
+  "Idle_Combat": {
+    "frames": 97,
+    "maxError": 4.629850991477724e-06,
+    "loopError": 0.0,
+    "floor": [
+      -1.6992185010167304e-06,
+      1.613260110389092e-06
+    ],
+    "height": 9.946629524230957,
+    "bones": 22,
+    "triangles": 15750
+  },
+  "Walk_Stalk": {
+    "frames": 41,
+    "maxError": 5.004749709769385e-06,
+    "loopError": 0.0,
+    "floor": [
+      -1.0975595614581835e-06,
+      1.5670127595512895e-06
+    ],
+    "height": 9.943205833435059,
+    "bones": 22,
+    "triangles": 15750
+  },
+  "Run_Predator": {
+    "frames": 25,
+    "maxError": 4.89339254272636e-06,
+    "loopError": 0.0,
+    "floor": [
+      2.1734541633122717e-07,
+      0.2198772132396698
+    ],
+    "height": 9.866408348083496,
+    "bones": 22,
+    "triangles": 15750
+  },
+  "Strafe_Left": {
+    "frames": 31,
+    "maxError": 4.2073288568644784e-06,
+    "loopError": 0.0,
+    "floor": [
+      -1.3020062397117727e-06,
+      1.127969426306663e-06
+    ],
+    "height": 9.747836112976074,
+    "bones": 22,
+    "triangles": 15750
+  },
+  "Strafe_Right": {
+    "frames": 31,
+    "maxError": 4.2073288568644784e-06,
+    "loopError": 0.0,
+    "floor": [
+      -1.2714477861663909e-06,
+      1.0055462098534917e-06
+    ],
+    "height": 9.750821113586426,
+    "bones": 22,
+    "triangles": 15750
+  },
+  "Dash_Burst": {
+    "frames": 31,
+    "maxError": 4.630977855413221e-06,
+    "loopError": null,
+    "floor": [
+      -1.5768050616316032e-06,
+      0.35999953746795654
+    ],
+    "height": 9.897843360900879,
+    "bones": 22,
+    "triangles": 15750
+  },
+  "Backstep_Evade": {
+    "frames": 27,
+    "maxError": 4.939999143971363e-06,
+    "loopError": null,
+    "floor": [
+      -1.6064284409367247e-06,
+      0.4400005042552948
+    ],
+    "height": 11.031599998474121,
+    "bones": 22,
+    "triangles": 15750
+  },
+  "Turn_Left": {
+    "frames": 19,
+    "maxError": 4.396221356728347e-06,
+    "loopError": null,
+    "floor": [
+      -9.397512030773214e-07,
+      0.06000124290585518
+    ],
+    "height": 9.897843360900879,
+    "bones": 22,
+    "triangles": 15750
+  },
+  "Turn_Right": {
+    "frames": 19,
+    "maxError": 4.910786174150417e-06,
+    "loopError": null,
+    "floor": [
+      -9.397512030773214e-07,
+      0.06000038608908653
+    ],
+    "height": 9.997252464294434,
+    "bones": 22,
+    "triangles": 15750
+  },
+  "Hit_PoiseFlinch": {
+    "frames": 23,
+    "maxError": 5.713347036362393e-06,
+    "loopError": null,
+    "floor": [
+      -1.7657715716268285e-06,
+      7.051035026961472e-07
+    ],
+    "height": 10.070837020874023,
+    "bones": 22,
+    "triangles": 15750
+  },
+  "Stagger_Knee": {
+    "frames": 69,
+    "maxError": 4.399856607051333e-06,
+    "loopError": null,
+    "floor": [
+      -1.5690665122747305e-06,
+      2.5778490453376435e-06
+    ],
+    "height": 10.069621086120605,
+    "bones": 22,
+    "triangles": 15750
+  },
+  "Roar_Enrage": {
+    "frames": 55,
+    "maxError": 5.589186912402511e-06,
+    "loopError": null,
+    "floor": [
+      -1.3208915561335743e-06,
+      1.6287291373373591e-06
+    ],
+    "height": 10.104787826538086,
+    "bones": 22,
+    "triangles": 15750
+  },
+  "Death_Collapse": {
+    "frames": 73,
+    "maxError": 7.152557373046875e-06,
+    "loopError": null,
+    "floor": [
+      -3.1115444016904803e-06,
+      1.5082695199453156e-06
+    ],
+    "height": 10.072904586791992,
+    "bones": 22,
+    "triangles": 15750
+  }
+}
