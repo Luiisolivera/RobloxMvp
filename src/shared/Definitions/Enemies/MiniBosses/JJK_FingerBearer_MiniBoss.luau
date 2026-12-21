@@ -12,6 +12,7 @@ local JJK_FingerBearer_MiniBoss: Types.EnemyArchetypeDef = {
 	TemplateName = "CommonEnemy",
 	BaseHealth = 320,
 	BaseDamage = 22,
+	DamageType = "Special",
 	WalkSpeed = 15,
 	AttackRange = 8.0,
 	AttackCooldown = 1.3,

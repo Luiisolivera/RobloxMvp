@@ -1,17 +1,24 @@
+--!strict
 -- Script de servidor dentro del Model. La copia en ServerScriptService es la plantilla.
-local boss = script.Parent
+local boss: Instance = script.Parent :: Instance
 if not boss:IsA("Model") then return end
 local Players = game:GetService("Players")
+-- Este script se clona en el jefe, fuera de la carpeta de servicios.
+local CombatUtil = require(game:GetService("ServerScriptService").Server.Services.Combat.CombatUtil)
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-local C = require(boss:WaitForChild("Settings"))
-local root, hum = boss.PrimaryPart, boss:WaitForChild("Humanoid")
+type Settings = typeof(require(game:GetService("ServerScriptService").Server.Enemies.Megicula.Settings))
+local C: Settings = (require :: any)(boss:WaitForChild("Settings"))
+type Target = { root: BasePart, hum: Humanoid }
+local root = assert(boss.PrimaryPart, "Falta la raíz de Megicula")
+local hum = boss:WaitForChild("Humanoid") :: Humanoid
+local hoverPoint = root:WaitForChild("Hover") :: Attachment
 local V = Vector3.new
 local y = Vector3.yAxis
 local purple, red = Color3.fromHex("C837FF"), Color3.fromHex("FF1E56")
 local alive = true
-local slowed = {}
-local function restore(h)
+local slowed: { [Humanoid]: number } = {}
+local function restore(h: Humanoid)
 	if h.Parent then
 		h:SetAttribute("CurseSlow", nil)
 		if typeof(slowed[h]) == "number" then h.WalkSpeed = slowed[h] end
@@ -21,9 +28,9 @@ end
 local function clearSlow()
 	for h in slowed do restore(h) end
 end
-local function params(excludeCharacters)
+local function params(excludeCharacters: boolean)
 	local p = RaycastParams.new()
-	local list = {boss}
+	local list: { Instance } = {boss}
 	if excludeCharacters then
 		for _,player in Players:GetPlayers() do
 			if player.Character then table.insert(list,player.Character) end
@@ -33,34 +40,34 @@ local function params(excludeCharacters)
 	p.RespectCanCollide = excludeCharacters
 	return p
 end
-local function ground(pos)
+local function ground(pos: Vector3): Vector3
 	local hit = workspace:Raycast(pos+y*8,-y*96,params(true))
 	return if hit then hit.Position else pos
 end
 local center = ground(root.Position)
 boss:SetAttribute("FloorY",center.Y)
-local arena = boss:GetAttribute("ArenaCenter") or center
-local function flat(v) return V(v.X,0,v.Z) end
-local function targets()
-	local list={}
+local arena = (boss:GetAttribute("ArenaCenter") :: Vector3?) or center
+local function flat(v: Vector3) return V(v.X,0,v.Z) end
+local function targets(): { Target }
+	local list: { Target } = {}
 	for _,player in Players:GetPlayers() do
 		local char=player.Character
 		local r=char and char:FindFirstChild("HumanoidRootPart")
 		local h=char and char:FindFirstChildOfClass("Humanoid")
-		if h and r and h.Health>0 and not char:FindFirstChildOfClass("ForceField")
+		if char and h and r and r:IsA("BasePart") and h.Health>0 and not char:FindFirstChildOfClass("ForceField")
 			and (not boss:GetAttribute("RunOnly") or player:GetAttribute("InDungeon"))
 			and flat(r.Position-arena).Magnitude<=C.ArenaRadius and math.abs(r.Position.Y-arena.Y)<32 then
 			table.insert(list,{root=r,hum=h})
 		end
 	end
-	table.sort(list,function(a,b) return (a.root.Position-root.Position).Magnitude < (b.root.Position-root.Position).Magnitude end)
+	table.sort(list,function(a: Target,b: Target) return (a.root.Position-root.Position).Magnitude < (b.root.Position-root.Position).Magnitude end)
 	return list
 end
 local height=6.23 -- borde inferior de las botas respecto al centro
 local hover=Instance.new("AlignPosition")
 hover.Name="Levitation"
 hover.Mode=Enum.PositionAlignmentMode.OneAttachment
-hover.Attachment0=root.Hover
+hover.Attachment0=hoverPoint
 hover.MaxForce=1e7
 hover.Responsiveness=45
 hover.ApplyAtCenterOfMass=true
@@ -69,7 +76,7 @@ hover.Parent=root
 local turn=Instance.new("AlignOrientation")
 turn.Name="Facing"
 turn.Mode=Enum.OrientationAlignmentMode.OneAttachment
-turn.Attachment0=root.Hover
+turn.Attachment0=hoverPoint
 turn.MaxTorque=1e7
 turn.MaxAngularVelocity=3
 turn.Responsiveness=10
@@ -81,7 +88,7 @@ local idleStart=workspace:GetServerTimeNow()
 boss:SetAttribute("IdleStart",idleStart)
 local freezeUntil=0
 local locked=false
-local function windup(sweep)
+local function windup(sweep: boolean)
 	local now=workspace:GetServerTimeNow()
 	if freezeUntil>0 then idleStart+=0.8 end
 	freezeUntil=now+0.8
@@ -93,7 +100,7 @@ end
 local effects=Instance.new("Folder")
 effects.Name="AttackEffects"
 effects.Parent=boss
-local function part(name,pos,color)
+local function part(name: string, pos: Vector3, color: Color3)
 	local p=Instance.new("Part")
 	p.Name=name
 	p.Anchored=true
@@ -107,7 +114,7 @@ local function part(name,pos,color)
 	return p
 end
 -- Todos los Attachments del aviso residen en una única pieza anclada sobre el suelo.
-local function outline(name,pos,points,color,closed)
+local function outline(name: string, pos: Vector3, points: {Vector3}, color: Color3, closed: boolean)
 	local anchor=part(name,pos+y*0.13,color)
 	anchor.Transparency=1
 	local first,previous
@@ -117,7 +124,7 @@ local function outline(name,pos,points,color,closed)
 		a.Position=point
 		a.Parent=anchor
 		first=first or a
-		local function edge(from,to)
+		local function edge(from: Attachment, to: Attachment)
 			local beam=Instance.new("Beam")
 			beam.Attachment0,beam.Attachment1=from,to
 			beam.FaceCamera=true
@@ -128,16 +135,16 @@ local function outline(name,pos,points,color,closed)
 			beam.Parent=anchor
 		end
 		if previous then edge(previous,a) end
-		if closed and i==#points then edge(a,first) end
+		if closed and first and i==#points then edge(a,first) end
 		previous=a
 	end
 	return anchor
 end
-local function pause(seconds)
+local function pause(seconds: number)
 	task.wait(seconds)
 	return alive and boss.Parent and hum.Health>0
 end
-local function zone(target)
+local function zone(target: Target)
 	local pos=ground(target.root.Position)
 	local disk=part("DecadentWorld",pos+y*0.21,Color3.fromHex("8A2BE2"))
 	disk.Material=Enum.Material.SmoothPlastic
@@ -171,7 +178,7 @@ local function zone(target)
 					t.hum.WalkSpeed=math.min(t.hum.WalkSpeed,C.SlowSpeed)
 					t.hum:SetAttribute("CurseSlow",C.SlowSpeed)
 				end
-				if elapsed>=nextTick then t.hum:TakeDamage(C.ZoneDamage) end
+				if elapsed>=nextTick then CombatUtil.ApplyEnemyDamage(t.hum, C.ZoneDamage, "Special") end
 			end
 		end
 		for h in slowed do if not inside[h] then restore(h) end end
@@ -184,7 +191,7 @@ local function zone(target)
 end
 
 local debris=game:GetService("Debris")
-local function bolt(start,dir)
+local function bolt(start: Vector3, dir: Vector3)
 	local shot=part("CurseBolt",start,purple)
 	shot.Shape=Enum.PartType.Ball
 	shot.Size=V(1.2,1.2,2.5)
@@ -217,7 +224,7 @@ local function bolt(start,dir)
 		if hit then
 			for _,t in targets() do
 				if t.root.Parent and hit.Instance:IsDescendantOf(t.root.Parent) then
-					t.hum:TakeDamage(C.ShotDamage)
+					CombatUtil.ApplyEnemyDamage(t.hum, C.ShotDamage, "Special")
 					break
 				end
 			end
@@ -232,8 +239,8 @@ local function bolt(start,dir)
 	debris:AddItem(shot,0.4)
 end
 
-local function swarm(target)
-	local start=root.Cast.WorldPosition
+local function swarm(target: Target)
+	local start=(root:FindFirstChild("Cast") :: Attachment).WorldPosition
 	local delta=target.root.Position-start
 	if delta.Magnitude<0.1 then return end
 	local markers={}
@@ -251,7 +258,7 @@ local function swarm(target)
 end
 
 local facing=CFrame.identity
-local function wings(target)
+local function wings(target: Target)
 	local delta=flat(target.root.Position-center)
 	local dir=if delta.Magnitude>0.01 then delta.Unit else flat(root.CFrame.LookVector).Unit
 	facing=CFrame.lookAt(Vector3.zero,dir)
@@ -274,13 +281,13 @@ local function wings(target)
 			push.ForceLimitsEnabled=false
 			push.Parent=anchor
 			debris:AddItem(anchor,C.PushDuration)
-			t.hum:TakeDamage(C.WingDamage)
+			CombatUtil.ApplyEnemyDamage(t.hum, C.WingDamage, "Physical")
 		end
 	end
 	marker:Destroy()
 end
 
-local currentTarget=nil
+local currentTarget: Target? = nil
 local acc=1
 local heartbeat=RunService.Heartbeat:Connect(function(dt)
 	local now=workspace:GetServerTimeNow()
@@ -320,7 +327,9 @@ boss.Destroying:Connect(stop)
 hum.Died:Connect(function()
 	stop()
 	root.Anchored=true
-	root.Death.Burst:Emit(75)
+	local death = root:FindFirstChild("Death")
+	local burst = death and death:FindFirstChild("Burst")
+	if burst and burst:IsA("ParticleEmitter") then burst:Emit(75) end
 	for _,p in boss:GetChildren() do
 		if p:IsA("BasePart") then
 			p.CanQuery=false

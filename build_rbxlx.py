@@ -9,6 +9,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent
+SHARED_STRINGS: dict[str, str] = {}
 
 
 def cdata(text: str) -> str:
@@ -85,9 +86,30 @@ def render_module_dir(dir_path: Path, indent: int = 6) -> str:
 
 def render_rbxmx_item(rbxmx_path: Path, target_name: str, indent: int = 4) -> str:
     root = ET.parse(rbxmx_path).getroot()
+    # Las referencias SharedString dependen de la tabla situada al final del
+    # archivo de origen. Los valores vacíos corresponden a propiedades
+    # predeterminadas y se omiten para que Studio no busque un hash sin datos.
+    local_strings = {
+        entry.get("md5"): "".join((entry.text or "").split())
+        for entry in root.findall("./SharedStrings/SharedString")
+    }
     item = root.find("Item")
     if item is None:
         raise ValueError(f"No se encontró elemento <Item> raíz en {rbxmx_path}")
+    for properties in item.iter("Properties"):
+        for prop in list(properties):
+            if prop.tag != "SharedString":
+                continue
+            digest = (prop.text or "").strip()
+            if digest not in local_strings:
+                raise ValueError(f"SharedString sin definición en {rbxmx_path}: {digest}")
+            value = local_strings[digest]
+            if not value:
+                properties.remove(prop)
+            else:
+                if digest in SHARED_STRINGS and SHARED_STRINGS[digest] != value:
+                    raise ValueError(f"SharedString incompatible: {digest}")
+                SHARED_STRINGS[digest] = value
     props = item.find("Properties")
     if props is None:
         props = ET.SubElement(item, "Properties")
@@ -97,6 +119,46 @@ def render_rbxmx_item(rbxmx_path: Path, target_name: str, indent: int = 4) -> st
     name_prop.text = target_name
     pad = " " * indent
     return pad + ET.tostring(item, encoding="unicode")
+
+
+def render_asset_directory(
+    dir_path: Path,
+    indent: int = 8,
+    exclude_names: set[str] | None = None,
+) -> str:
+    """Incrusta recursivamente carpetas y modelos .rbxmx dentro de ReplicatedStorage.Assets."""
+    if not dir_path.is_dir():
+        return ""
+
+    pad = " " * indent
+    items: list[str] = []
+    excluded = exclude_names or set()
+
+    for entry in sorted(dir_path.iterdir(), key=lambda p: (p.is_file(), p.name.lower())):
+        if entry.name.startswith(".") or entry.name in excluded:
+            continue
+
+        if entry.is_dir():
+            children_xml = render_asset_directory(entry, indent + 2)
+            children_block = f"{children_xml}\n" if children_xml else ""
+            items.append(
+                f'{pad}<Item class="Folder">\n'
+                f"{pad}  <Properties>\n"
+                f'{pad}    <string name="Name">{entry.name}</string>\n'
+                f"{pad}  </Properties>\n"
+                f"{children_block}{pad}</Item>"
+            )
+        elif entry.is_file():
+            suffix = entry.suffix.lower()
+            if suffix == ".rbxmx":
+                items.append(render_rbxmx_item(entry, entry.stem, indent))
+            elif suffix == ".rbxm":
+                print(
+                    f"AVISO: {entry.relative_to(ROOT)} es binario (.rbxm); "
+                    "Rojo lo sincroniza pero build_rbxlx.py solo incrusta .rbxmx."
+                )
+
+    return "\n".join(items)
 
 
 def render_directory(dir_path: Path, indent: int = 6, exclude_names: set[str] | None = None) -> str:
@@ -130,6 +192,7 @@ def render_directory(dir_path: Path, indent: int = 6, exclude_names: set[str] | 
 
 
 def build() -> None:
+    SHARED_STRINGS.clear()
     shared_xml = render_directory(ROOT / "src" / "shared", 6)
     server_xml = render_directory(ROOT / "src" / "server", 6)
     client_xml = render_directory(ROOT / "src" / "client", 8)
@@ -139,9 +202,56 @@ def build() -> None:
             render_module_dir(ROOT / "vendor" / "roblox" / "CameraShaker", 6),
         ]
     )
-    reposo_xml = render_rbxmx_item(ROOT / "art" / "BossReloj" / "ReposoBossReloj.rbxmx", "ReposoBossReloj", 4)
-    ataques_xml = render_rbxmx_item(ROOT / "art" / "BossReloj" / "AtaquesBossReloj.rbxmx", "AtaquesBossReloj", 4)
-    boss_reloj_asset_xml = render_rbxmx_item(ROOT / "art" / "BossReloj" / "BossReloj.rbxmx", "BossRelojAsset", 4)
+    assets_characters_xml = render_asset_directory(ROOT / "art" / "Characters", 8)
+    assets_skins_xml = render_asset_directory(ROOT / "art" / "Skins", 8)
+    assets_enemies_xml = render_asset_directory(ROOT / "art" / "Enemies", 8)
+    assets_bosses_xml = render_asset_directory(
+        ROOT / "art" / "Bosses",
+        8,
+        {"BossReloj", "Vetto", "Pain", "Jogo", "DemonioBlanco", "Sukuna", "Madara", "Fana"},
+    )
+    reposo_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "ReposoBossReloj.rbxmx", "ReposoBossReloj", 4)
+    ataques_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "AtaquesBossReloj.rbxmx", "AtaquesBossReloj", 4)
+    boss_reloj_asset_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "BossReloj.rbxmx", "BossRelojAsset", 4)
+
+    def wrap_asset_folder(name: str, body: str) -> str:
+        body_block = f"{body}\n" if body else ""
+        return (
+            f'      <Item class="Folder">\n'
+            f"        <Properties>\n"
+            f'          <string name="Name">{name}</string>\n'
+            f"        </Properties>\n"
+            f"{body_block}      </Item>"
+        )
+
+    assets_children_xml = "\n".join(
+        [
+            wrap_asset_folder("Characters", assets_characters_xml),
+            wrap_asset_folder("Skins", assets_skins_xml),
+            wrap_asset_folder("Enemies", assets_enemies_xml),
+            wrap_asset_folder("Bosses", assets_bosses_xml),
+        ]
+    )
+
+    gallery_items_xml = "\n".join(
+        [
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "DemonioBlanco" / "DemonioBlancoMeshData.rbxmx", "DemonioBlanco", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Sukuna" / "SukunaMeshData.rbxmx", "Sukuna", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Madara" / "MadaraMeshData.rbxmx", "Madara", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Fana" / "FanaMeshData.rbxmx", "Fana", 6),
+        ]
+    )
+    gallery_xml = (
+        '    <Item class="Folder">\n'
+        "      <Properties>\n"
+        '        <string name="Name">GalleryModels</string>\n'
+        "      </Properties>\n"
+        f"{gallery_items_xml}\n"
+        "    </Item>"
+    )
+    vetto_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Vetto" / "VettoRig.rbxmx", "VettoRig", 4)
+    pain_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Pain" / "Pain.rbxmx", "PainAsset", 4)
+    jogo_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Jogo" / "JogoAsset.rbxmx", "JogoAsset", 4)
 
     rbxlx = f"""<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
   <External>null</External>
@@ -164,6 +274,7 @@ def build() -> None:
       <Properties>
         <string name="Name">Assets</string>
       </Properties>
+{assets_children_xml}
     </Item>
     <Item class="Folder">
       <Properties>
@@ -179,12 +290,16 @@ def build() -> None:
     </Item>
 {reposo_xml}
 {ataques_xml}
+{gallery_xml}
   </Item>
   <Item class="ServerStorage">
     <Properties>
       <string name="Name">ServerStorage</string>
     </Properties>
 {boss_reloj_asset_xml}
+{vetto_xml}
+{pain_xml}
+{jogo_xml}
   </Item>
   <Item class="ServerScriptService">
     <Properties>
@@ -215,6 +330,12 @@ def build() -> None:
   </Item>
 </roblox>
 """
+
+    if SHARED_STRINGS:
+        table = ET.Element("SharedStrings")
+        for digest, value in SHARED_STRINGS.items():
+            ET.SubElement(table, "SharedString", {"md5": digest}).text = value
+        rbxlx = rbxlx.replace("</roblox>", ET.tostring(table, encoding="unicode") + "\n</roblox>")
 
     out_path = ROOT / "SalvandoDimensiones_Offline.rbxlx"
     out_path.write_text(rbxlx, encoding="utf-8")

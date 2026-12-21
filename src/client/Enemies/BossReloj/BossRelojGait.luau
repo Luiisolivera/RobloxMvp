@@ -1,3 +1,4 @@
+--!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Walk = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Configs"):WaitForChild("BossRelojConfig")).Walk
 local spr = require(ReplicatedStorage:WaitForChild("ThirdParty"):WaitForChild("spr"))

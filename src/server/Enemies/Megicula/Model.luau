@@ -1,3 +1,4 @@
+--!strict
 -- La figura mira hacia -Z. Todas las coordenadas se definen en reposo.
 local settings = require(script.Parent.Settings)
 local Model = {}

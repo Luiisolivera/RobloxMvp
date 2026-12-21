@@ -12,6 +12,7 @@ local JJK_KingOfCurses_Boss: Types.EnemyArchetypeDef = {
 	TemplateName = "VorakProcedural",
 	BaseHealth = 1800,
 	BaseDamage = 35,
+	DamageType = "Physical",
 	WalkSpeed = 16.5,
 	AttackRange = 25.0,
 	AttackCooldown = 3.4,

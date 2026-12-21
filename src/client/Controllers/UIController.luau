@@ -12,6 +12,7 @@
 --   - `StyleSheet` con tokens de diseño (`StyleRule`, `StyleDerive`, `StyleLink`) y `GuiButton.Activated`.
 -- Propietario: Rol 4 (UI, Cámara, VFX, Animación y Audio) en coordinación con Rol 2.
 
+local localPlayer = game:GetService("Players").LocalPlayer
 local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -26,6 +27,7 @@ local Skins = require(Shared:WaitForChild("Definitions"):WaitForChild("Skins"))
 local Items = require(Shared:WaitForChild("Definitions"):WaitForChild("Items"))
 local Augments = require(Shared:WaitForChild("Definitions"):WaitForChild("Augments"))
 local Universes = require(Shared:WaitForChild("Definitions"):WaitForChild("Universes"))
+local RoguelikeConfig = require(Shared:WaitForChild("Configs"):WaitForChild("RoguelikeConfig"))
 
 local MinimapController = require(script.Parent:WaitForChild("MinimapController"))
 
@@ -56,11 +58,13 @@ export type UICallbacks = {
 	OnCastClicked: (slot: CastIntentSlot) -> (),
 	OnRankUpClicked: (slot: Types.UpgradableSlot) -> (),
 	OnBuyItem: (itemId: string) -> (),
+	OnRerollShop: (() -> ())?,
 	OnNextRound: () -> (),
 	OnLeavePreview: () -> (),
 	OnSelectCharacter: (characterId: string) -> (),
 	OnSelectSkin: ((skinId: string) -> ())?,
 	OnSelectUniverse: ((universeId: string) -> ())?,
+	OnConfirmRiftEntry: ((universeId: string, characterId: string, skinId: string, arcId: string?, difficultyId: string?) -> ())?,
 	OnCycleVision: (() -> string)?,
 	OnToggleSprint: () -> boolean,
 }
@@ -85,6 +89,9 @@ type SkillWidgetRefs = {
 export type HUDHandle = {
 	IsModalOpen: () -> boolean,
 	IsHoldingMobileAttack: () -> boolean,
+	OpenRiftSelector: (payload: { [string]: any }?) -> (),
+	OpenMerchantShop: (offer: Types.ShopOfferState?) -> (),
+	CloseMerchantShop: () -> (),
 	ToggleMinimapExpanded: () -> (),
 	SetVisionButtonText: (label: string) -> (),
 	SetSprinting: (enabled: boolean) -> (),
@@ -94,11 +101,18 @@ export type HUDHandle = {
 	UpdateFrame: (hp: number, maxHp: number, mana: number, maxMana: number, localRoot: BasePart?) -> (),
 }
 
-local ANIME_SHOP_ORDER = {
-	"ODM_Gear_SNK",
-	"SenzuBean_DB",
-	"CursedFinger_JJK",
-	"FourLeafBookmark_BC",
+local EXTRA_LIFE_ITEM_ID = "ExtraLife"
+
+local RARITY_COLORS: { [string]: Color3 } = {
+	Common = Color3.fromRGB(130, 200, 235),
+	Rare = Color3.fromRGB(105, 160, 255),
+	Epic = Color3.fromRGB(220, 115, 255),
+}
+
+local RARITY_LABELS: { [string]: string } = {
+	Common = "COMÚN",
+	Rare = "RARO",
+	Epic = "ÉPICO",
 }
 
 -- Construye dinámicamente la lista de héroes jugables desde Definitions/Characters (cualquier héroe con KitModule)
@@ -210,6 +224,12 @@ local function attachDesignStyleSheet(screenGui: ScreenGui)
 	end)
 end
 
+local function getDisplayRank(ability: Types.AbilityDef, rank: number, hero: Types.HeroSnapshot?): Types.AbilityRankDef
+	return AbilityMath.GetEffectiveRank(ability, rank, function(id: string): boolean
+		return hero ~= nil and table.find(hero.Augments, id) ~= nil
+	end)
+end
+
 local function formatTooltip(
 	charDef: Types.CharacterDef,
 	level: number,
@@ -218,8 +238,10 @@ local function formatTooltip(
 	slotKey: string,
 	rank: number,
 	isTouch: boolean,
-	hasDashItem: boolean
+	hasDashItem: boolean,
+	hero: Types.HeroSnapshot?
 ): (string, string)
+	local stance = if hero then hero.WeaponStance else nil
 	if slotKey == "ItemDash" then
 		return if isTouch then "Impulso 3D [Botón DASH]" else "Impulso 3D [LeftShift]",
 			if hasDashItem
@@ -228,12 +250,24 @@ local function formatTooltip(
 	end
 
 	if slotKey == "BasicAttack" then
-		local basic = AbilityMath.GetBasicAttack(charDef)
-		local dmg = AbilityMath.ComputeDamage(charDef, level, basic.Damage, damageMult)
-		local cd = AbilityMath.ComputeCooldown(basic.Cooldown, cooldownMult)
+		local basic = AbilityMath.GetBasicAttack(charDef, stance)
+		local dmgType = AbilityMath.GetBasicAttackDamageType(basic)
+		local dmgTypeLabel = if dmgType == "Physical" then "Físico" else "Especial"
+		local dmg = AbilityMath.ComputeDamage(charDef, level, basic.Damage, damageMult, dmgType)
+		if charDef.Id == "JJK_Vessel" then
+			local bonus = (localPlayer:GetAttribute("VesselPowerBonus") :: number?) or 0
+			local passiveRank = if hero then hero.AbilityRanks.Passive or 0 else 0
+			local ratio = 1
+			if stance == "Possessed" and passiveRank > 0 then
+				local passive = AbilityMath.GetAbility(charDef, "Passive", stance)
+				ratio = AbilityMath.GetRankDef(passive, passiveRank).AttackRatio or 1
+			end
+			dmg = math.floor(dmg * (1 + bonus) * ratio + 0.5)
+		end
+		local cd = AbilityMath.ComputeBasicAttackCooldown(charDef, level, basic.Cooldown, 1, cooldownMult)
 		local inputHint = if isTouch then "[Mantener ATQ]" else "[Click Izquierdo]"
 		if charDef.Id == "BC_AntiMagic" then
-			return string.format("%s %s", basic.Name, inputHint),
+			return string.format("%s %s [%s]", basic.Name, inputHint, dmgTypeLabel),
 				string.format(
 					"Cuerpo a cuerpo por defecto (tajo amplio de espada). Usa Cambio de Arma para alternar a ráfagas a distancia de menor daño.\nDaño CaC: %d  |  Enfriamiento: %.2fs  |  Alcance CaC: %d",
 					dmg,
@@ -241,7 +275,7 @@ local function formatTooltip(
 					basic.Range
 				)
 		end
-		return string.format("%s %s", basic.Name, inputHint),
+		return string.format("%s %s [%s]", basic.Name, inputHint, dmgTypeLabel),
 			string.format(
 				"Ataque básico sin coste de maná.\nDaño: %d  |  Enfriamiento: %.2fs  |  Alcance: %d",
 				dmg,
@@ -251,10 +285,10 @@ local function formatTooltip(
 	end
 
 	local upSlot = slotKey :: Types.UpgradableSlot
-	local ability = AbilityMath.GetAbility(charDef, upSlot)
+	local ability = AbilityMath.GetAbility(charDef, upSlot, stance)
 	local maxRank = AbilityMath.GetMaxRank(ability)
 	local previewRank = math.max(1, rank)
-	local rd = AbilityMath.GetRankDef(ability, previewRank)
+	local rd = getDisplayRank(ability, previewRank, hero)
 
 	local header = string.format(
 		"%s  (Rango %d / %d)%s",
@@ -265,8 +299,29 @@ local function formatTooltip(
 	)
 
 	local stats: { string } = {}
+	local abilityDmgType = AbilityMath.GetAbilityDamageType(ability)
+	local abilityDmgTypeLabel = if abilityDmgType == "Physical" then "Físico" else "Especial"
+	if rd.Damage or rd.BurstDamage or rd.AttackRatio then
+		table.insert(stats, string.format("Tipo: %s", abilityDmgTypeLabel))
+	end
+	if rd.AttackRatio then
+		local label = if rd.EchoDelay then "Por impacto" else "Daño"
+		table.insert(stats, string.format("%s %.2f%% del ataque", label, rd.AttackRatio * 100))
+	end
+	if rd.EchoMultiplier then
+		table.insert(stats, string.format("Segundo golpe +%.0f%%", (rd.EchoMultiplier - 1) * 100))
+	end
+	if rd.ProcChance then
+		table.insert(stats, string.format("Probabilidad %.1f%%", rd.ProcChance * 100))
+	end
+	if rd.DefenseBoost then
+		table.insert(stats, string.format("Defensa +%.1f%%", rd.DefenseBoost * 100))
+	end
+	if rd.ManaRegenBoost then
+		table.insert(stats, string.format("Regeneración de maná +%.0f%%", rd.ManaRegenBoost * 100))
+	end
 	if rd.Damage then
-		local scaled = AbilityMath.ComputeDamage(charDef, level, rd.Damage, damageMult)
+		local scaled = AbilityMath.ComputeDamage(charDef, level, rd.Damage, damageMult, abilityDmgType)
 		local label = if rd.Duration and rd.TickInterval then "DPS" else "Daño"
 		table.insert(stats, string.format("%s: %d", label, scaled))
 	end
@@ -287,7 +342,13 @@ local function formatTooltip(
 		local cloneHit = math.max(
 			1,
 			math.floor(
-				AbilityMath.ComputeDamage(charDef, level, basic.Damage, damageMult) * (rd.CloneDamageRatio or 0.2) + 0.5
+				AbilityMath.ComputeDamage(
+					charDef,
+					level,
+					basic.Damage,
+					damageMult,
+					AbilityMath.GetBasicAttackDamageType(basic)
+				) * (rd.CloneDamageRatio or 0.2) + 0.5
 			)
 		)
 		local cloneHp = math.max(
@@ -309,7 +370,7 @@ local function formatTooltip(
 		table.insert(stats, string.format("Incapacitación: %.1fs (Común/Élite)", rd.StunDuration))
 	end
 	if rd.BurstCount and rd.BurstDamage then
-		local burstScaled = AbilityMath.ComputeDamage(charDef, level, rd.BurstDamage, damageMult)
+		local burstScaled = AbilityMath.ComputeDamage(charDef, level, rd.BurstDamage, damageMult, abilityDmgType)
 		table.insert(stats, string.format("Ráfaga a distancia: %dx%d daño", rd.BurstCount, burstScaled))
 	end
 	if rd.PullSpeed then
@@ -382,7 +443,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	leaveSize.MinSize = Vector2.new(150, 46)
 	leaveSize.MaxSize = Vector2.new(280, 46)
 	leaveSize.Parent = leavePreviewBtn
-	leavePreviewBtn.Activated:Connect(callbacks.OnLeavePreview)
+	leavePreviewBtn.Activated:Connect(function() callbacks.OnLeavePreview() end)
 
 	-- Estado reactivo del cliente
 	local currentCharId = Config.Hero.DefaultCharacterId
@@ -395,6 +456,9 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	local currentPhase = "Lobby"
 	local currentGold = 0
 	local currentFragments = 0
+	local currentExtraLives = 0
+	local currentShopOffer: Types.ShopOfferState? = nil
+	local merchantOpen = false
 	local currentEquippedItems: { string } = {}
 	local cooldowns: { [string]: { EndsAt: number, Duration: number } } = {}
 
@@ -406,6 +470,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	-- Cache de enteros para no reasignar Text cada fotograma si HP/Maná no cambiaron (`roblox-ui` Performance)
 	local lastDispHp = -1
 	local lastDispMaxHp = -1
+	local lastDispShield = -1
 	local lastDispMana = -1
 	local lastDispMaxMana = -1
 
@@ -514,11 +579,11 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	local minimap = MinimapController.Mount(rightCluster)
 	minimap.Container.LayoutOrder = 1
 
-	-- Tarjeta compacta de Oro / Fragmentos debajo del minimapa
+	-- Tarjeta compacta de Oro / Fragmentos / Vidas Extra debajo del minimapa
 	local currencyFrame = Instance.new("Frame")
 	currencyFrame.Name = "CurrencyCard"
 	currencyFrame.LayoutOrder = 2
-	currencyFrame.Size = UDim2.fromOffset(178, 46)
+	currencyFrame.Size = UDim2.fromOffset(178, 62)
 	currencyFrame.BackgroundColor3 = T.PanelBackground
 	currencyFrame.BackgroundTransparency = 0.16
 	currencyFrame.BorderSizePixel = 0
@@ -527,7 +592,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	addStroke(currencyFrame, Color3.fromRGB(70, 65, 110), 1, 0.5)
 
 	local goldLabel = Instance.new("TextLabel")
-	goldLabel.Size = UDim2.new(1, -12, 0.5, 0)
+	goldLabel.Size = UDim2.new(1, -12, 0.34, 0)
 	goldLabel.Position = UDim2.fromOffset(8, 2)
 	goldLabel.BackgroundTransparency = 1
 	goldLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -538,8 +603,8 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	goldLabel.Parent = currencyFrame
 
 	local fragLabel = Instance.new("TextLabel")
-	fragLabel.Size = UDim2.new(1, -12, 0.5, 0)
-	fragLabel.Position = UDim2.new(0, 8, 0.5, -1)
+	fragLabel.Size = UDim2.new(1, -12, 0.33, 0)
+	fragLabel.Position = UDim2.new(0, 8, 0.33, 0)
 	fragLabel.BackgroundTransparency = 1
 	fragLabel.TextXAlignment = Enum.TextXAlignment.Left
 	fragLabel.Text = "Fragmentos: 0"
@@ -547,6 +612,19 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	fragLabel.Font = Enum.Font.GothamBold
 	fragLabel.TextSize = 12
 	fragLabel.Parent = currencyFrame
+
+	local livesLabel = Instance.new("TextLabel")
+	livesLabel.Name = "ExtraLivesLabel"
+	livesLabel.Size = UDim2.new(1, -12, 0.33, 0)
+	livesLabel.Position = UDim2.new(0, 8, 0.66, -1)
+	livesLabel.BackgroundTransparency = 1
+	livesLabel.TextXAlignment = Enum.TextXAlignment.Left
+	livesLabel.Text = "Vidas Extra: 0"
+	livesLabel.TextColor3 = Color3.fromRGB(255, 125, 155)
+	livesLabel.Font = Enum.Font.GothamBold
+	livesLabel.TextSize = 12
+	livesLabel.Visible = false
+	livesLabel.Parent = currencyFrame
 
 	-- Botón multiplataforma de Visión / Zoom de cámara (útil tanto en Celular como en PC)
 	local visionBtn = Instance.new("TextButton")
@@ -589,7 +667,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	end
 
 	--------------------------------------------------------------------
-	-- 3. COLUMNA SUPERIOR IZQUIERDA: ESTADO MÓVIL + SELECTOR DE HÉROE EN LOBBY
+	-- 3. COLUMNA SUPERIOR IZQUIERDA: ESTADO MÓVIL
 	--------------------------------------------------------------------
 	local leftCluster = Instance.new("Frame")
 	leftCluster.Name = "TopLeftCluster"
@@ -707,211 +785,6 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	mobXpFill.Parent = mobXpBg
 	addCorner(mobXpFill, 3)
 
-	-- Selector de Héroe en el Lobby (usa UIListLayout + AutomaticSize + botones >= 40-44px)
-	local selectorFrame = Instance.new("Frame")
-	selectorFrame.Name = "LobbyHeroSelector"
-	selectorFrame.LayoutOrder = 2
-	selectorFrame.Size = UDim2.fromOffset(214, 0)
-	selectorFrame.AutomaticSize = Enum.AutomaticSize.Y
-	selectorFrame.BackgroundColor3 = T.PanelBackground
-	selectorFrame.BackgroundTransparency = 0.15
-	selectorFrame.BorderSizePixel = 0
-	selectorFrame.Parent = leftCluster
-	addCorner(selectorFrame, 10)
-	addStroke(selectorFrame, T.AccentPrimary, 1, 0.45)
-	addPadding(selectorFrame, 7, 8, 8, 8)
-
-	local selectorList = Instance.new("UIListLayout")
-	selectorList.FillDirection = Enum.FillDirection.Vertical
-	selectorList.SortOrder = Enum.SortOrder.LayoutOrder
-	selectorList.Padding = UDim.new(0, 5)
-	selectorList.Parent = selectorFrame
-
-	local selectorTitle = Instance.new("TextLabel")
-	selectorTitle.LayoutOrder = 1
-	selectorTitle.Size = UDim2.new(1, 0, 0, 18)
-	selectorTitle.BackgroundTransparency = 1
-	selectorTitle.TextXAlignment = Enum.TextXAlignment.Left
-	selectorTitle.Text = "ELEGIR HÉROE (Lobby)"
-	selectorTitle.TextColor3 = Color3.fromRGB(220, 210, 255)
-	selectorTitle.Font = Enum.Font.GothamBold
-	selectorTitle.TextSize = 12
-	selectorTitle.Parent = selectorFrame
-
-	local heroSelectBtns: { [string]: TextButton } = {}
-	for idx, heroId in ipairs(PLAYABLE_HERO_ORDER) do
-		local hDef = Characters[heroId]
-		if hDef then
-			local btn = Instance.new("TextButton")
-			btn.Name = "Select_" .. heroId
-			btn.LayoutOrder = idx + 1
-			btn.Size = UDim2.new(1, 0, 0, 40)
-			btn.BackgroundColor3 = T.CardBackground
-			btn.BorderSizePixel = 0
-			btn.Text = hDef.Name
-			btn.TextColor3 = Color3.fromRGB(245, 245, 255)
-			btn.Font = Enum.Font.GothamBold
-			btn.TextSize = 13
-			btn.Selectable = true
-			btn.Parent = selectorFrame
-			btn:AddTag("HudInteractive")
-			addCorner(btn, 8)
-
-			local bScale = Instance.new("UIScale")
-			bScale.Parent = btn
-
-			btn.Activated:Connect(function()
-				pulseScale(bScale)
-				callbacks.OnSelectCharacter(heroId)
-			end)
-			heroSelectBtns[heroId] = btn
-		end
-	end
-
-	-- Selector de Skin en el Lobby (se actualiza según el héroe seleccionado)
-	local skinSelectorFrame = Instance.new("Frame")
-	skinSelectorFrame.Name = "LobbySkinSelector"
-	skinSelectorFrame.LayoutOrder = 3
-	skinSelectorFrame.Size = UDim2.fromOffset(214, 0)
-	skinSelectorFrame.AutomaticSize = Enum.AutomaticSize.Y
-	skinSelectorFrame.BackgroundColor3 = T.PanelBackground
-	skinSelectorFrame.BackgroundTransparency = 0.15
-	skinSelectorFrame.BorderSizePixel = 0
-	skinSelectorFrame.Parent = leftCluster
-	addCorner(skinSelectorFrame, 10)
-	addStroke(skinSelectorFrame, T.AccentCyan, 1, 0.45)
-	addPadding(skinSelectorFrame, 7, 8, 8, 8)
-
-	local skinSelectorList = Instance.new("UIListLayout")
-	skinSelectorList.FillDirection = Enum.FillDirection.Vertical
-	skinSelectorList.SortOrder = Enum.SortOrder.LayoutOrder
-	skinSelectorList.Padding = UDim.new(0, 5)
-	skinSelectorList.Parent = skinSelectorFrame
-
-	local skinSelectorTitle = Instance.new("TextLabel")
-	skinSelectorTitle.LayoutOrder = 1
-	skinSelectorTitle.Size = UDim2.new(1, 0, 0, 18)
-	skinSelectorTitle.BackgroundTransparency = 1
-	skinSelectorTitle.TextXAlignment = Enum.TextXAlignment.Left
-	skinSelectorTitle.Text = "SKIN DEL HÉROE"
-	skinSelectorTitle.TextColor3 = Color3.fromRGB(185, 240, 255)
-	skinSelectorTitle.Font = Enum.Font.GothamBold
-	skinSelectorTitle.TextSize = 12
-	skinSelectorTitle.Parent = skinSelectorFrame
-
-	local skinSelectBtns: { [string]: { Button: TextButton, Label: string } } = {}
-	local builtSkinsForHeroId = ""
-
-	local function rebuildSkinSelector(heroId: string)
-		builtSkinsForHeroId = heroId
-		for _, entry in pairs(skinSelectBtns) do
-			entry.Button:Destroy()
-		end
-		table.clear(skinSelectBtns)
-
-		local heroSkins = Skins.GetForCharacter(heroId)
-		local options: { { Id: string, Label: string } } = {
-			{ Id = "", Label = "Aspecto Base" },
-		}
-		for _, sDef in ipairs(heroSkins) do
-			table.insert(options, { Id = sDef.Id, Label = sDef.Name })
-		end
-
-		for idx, opt in ipairs(options) do
-			local btn = Instance.new("TextButton")
-			btn.Name = "SelectSkin_" .. (if opt.Id == "" then "Base" else opt.Id)
-			btn.LayoutOrder = idx + 1
-			btn.Size = UDim2.new(1, 0, 0, 34)
-			btn.BackgroundColor3 = T.CardBackground
-			btn.BorderSizePixel = 0
-			btn.Text = opt.Label
-			btn.TextColor3 = Color3.fromRGB(245, 245, 255)
-			btn.Font = Enum.Font.GothamBold
-			btn.TextSize = 12
-			btn.Selectable = true
-			btn.Parent = skinSelectorFrame
-			btn:AddTag("HudInteractive")
-			addCorner(btn, 8)
-
-			local bScale = Instance.new("UIScale")
-			bScale.Parent = btn
-
-			btn.Activated:Connect(function()
-				pulseScale(bScale)
-				if callbacks.OnSelectSkin then
-					callbacks.OnSelectSkin(opt.Id)
-				end
-			end)
-			skinSelectBtns[opt.Id] = { Button = btn, Label = opt.Label }
-		end
-	end
-
-	rebuildSkinSelector(currentCharId)
-
-	-- Selector de Universo en el Lobby (elige mapa/dimensión antes de cruzar la Grieta)
-	local universeSelectorFrame = Instance.new("Frame")
-	universeSelectorFrame.Name = "LobbyUniverseSelector"
-	universeSelectorFrame.LayoutOrder = 4
-	universeSelectorFrame.Size = UDim2.fromOffset(214, 0)
-	universeSelectorFrame.AutomaticSize = Enum.AutomaticSize.Y
-	universeSelectorFrame.BackgroundColor3 = T.PanelBackground
-	universeSelectorFrame.BackgroundTransparency = 0.15
-	universeSelectorFrame.BorderSizePixel = 0
-	universeSelectorFrame.Parent = leftCluster
-	addCorner(universeSelectorFrame, 10)
-	addStroke(universeSelectorFrame, T.AccentBlue, 1, 0.45)
-	addPadding(universeSelectorFrame, 7, 8, 8, 8)
-
-	local universeSelectorList = Instance.new("UIListLayout")
-	universeSelectorList.FillDirection = Enum.FillDirection.Vertical
-	universeSelectorList.SortOrder = Enum.SortOrder.LayoutOrder
-	universeSelectorList.Padding = UDim.new(0, 5)
-	universeSelectorList.Parent = universeSelectorFrame
-
-	local universeSelectorTitle = Instance.new("TextLabel")
-	universeSelectorTitle.LayoutOrder = 1
-	universeSelectorTitle.Size = UDim2.new(1, 0, 0, 18)
-	universeSelectorTitle.BackgroundTransparency = 1
-	universeSelectorTitle.TextXAlignment = Enum.TextXAlignment.Left
-	universeSelectorTitle.Text = "ELEGIR UNIVERSO (Lobby)"
-	universeSelectorTitle.TextColor3 = Color3.fromRGB(185, 225, 255)
-	universeSelectorTitle.Font = Enum.Font.GothamBold
-	universeSelectorTitle.TextSize = 12
-	universeSelectorTitle.Parent = universeSelectorFrame
-
-	local universeSelectBtns: { [string]: TextButton } = {}
-	for idx, universeId in ipairs(PLAYABLE_UNIVERSE_ORDER) do
-		local uDef = Universes[universeId]
-		if uDef then
-			local btn = Instance.new("TextButton")
-			btn.Name = "SelectUniverse_" .. universeId
-			btn.LayoutOrder = idx + 1
-			btn.Size = UDim2.new(1, 0, 0, 36)
-			btn.BackgroundColor3 = T.CardBackground
-			btn.BorderSizePixel = 0
-			btn.Text = uDef.DisplayName
-			btn.TextColor3 = Color3.fromRGB(245, 245, 255)
-			btn.Font = Enum.Font.GothamBold
-			btn.TextSize = 12
-			btn.TextTruncate = Enum.TextTruncate.AtEnd
-			btn.Selectable = true
-			btn.Parent = universeSelectorFrame
-			btn:AddTag("HudInteractive")
-			addCorner(btn, 8)
-
-			local bScale = Instance.new("UIScale")
-			bScale.Parent = btn
-
-			btn.Activated:Connect(function()
-				pulseScale(bScale)
-				if callbacks.OnSelectUniverse then
-					callbacks.OnSelectUniverse(universeId)
-				end
-			end)
-			universeSelectBtns[universeId] = btn
-		end
-	end
-
 	--------------------------------------------------------------------
 	-- 4. TOOLTIP FLOTANTE COMPARTIDO (PC Hover + Móvil modo Inspector '?')
 	--------------------------------------------------------------------
@@ -987,7 +860,8 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			hoveredSlot,
 			rank,
 			isCompactMobile,
-			hasDashEquipped()
+			hasDashEquipped(),
+			currentHero
 		)
 		tooltipTitle.Text = title
 		tooltipBody.Text = body
@@ -1677,40 +1551,78 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	end
 
 	--------------------------------------------------------------------
-	-- 7. TIENDA ENTRE SALAS RESPONSIVA (Scale + UISizeConstraint + ScrollingFrame)
+	-- 7. TIENDA DEL MERCADER DIMENSIONAL (Opción B — se abre con [E])
 	--------------------------------------------------------------------
 	local shopFrame = Instance.new("Frame")
 	shopFrame.Name = "ShopPanel"
 	shopFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 	shopFrame.Position = UDim2.fromScale(0.5, 0.5)
-	shopFrame.Size = UDim2.fromScale(0.88, 0.86)
+	shopFrame.Size = UDim2.fromScale(0.90, 0.86)
 	shopFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 32)
-	shopFrame.BackgroundTransparency = 0.04
+	shopFrame.BackgroundTransparency = 0.03
 	shopFrame.BorderSizePixel = 0
 	shopFrame.Visible = false
 	shopFrame.ZIndex = 20
 	shopFrame.Parent = safeRoot
 	addCorner(shopFrame, 14)
 	addStroke(shopFrame, T.UpgradeGold, 1.5, 0.35)
-	addSizeConstraint(shopFrame, 300, 250, 720, 430)
+	addSizeConstraint(shopFrame, 300, 260, 760, 450)
 	addPadding(shopFrame, 10, 10, 14, 14)
 
+	local shopHeader = Instance.new("Frame")
+	shopHeader.Name = "ShopHeader"
+	shopHeader.Size = UDim2.new(1, 0, 0, 28)
+	shopHeader.BackgroundTransparency = 1
+	shopHeader.ZIndex = 21
+	shopHeader.Parent = shopFrame
+
 	local shopTitle = Instance.new("TextLabel")
-	shopTitle.Size = UDim2.new(1, 0, 0, 26)
+	shopTitle.Size = UDim2.new(1, -150, 1, 0)
 	shopTitle.BackgroundTransparency = 1
-	shopTitle.Text = "TIENDA ENTRE SALAS — Aumentos e Ítems Anime"
+	shopTitle.TextXAlignment = Enum.TextXAlignment.Left
+	shopTitle.Text = "MERCADER DIMENSIONAL — Stock Aleatorio"
 	shopTitle.TextColor3 = Color3.fromRGB(255, 220, 100)
 	shopTitle.Font = Enum.Font.GothamBold
 	shopTitle.TextSize = 15
 	shopTitle.TextTruncate = Enum.TextTruncate.AtEnd
 	shopTitle.ZIndex = 21
-	shopTitle.Parent = shopFrame
+	shopTitle.Parent = shopHeader
 
-	-- Cuerpo central desplazable verticalmente para que en celulares de poca altura nunca se corte nada
+	local shopGoldLbl = Instance.new("TextLabel")
+	shopGoldLbl.Name = "ShopGoldLabel"
+	shopGoldLbl.AnchorPoint = Vector2.new(1, 0.5)
+	shopGoldLbl.Position = UDim2.new(1, -38, 0.5, 0)
+	shopGoldLbl.Size = UDim2.fromOffset(105, 24)
+	shopGoldLbl.BackgroundTransparency = 1
+	shopGoldLbl.TextXAlignment = Enum.TextXAlignment.Right
+	shopGoldLbl.Text = "Oro: 0"
+	shopGoldLbl.TextColor3 = T.GoldText
+	shopGoldLbl.Font = Enum.Font.GothamBold
+	shopGoldLbl.TextSize = 13
+	shopGoldLbl.ZIndex = 21
+	shopGoldLbl.Parent = shopHeader
+
+	local closeShopTopBtn = Instance.new("TextButton")
+	closeShopTopBtn.Name = "CloseShopBtn"
+	closeShopTopBtn.AnchorPoint = Vector2.new(1, 0.5)
+	closeShopTopBtn.Position = UDim2.new(1, 0, 0.5, 0)
+	closeShopTopBtn.Size = UDim2.fromOffset(30, 26)
+	closeShopTopBtn.BackgroundColor3 = Color3.fromRGB(58, 36, 48)
+	closeShopTopBtn.BorderSizePixel = 0
+	closeShopTopBtn.Text = "✕"
+	closeShopTopBtn.TextColor3 = Color3.fromRGB(255, 220, 225)
+	closeShopTopBtn.Font = Enum.Font.GothamBold
+	closeShopTopBtn.TextSize = 13
+	closeShopTopBtn.ZIndex = 22
+	closeShopTopBtn.Selectable = true
+	closeShopTopBtn.Parent = shopHeader
+	addCorner(closeShopTopBtn, 7)
+
+	-- Cuerpo central desplazable verticalmente para pantallas pequeñas
 	local shopBodyScroll = Instance.new("ScrollingFrame")
 	shopBodyScroll.Name = "ShopBodyScroll"
-	shopBodyScroll.Position = UDim2.fromOffset(0, 30)
-	shopBodyScroll.Size = UDim2.new(1, 0, 1, -78)
+	shopBodyScroll.Position = UDim2.fromOffset(0, 34)
+	shopBodyScroll.Size = UDim2.new(1, 0, 1, -86)
 	shopBodyScroll.BackgroundTransparency = 1
 	shopBodyScroll.BorderSizePixel = 0
 	shopBodyScroll.ScrollBarThickness = 5
@@ -1723,7 +1635,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	local shopBodyList = Instance.new("UIListLayout")
 	shopBodyList.FillDirection = Enum.FillDirection.Vertical
 	shopBodyList.SortOrder = Enum.SortOrder.LayoutOrder
-	shopBodyList.Padding = UDim.new(0, 6)
+	shopBodyList.Padding = UDim.new(0, 7)
 	shopBodyList.Parent = shopBodyScroll
 
 	local augSectionLbl = Instance.new("TextLabel")
@@ -1731,22 +1643,18 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	augSectionLbl.Size = UDim2.new(1, 0, 0, 18)
 	augSectionLbl.BackgroundTransparency = 1
 	augSectionLbl.TextXAlignment = Enum.TextXAlignment.Left
-	augSectionLbl.Text = "AUMENTOS EXCLUSIVOS DEL HÉROE (Compra única por run)"
+	augSectionLbl.Text = "ESPECIALES DE LA FASE — Aumento Aleatorio y Vida Extra"
 	augSectionLbl.TextColor3 = Color3.fromRGB(195, 155, 255)
 	augSectionLbl.Font = Enum.Font.GothamBold
 	augSectionLbl.TextSize = 12
 	augSectionLbl.ZIndex = 21
 	augSectionLbl.Parent = shopBodyScroll
 
-	local augmentsContainer = Instance.new("ScrollingFrame")
+	local augmentsContainer = Instance.new("Frame")
+	augmentsContainer.Name = "SpecialsRow"
 	augmentsContainer.LayoutOrder = 2
-	augmentsContainer.Size = UDim2.new(1, 0, 0, 122)
+	augmentsContainer.Size = UDim2.new(1, 0, 0, 118)
 	augmentsContainer.BackgroundTransparency = 1
-	augmentsContainer.BorderSizePixel = 0
-	augmentsContainer.ScrollBarThickness = 4
-	augmentsContainer.ScrollingDirection = Enum.ScrollingDirection.X
-	augmentsContainer.AutomaticCanvasSize = Enum.AutomaticSize.X
-	augmentsContainer.CanvasSize = UDim2.new()
 	augmentsContainer.ZIndex = 21
 	augmentsContainer.Parent = shopBodyScroll
 
@@ -1755,7 +1663,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	itemsSectionLbl.Size = UDim2.new(1, 0, 0, 18)
 	itemsSectionLbl.BackgroundTransparency = 1
 	itemsSectionLbl.TextXAlignment = Enum.TextXAlignment.Left
-	itemsSectionLbl.Text = "ÍTEMS ANIME UNIVERSALES (Equipo 3D habilita botón DASH / LeftShift)"
+	itemsSectionLbl.Text = "OBJETOS ALEATORIOS DE LA FASE (4 disponibles)"
 	itemsSectionLbl.TextColor3 = Color3.fromRGB(130, 220, 255)
 	itemsSectionLbl.Font = Enum.Font.GothamBold
 	itemsSectionLbl.TextSize = 12
@@ -1764,8 +1672,9 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	itemsSectionLbl.Parent = shopBodyScroll
 
 	local itemsContainer = Instance.new("ScrollingFrame")
+	itemsContainer.Name = "RandomItemsScroll"
 	itemsContainer.LayoutOrder = 4
-	itemsContainer.Size = UDim2.new(1, 0, 0, 122)
+	itemsContainer.Size = UDim2.new(1, 0, 0, 148)
 	itemsContainer.BackgroundTransparency = 1
 	itemsContainer.BorderSizePixel = 0
 	itemsContainer.ScrollBarThickness = 4
@@ -1775,37 +1684,115 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	itemsContainer.ZIndex = 21
 	itemsContainer.Parent = shopBodyScroll
 
+	local shopFooter = Instance.new("Frame")
+	shopFooter.Name = "ShopFooter"
+	shopFooter.AnchorPoint = Vector2.new(0.5, 1)
+	shopFooter.Position = UDim2.fromScale(0.5, 1)
+	shopFooter.Size = UDim2.new(1, 0, 0, 42)
+	shopFooter.BackgroundTransparency = 1
+	shopFooter.ZIndex = 22
+	shopFooter.Parent = shopFrame
+
+	local shopFooterLayout = Instance.new("UIListLayout")
+	shopFooterLayout.FillDirection = Enum.FillDirection.Horizontal
+	shopFooterLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	shopFooterLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	shopFooterLayout.Padding = UDim.new(0, 10)
+	shopFooterLayout.Parent = shopFooter
+
+	local closeShopBtn = Instance.new("TextButton")
+	closeShopBtn.Name = "CloseMerchantBtn"
+	closeShopBtn.Size = UDim2.new(0.22, 0, 0, 40)
+	closeShopBtn.BackgroundColor3 = Color3.fromRGB(54, 48, 72)
+	closeShopBtn.BorderSizePixel = 0
+	closeShopBtn.Text = "Cerrar"
+	closeShopBtn.TextColor3 = Color3.fromRGB(235, 232, 250)
+	closeShopBtn.Font = Enum.Font.GothamBold
+	closeShopBtn.TextSize = 13
+	closeShopBtn.ZIndex = 22
+	closeShopBtn.Selectable = true
+	closeShopBtn.Parent = shopFooter
+	addCorner(closeShopBtn, 9)
+	addSizeConstraint(closeShopBtn, 76, 38, 120, 42)
+
+	local rerollShopBtn = Instance.new("TextButton")
+	rerollShopBtn.Name = "RerollShopBtn"
+	rerollShopBtn.Size = UDim2.new(0.30, 0, 0, 40)
+	rerollShopBtn.BackgroundColor3 = Color3.fromRGB(78, 56, 128)
+	rerollShopBtn.BorderSizePixel = 0
+	rerollShopBtn.Text = "Reroll (35 Oro)"
+	rerollShopBtn.TextColor3 = Color3.fromRGB(245, 235, 255)
+	rerollShopBtn.Font = Enum.Font.GothamBold
+	rerollShopBtn.TextSize = 12
+	rerollShopBtn.ZIndex = 22
+	rerollShopBtn.Selectable = true
+	rerollShopBtn.Visible = false
+	rerollShopBtn.Parent = shopFooter
+	rerollShopBtn:AddTag("HudInteractive")
+	addCorner(rerollShopBtn, 9)
+	addSizeConstraint(rerollShopBtn, 110, 38, 185, 42)
+
 	local nextRoundBtn = Instance.new("TextButton")
 	nextRoundBtn.Name = "NextRoundBtn"
-	nextRoundBtn.AnchorPoint = Vector2.new(0.5, 1)
-	nextRoundBtn.Position = UDim2.fromScale(0.5, 1)
-	nextRoundBtn.Size = UDim2.new(0.65, 0, 0, 42)
+	nextRoundBtn.Size = UDim2.new(0.42, 0, 0, 40)
 	nextRoundBtn.BackgroundColor3 = Color3.fromRGB(55, 200, 130)
 	nextRoundBtn.BorderSizePixel = 0
-	nextRoundBtn.Text = "Cruzar a la Siguiente Sala  →"
+	nextRoundBtn.Text = "Siguiente Sala  →"
 	nextRoundBtn.TextColor3 = Color3.fromRGB(15, 25, 20)
 	nextRoundBtn.Font = Enum.Font.GothamBold
 	nextRoundBtn.TextSize = 14
 	nextRoundBtn.ZIndex = 22
 	nextRoundBtn.Selectable = true
-	nextRoundBtn.Parent = shopFrame
+	nextRoundBtn.Parent = shopFooter
 	nextRoundBtn:AddTag("NextRoundBtn")
 	addCorner(nextRoundBtn, 9)
-	addSizeConstraint(nextRoundBtn, 220, 40, 340, 44)
+	addSizeConstraint(nextRoundBtn, 145, 38, 280, 42)
+
+	local function closeMerchantPanel()
+		merchantOpen = false
+		shopFrame.Visible = false
+	end
+
+	closeShopTopBtn.Activated:Connect(closeMerchantPanel)
+	closeShopBtn.Activated:Connect(closeMerchantPanel)
+
+	rerollShopBtn.Activated:Connect(function()
+		if callbacks.OnRerollShop then
+			callbacks.OnRerollShop()
+		end
+	end)
 
 	nextRoundBtn.Activated:Connect(function()
+		closeMerchantPanel()
 		callbacks.OnNextRound()
 	end)
 
 	local function rebuildShopCards()
 		augmentsContainer:ClearAllChildren()
 		itemsContainer:ClearAllChildren()
+		shopGoldLbl.Text = "Oro: " .. tostring(currentGold)
+		if currentShopOffer and currentShopOffer.RerollCost ~= nil then
+			local left = currentShopOffer.RerollsRemaining or 0
+			local cost = currentShopOffer.RerollCost
+			rerollShopBtn.Visible = true
+			rerollShopBtn.Text = if left > 0
+				then string.format("Reroll (%d Oro) [%d]", cost, left)
+				else "Sin Rerolls"
+			local canReroll = left > 0 and currentGold >= cost
+			rerollShopBtn.Active = canReroll
+			rerollShopBtn.BackgroundColor3 = if canReroll
+				then Color3.fromRGB(88, 58, 148)
+				else Color3.fromRGB(48, 42, 62)
+		else
+			rerollShopBtn.Visible = false
+		end
 
-		local augLayout = Instance.new("UIListLayout")
-		augLayout.FillDirection = Enum.FillDirection.Horizontal
-		augLayout.SortOrder = Enum.SortOrder.LayoutOrder
-		augLayout.Padding = UDim.new(0, 10)
-		augLayout.Parent = augmentsContainer
+		local specialsLayout = Instance.new("UIListLayout")
+		specialsLayout.FillDirection = Enum.FillDirection.Horizontal
+		specialsLayout.HorizontalFlex = Enum.UIFlexAlignment.Fill
+		specialsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		specialsLayout.Padding = UDim.new(0, 10)
+		specialsLayout.Parent = augmentsContainer
 
 		local itemLayout = Instance.new("UIListLayout")
 		itemLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -1813,91 +1800,207 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		itemLayout.Padding = UDim.new(0, 10)
 		itemLayout.Parent = itemsContainer
 
-		local ownedAugments: { [string]: boolean } = {}
-		if currentHero then
-			for _, id in ipairs(currentHero.Augments) do
-				ownedAugments[id] = true
-			end
-		end
+		local offer = currentShopOffer
+		local purchasedKeys: { [string]: boolean } = if offer and offer.PurchasedKeys then offer.PurchasedKeys else {}
 
-		local augList = Augments.GetForCharacter(currentCharId)
-		for idx, aug in ipairs(augList) do
-			local owned = ownedAugments[aug.Id] == true
-			local canAfford = currentGold >= aug.ShopCostGold and not owned
-			local card = Instance.new("TextButton")
-			card.LayoutOrder = idx
-			card.Size = UDim2.new(0, 208, 1, -6)
-			card.BackgroundColor3 = if owned
+		-- Tarjeta 1: 1 Aumento aleatorio del héroe
+		local augId = if offer then offer.AugmentId else nil
+		local augDef = if typeof(augId) == "string" then Augments.ById[augId] else nil
+		local augCard = Instance.new("TextButton")
+		augCard.LayoutOrder = 1
+		augCard.Size = UDim2.new(0, 0, 1, 0)
+		augCard.BorderSizePixel = 0
+		augCard.Text = ""
+		augCard.ZIndex = 22
+		augCard.Parent = augmentsContainer
+		addCorner(augCard, 10)
+
+		if augDef then
+			local bought = purchasedKeys[augDef.Id] == true
+			local canAfford = currentGold >= augDef.ShopCostGold and not bought
+			augCard.BackgroundColor3 = if bought
 				then Color3.fromRGB(34, 56, 44)
-				elseif canAfford then Color3.fromRGB(44, 34, 68)
-				else Color3.fromRGB(28, 26, 40)
-			card.BorderSizePixel = 0
-			card.Text = ""
-			card.AutoButtonColor = canAfford
-			card.ZIndex = 22
-			card.Selectable = true
-			card.Parent = augmentsContainer
-			addCorner(card, 10)
-			addStroke(card, T.AccentPurple, 1, if owned then 0.15 else 0.5)
+				elseif canAfford then Color3.fromRGB(48, 34, 76)
+				else Color3.fromRGB(30, 26, 44)
+			augCard.AutoButtonColor = canAfford
+			augCard.Selectable = true
+			addStroke(augCard, T.AccentPurple, 1.4, if bought then 0.15 else 0.3)
+
+			local badge = Instance.new("TextLabel")
+			badge.Size = UDim2.new(1, -16, 0, 16)
+			badge.Position = UDim2.fromOffset(8, 6)
+			badge.BackgroundTransparency = 1
+			badge.TextXAlignment = Enum.TextXAlignment.Left
+			badge.Text = "AUMENTO DE HÉROE"
+			badge.TextColor3 = Color3.fromRGB(206, 162, 255)
+			badge.Font = Enum.Font.GothamBold
+			badge.TextSize = 10
+			badge.ZIndex = 23
+			badge.Parent = augCard
 
 			local t = Instance.new("TextLabel")
-			t.Size = UDim2.new(1, -14, 0, 22)
-			t.Position = UDim2.fromOffset(7, 5)
+			t.Size = UDim2.new(1, -16, 0, 20)
+			t.Position = UDim2.fromOffset(8, 22)
 			t.BackgroundTransparency = 1
-			t.Text = aug.Name
-			t.TextColor3 = Color3.fromRGB(245, 235, 255)
+			t.TextXAlignment = Enum.TextXAlignment.Left
+			t.Text = augDef.Name
+			t.TextColor3 = Color3.fromRGB(245, 238, 255)
 			t.Font = Enum.Font.GothamBold
 			t.TextSize = 13
 			t.TextTruncate = Enum.TextTruncate.AtEnd
 			t.ZIndex = 23
-			t.Parent = card
+			t.Parent = augCard
 
 			local d = Instance.new("TextLabel")
-			d.Size = UDim2.new(1, -16, 1, -54)
-			d.Position = UDim2.fromOffset(8, 28)
+			d.Size = UDim2.new(1, -16, 1, -68)
+			d.Position = UDim2.fromOffset(8, 44)
 			d.BackgroundTransparency = 1
-			d.Text = aug.Description
+			d.TextXAlignment = Enum.TextXAlignment.Left
+			d.TextYAlignment = Enum.TextYAlignment.Top
+			d.Text = augDef.Description
 			d.TextWrapped = true
-			d.TextColor3 = Color3.fromRGB(205, 205, 230)
+			d.TextColor3 = Color3.fromRGB(208, 205, 232)
 			d.Font = Enum.Font.Gotham
 			d.TextSize = 11
 			d.ZIndex = 23
-			d.Parent = card
+			d.Parent = augCard
 
 			local p = Instance.new("TextLabel")
 			p.AnchorPoint = Vector2.new(0.5, 1)
-			p.Position = UDim2.new(0.5, 0, 1, -5)
-			p.Size = UDim2.new(1, -14, 0, 20)
+			p.Position = UDim2.new(0.5, 0, 1, -6)
+			p.Size = UDim2.new(1, -16, 0, 20)
 			p.BackgroundTransparency = 1
-			p.Text = if owned then "ADQUIRIDO" else tostring(aug.ShopCostGold) .. " Oro"
-			p.TextColor3 = if owned then T.HealthFill else T.GoldText
+			p.TextXAlignment = Enum.TextXAlignment.Right
+			p.Text = if bought then "COMPRADO" else tostring(augDef.ShopCostGold) .. " Oro"
+			p.TextColor3 = if bought then T.HealthFill elseif canAfford then T.GoldText else Color3.fromRGB(165, 150, 125)
 			p.Font = Enum.Font.GothamBold
 			p.TextSize = 13
 			p.ZIndex = 23
-			p.Parent = card
+			p.Parent = augCard
 
-			if not owned then
-				card.Activated:Connect(function()
-					callbacks.OnBuyItem(aug.Id)
+			if not bought then
+				augCard.Activated:Connect(function()
+					callbacks.OnBuyItem(augDef.Id)
 				end)
 			end
+		else
+			augCard.BackgroundColor3 = Color3.fromRGB(28, 34, 38)
+			augCard.AutoButtonColor = false
+			augCard.Selectable = false
+			addStroke(augCard, Color3.fromRGB(80, 95, 105), 1, 0.5)
+
+			local emptyLbl = Instance.new("TextLabel")
+			emptyLbl.Size = UDim2.new(1, -16, 1, -12)
+			emptyLbl.Position = UDim2.fromOffset(8, 6)
+			emptyLbl.BackgroundTransparency = 1
+			emptyLbl.Text = "Todos los aumentos adquiridos"
+			emptyLbl.TextWrapped = true
+			emptyLbl.TextColor3 = Color3.fromRGB(165, 210, 185)
+			emptyLbl.Font = Enum.Font.GothamBold
+			emptyLbl.TextSize = 12
+			emptyLbl.ZIndex = 23
+			emptyLbl.Parent = augCard
 		end
 
-		for idx, itemId in ipairs(ANIME_SHOP_ORDER) do
+		-- Tarjeta 2: Vida Extra (Corazón Dimensional)
+		local extraCost = if offer then offer.ExtraLifeCost else 85
+		local curLives = if offer then offer.ExtraLives else currentExtraLives
+		local maxLives = if offer then offer.MaxExtraLives else 3
+		local atMaxLives = curLives >= maxLives
+		local canBuyLife = currentGold >= extraCost and not atMaxLives
+
+		local lifeCard = Instance.new("TextButton")
+		lifeCard.LayoutOrder = 2
+		lifeCard.Size = UDim2.new(0, 0, 1, 0)
+		lifeCard.BackgroundColor3 = if atMaxLives
+			then Color3.fromRGB(34, 52, 46)
+			elseif canBuyLife then Color3.fromRGB(64, 28, 44)
+			else Color3.fromRGB(34, 24, 32)
+		lifeCard.BorderSizePixel = 0
+		lifeCard.Text = ""
+		lifeCard.AutoButtonColor = canBuyLife
+		lifeCard.ZIndex = 22
+		lifeCard.Selectable = not atMaxLives
+		lifeCard.Parent = augmentsContainer
+		addCorner(lifeCard, 10)
+		addStroke(lifeCard, Color3.fromRGB(255, 105, 145), 1.4, if atMaxLives then 0.25 else 0.3)
+
+		local lifeBadge = Instance.new("TextLabel")
+		lifeBadge.Size = UDim2.new(1, -16, 0, 16)
+		lifeBadge.Position = UDim2.fromOffset(8, 6)
+		lifeBadge.BackgroundTransparency = 1
+		lifeBadge.TextXAlignment = Enum.TextXAlignment.Left
+		lifeBadge.Text = string.format("RESURRECCIÓN  ·  %d / %d", curLives, maxLives)
+		lifeBadge.TextColor3 = Color3.fromRGB(255, 155, 185)
+		lifeBadge.Font = Enum.Font.GothamBold
+		lifeBadge.TextSize = 10
+		lifeBadge.ZIndex = 23
+		lifeBadge.Parent = lifeCard
+
+		local lifeTitle = Instance.new("TextLabel")
+		lifeTitle.Size = UDim2.new(1, -16, 0, 20)
+		lifeTitle.Position = UDim2.fromOffset(8, 22)
+		lifeTitle.BackgroundTransparency = 1
+		lifeTitle.TextXAlignment = Enum.TextXAlignment.Left
+		lifeTitle.Text = "Vida Extra (Corazón Dimensional)"
+		lifeTitle.TextColor3 = Color3.fromRGB(255, 238, 244)
+		lifeTitle.Font = Enum.Font.GothamBold
+		lifeTitle.TextSize = 13
+		lifeTitle.TextTruncate = Enum.TextTruncate.AtEnd
+		lifeTitle.ZIndex = 23
+		lifeTitle.Parent = lifeCard
+
+		local lifeDesc = Instance.new("TextLabel")
+		lifeDesc.Size = UDim2.new(1, -16, 1, -68)
+		lifeDesc.Position = UDim2.fromOffset(8, 44)
+		lifeDesc.BackgroundTransparency = 1
+		lifeDesc.TextXAlignment = Enum.TextXAlignment.Left
+		lifeDesc.TextYAlignment = Enum.TextYAlignment.Top
+		lifeDesc.Text = "Si caes a 0 HP, revives automáticamente con 50% de vida y 2.5 s de invulnerabilidad."
+		lifeDesc.TextWrapped = true
+		lifeDesc.TextColor3 = Color3.fromRGB(230, 208, 218)
+		lifeDesc.Font = Enum.Font.Gotham
+		lifeDesc.TextSize = 11
+		lifeDesc.ZIndex = 23
+		lifeDesc.Parent = lifeCard
+
+		local lifePrice = Instance.new("TextLabel")
+		lifePrice.AnchorPoint = Vector2.new(0.5, 1)
+		lifePrice.Position = UDim2.new(0.5, 0, 1, -6)
+		lifePrice.Size = UDim2.new(1, -16, 0, 20)
+		lifePrice.BackgroundTransparency = 1
+		lifePrice.TextXAlignment = Enum.TextXAlignment.Right
+		lifePrice.Text = if atMaxLives then "MÁXIMO" else tostring(extraCost) .. " Oro"
+		lifePrice.TextColor3 = if atMaxLives then T.HealthFill elseif canBuyLife then T.GoldText else Color3.fromRGB(165, 150, 125)
+		lifePrice.Font = Enum.Font.GothamBold
+		lifePrice.TextSize = 13
+		lifePrice.ZIndex = 23
+		lifePrice.Parent = lifeCard
+
+		if not atMaxLives then
+			lifeCard.Activated:Connect(function()
+				callbacks.OnBuyItem(EXTRA_LIFE_ITEM_ID)
+			end)
+		end
+
+		-- Fila de 4 ítems aleatorios sorteados para esta fase
+		local offerItemIds = if offer then offer.ItemIds else {}
+		for idx, itemId in ipairs(offerItemIds) do
 			local item = Items[itemId]
 			if item then
-				local isDashOwned = item.StatModifiers
-					and item.StatModifiers.GrantsDash == true
-					and table.find(currentEquippedItems, itemId) ~= nil
-				local canAfford = currentGold >= item.ShopCostGold and not isDashOwned
+				local bought = purchasedKeys[itemId] == true
+				local canAfford = currentGold >= item.ShopCostGold and not bought
+				local rarity = item.Rarity or "Common"
+				local rarityColor = RARITY_COLORS[rarity] or T.AccentBlue
+				local rarityLabel = RARITY_LABELS[rarity] or "COMÚN"
 
 				local card = Instance.new("TextButton")
 				card.LayoutOrder = idx
-				card.Size = UDim2.new(0, 162, 1, -6)
-				card.BackgroundColor3 = if isDashOwned
+				card.Size = UDim2.new(0, 172, 1, -6)
+				card.BackgroundColor3 = if bought
 					then Color3.fromRGB(34, 56, 44)
-					elseif canAfford then Color3.fromRGB(34, 42, 64)
-					else Color3.fromRGB(26, 28, 40)
+					elseif canAfford then Color3.fromRGB(32, 38, 60)
+					else Color3.fromRGB(24, 26, 38)
 				card.BorderSizePixel = 0
 				card.Text = ""
 				card.AutoButtonColor = canAfford
@@ -1905,29 +2008,58 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				card.Selectable = true
 				card.Parent = itemsContainer
 				addCorner(card, 10)
-				addStroke(card, T.AccentBlue, 1, if isDashOwned then 0.2 else 0.55)
+				addStroke(card, rarityColor, 1.3, if bought then 0.2 else 0.32)
+
+				local rLbl = Instance.new("TextLabel")
+				rLbl.Size = UDim2.new(1, -12, 0, 14)
+				rLbl.Position = UDim2.fromOffset(6, 5)
+				rLbl.BackgroundTransparency = 1
+				rLbl.TextXAlignment = Enum.TextXAlignment.Left
+				rLbl.Text = rarityLabel
+				rLbl.TextColor3 = rarityColor
+				rLbl.Font = Enum.Font.GothamBold
+				rLbl.TextSize = 10
+				rLbl.ZIndex = 23
+				rLbl.Parent = card
 
 				local t = Instance.new("TextLabel")
-				t.Size = UDim2.new(1, -12, 0, 24)
-				t.Position = UDim2.fromOffset(6, 5)
+				t.Size = UDim2.new(1, -12, 0, 28)
+				t.Position = UDim2.fromOffset(6, 19)
 				t.BackgroundTransparency = 1
+				t.TextXAlignment = Enum.TextXAlignment.Left
+				t.TextYAlignment = Enum.TextYAlignment.Top
 				t.Text = item.Name
 				t.TextWrapped = true
-				t.TextColor3 = Color3.fromRGB(240, 245, 255)
+				t.TextColor3 = Color3.fromRGB(242, 246, 255)
 				t.Font = Enum.Font.GothamBold
 				t.TextSize = 12
 				t.ZIndex = 23
 				t.Parent = card
 
+				local src = Instance.new("TextLabel")
+				src.Size = UDim2.new(1, -12, 0, 14)
+				src.Position = UDim2.fromOffset(6, 47)
+				src.BackgroundTransparency = 1
+				src.TextXAlignment = Enum.TextXAlignment.Left
+				src.Text = item.AnimeInspiration
+				src.TextColor3 = Color3.fromRGB(152, 166, 198)
+				src.Font = Enum.Font.Gotham
+				src.TextSize = 10
+				src.TextTruncate = Enum.TextTruncate.AtEnd
+				src.ZIndex = 23
+				src.Parent = card
+
 				local d = Instance.new("TextLabel")
-				d.Size = UDim2.new(1, -14, 1, -54)
-				d.Position = UDim2.fromOffset(7, 30)
+				d.Size = UDim2.new(1, -12, 1, -86)
+				d.Position = UDim2.fromOffset(6, 62)
 				d.BackgroundTransparency = 1
+				d.TextXAlignment = Enum.TextXAlignment.Left
+				d.TextYAlignment = Enum.TextYAlignment.Top
 				d.Text = item.Description
 				d.TextWrapped = true
-				d.TextColor3 = Color3.fromRGB(190, 200, 225)
+				d.TextColor3 = Color3.fromRGB(198, 208, 232)
 				d.Font = Enum.Font.Gotham
-				d.TextSize = 11
+				d.TextSize = 10
 				d.ZIndex = 23
 				d.Parent = card
 
@@ -1936,14 +2068,15 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				p.Position = UDim2.new(0.5, 0, 1, -5)
 				p.Size = UDim2.new(1, -12, 0, 18)
 				p.BackgroundTransparency = 1
-				p.Text = if isDashOwned then "EQUIPADO" else tostring(item.ShopCostGold) .. " Oro"
-				p.TextColor3 = if isDashOwned then T.HealthFill else T.GoldText
+				p.TextXAlignment = Enum.TextXAlignment.Right
+				p.Text = if bought then "COMPRADO" else tostring(item.ShopCostGold) .. " Oro"
+				p.TextColor3 = if bought then T.HealthFill elseif canAfford then T.GoldText else Color3.fromRGB(165, 150, 125)
 				p.Font = Enum.Font.GothamBold
 				p.TextSize = 13
 				p.ZIndex = 23
 				p.Parent = card
 
-				if not isDashOwned then
+				if not bought then
 					card.Activated:Connect(function()
 						callbacks.OnBuyItem(item.Id)
 					end)
@@ -2003,14 +2136,810 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		end
 	end)
 
-	-- Soporte de botón B en mando para cerrar el modal (`roblox-ui` Cross-platform input)
+	--------------------------------------------------------------------
+	-- 8B. MODAL DE LA GRIETA EN 2 PASOS (MAPA -> HÉROE + SKIN)
+	--------------------------------------------------------------------
+	local RARITY_LABELS: { [string]: string } = {
+		Rare = "Raro",
+		Epic = "Épico",
+		Legendary = "Legendario",
+		Mythic = "Mítico",
+	}
+
+	local riftBackdrop = Instance.new("Frame")
+	riftBackdrop.Name = "RiftSelectorBackdrop"
+	riftBackdrop.Size = UDim2.fromScale(1, 1)
+	riftBackdrop.BackgroundColor3 = Color3.new(0, 0, 0)
+	riftBackdrop.BackgroundTransparency = 0.45
+	riftBackdrop.BorderSizePixel = 0
+	riftBackdrop.Active = true
+	riftBackdrop.Visible = false
+	riftBackdrop.ZIndex = 22
+	riftBackdrop.Parent = screenGui
+
+	local riftModal = Instance.new("Frame")
+	riftModal.Name = "RiftSelectorModal"
+	riftModal.AnchorPoint = Vector2.new(0.5, 0.5)
+	riftModal.Position = UDim2.fromScale(0.5, 0.5)
+	riftModal.Size = UDim2.fromScale(0.86, 0.84)
+	riftModal.BackgroundColor3 = Color3.fromRGB(18, 18, 32)
+	riftModal.BackgroundTransparency = 0.04
+	riftModal.BorderSizePixel = 0
+	riftModal.Visible = false
+	riftModal.ZIndex = 24
+	riftModal.Parent = riftBackdrop
+	addCorner(riftModal, 14)
+	addStroke(riftModal, T.AccentPrimary, 1.5, 0.25)
+	addSizeConstraint(riftModal, 300, 260, 680, 470)
+	addPadding(riftModal, 12, 12, 14, 14)
+
+	local riftStep: "Map" | "Hero" = "Map"
+	local riftRunActive = false
+	local pendingUniverseId: Types.UniverseId = currentUniverseId
+	local pendingArcId: string = "BC_Arc1_Elves"
+	local pendingDifficultyId: RoguelikeConfig.DifficultyId = "Normal"
+	local pendingCharId: string = currentCharId
+	local pendingSkinId: string = currentSkinId
+
+	-- Cabecera del modal de la Grieta
+	local riftHeader = Instance.new("Frame")
+	riftHeader.Name = "RiftHeader"
+	riftHeader.Size = UDim2.new(1, 0, 0, 46)
+	riftHeader.BackgroundTransparency = 1
+	riftHeader.ZIndex = 25
+	riftHeader.Parent = riftModal
+
+	local riftTitleLbl = Instance.new("TextLabel")
+	riftTitleLbl.Size = UDim2.new(1, -46, 0, 24)
+	riftTitleLbl.BackgroundTransparency = 1
+	riftTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	riftTitleLbl.Text = "GRIETA DIMENSIONAL — Paso 1/2: Elige el Mapa"
+	riftTitleLbl.TextColor3 = Color3.fromRGB(240, 232, 255)
+	riftTitleLbl.Font = Enum.Font.GothamBold
+	riftTitleLbl.TextSize = 15
+	riftTitleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	riftTitleLbl.ZIndex = 25
+	riftTitleLbl.Parent = riftHeader
+
+	local riftSubtitleLbl = Instance.new("TextLabel")
+	riftSubtitleLbl.Position = UDim2.fromOffset(0, 24)
+	riftSubtitleLbl.Size = UDim2.new(1, -46, 0, 20)
+	riftSubtitleLbl.BackgroundTransparency = 1
+	riftSubtitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	riftSubtitleLbl.Text = "Selecciona la dimensión a la que deseas entrar."
+	riftSubtitleLbl.TextColor3 = Color3.fromRGB(175, 185, 220)
+	riftSubtitleLbl.Font = Enum.Font.Gotham
+	riftSubtitleLbl.TextSize = 12
+	riftSubtitleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	riftSubtitleLbl.ZIndex = 25
+	riftSubtitleLbl.Parent = riftHeader
+
+	local riftCloseBtn = Instance.new("TextButton")
+	riftCloseBtn.Name = "RiftCloseBtn"
+	riftCloseBtn.AnchorPoint = Vector2.new(1, 0)
+	riftCloseBtn.Position = UDim2.fromScale(1, 0)
+	riftCloseBtn.Size = UDim2.fromOffset(40, 36)
+	riftCloseBtn.BackgroundColor3 = T.CardBackground
+	riftCloseBtn.BorderSizePixel = 0
+	riftCloseBtn.Text = "✕"
+	riftCloseBtn.TextColor3 = Color3.fromRGB(235, 235, 250)
+	riftCloseBtn.Font = Enum.Font.GothamBold
+	riftCloseBtn.TextSize = 15
+	riftCloseBtn.Selectable = true
+	riftCloseBtn.ZIndex = 26
+	riftCloseBtn.Parent = riftHeader
+	riftCloseBtn:AddTag("HudInteractive")
+	addCorner(riftCloseBtn, 8)
+	addStroke(riftCloseBtn, Color3.fromRGB(95, 90, 145), 1, 0.4)
+
+	-- Paso 1: Contenedor de selección de mapa (universo)
+	local mapStepContainer = Instance.new("Frame")
+	mapStepContainer.Name = "MapStepContainer"
+	mapStepContainer.Position = UDim2.fromOffset(0, 52)
+	mapStepContainer.Size = UDim2.new(1, 0, 1, -52)
+	mapStepContainer.BackgroundTransparency = 1
+	mapStepContainer.Visible = true
+	mapStepContainer.ZIndex = 25
+	mapStepContainer.Parent = riftModal
+
+	local mapListScroll = Instance.new("ScrollingFrame")
+	mapListScroll.Name = "MapListScroll"
+	mapListScroll.Size = UDim2.new(1, 0, 1, -52)
+	mapListScroll.BackgroundTransparency = 1
+	mapListScroll.BorderSizePixel = 0
+	mapListScroll.ScrollBarThickness = 5
+	mapListScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+	mapListScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	mapListScroll.CanvasSize = UDim2.new()
+	mapListScroll.ZIndex = 25
+	mapListScroll.Parent = mapStepContainer
+
+	local mapListLayout = Instance.new("UIListLayout")
+	mapListLayout.FillDirection = Enum.FillDirection.Vertical
+	mapListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	mapListLayout.Padding = UDim.new(0, 8)
+	mapListLayout.Parent = mapListScroll
+
+	-- Selector compacto de Arco (cuando el universo tiene arcos) y Dificultad en el Paso 1
+	local arcSection = Instance.new("Frame")
+	arcSection.Name = "ArcSelectorSection"
+	arcSection.LayoutOrder = 100
+	arcSection.Size = UDim2.new(1, 0, 0, 62)
+	arcSection.BackgroundTransparency = 1
+	arcSection.Visible = false
+	arcSection.ZIndex = 25
+	arcSection.Parent = mapListScroll
+
+	local arcTitleLbl = Instance.new("TextLabel")
+	arcTitleLbl.Size = UDim2.new(1, 0, 0, 18)
+	arcTitleLbl.BackgroundTransparency = 1
+	arcTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	arcTitleLbl.Text = "ARCO DE LA HISTORIA (Black Clover)"
+	arcTitleLbl.TextColor3 = Color3.fromRGB(235, 195, 120)
+	arcTitleLbl.Font = Enum.Font.GothamBold
+	arcTitleLbl.TextSize = 11
+	arcTitleLbl.ZIndex = 26
+	arcTitleLbl.Parent = arcSection
+
+	local arcRow = Instance.new("Frame")
+	arcRow.Position = UDim2.fromOffset(0, 22)
+	arcRow.Size = UDim2.new(1, 0, 0, 36)
+	arcRow.BackgroundTransparency = 1
+	arcRow.ZIndex = 25
+	arcRow.Parent = arcSection
+
+	local arcRowLayout = Instance.new("UIListLayout")
+	arcRowLayout.FillDirection = Enum.FillDirection.Horizontal
+	arcRowLayout.Padding = UDim.new(0, 6)
+	arcRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	arcRowLayout.Parent = arcRow
+
+	local diffSection = Instance.new("Frame")
+	diffSection.Name = "DifficultySelectorSection"
+	diffSection.LayoutOrder = 101
+	diffSection.Size = UDim2.new(1, 0, 0, 58)
+	diffSection.BackgroundTransparency = 1
+	diffSection.ZIndex = 25
+	diffSection.Parent = mapListScroll
+
+	local diffTitleLbl = Instance.new("TextLabel")
+	diffTitleLbl.Size = UDim2.new(1, 0, 0, 18)
+	diffTitleLbl.BackgroundTransparency = 1
+	diffTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	diffTitleLbl.Text = "DIFICULTAD DE LA RUN"
+	diffTitleLbl.TextColor3 = Color3.fromRGB(165, 220, 255)
+	diffTitleLbl.Font = Enum.Font.GothamBold
+	diffTitleLbl.TextSize = 11
+	diffTitleLbl.ZIndex = 26
+	diffTitleLbl.Parent = diffSection
+
+	local diffRow = Instance.new("Frame")
+	diffRow.Position = UDim2.fromOffset(0, 22)
+	diffRow.Size = UDim2.new(1, 0, 0, 32)
+	diffRow.BackgroundTransparency = 1
+	diffRow.ZIndex = 25
+	diffRow.Parent = diffSection
+
+	local diffRowLayout = Instance.new("UIListLayout")
+	diffRowLayout.FillDirection = Enum.FillDirection.Horizontal
+	diffRowLayout.Padding = UDim.new(0, 6)
+	diffRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	diffRowLayout.Parent = diffRow
+
+	local arcBtns: { [string]: { Button: TextButton, Stroke: UIStroke, Label: string } } = {}
+	local diffBtns: { [string]: { Button: TextButton, Stroke: UIStroke, Label: string } } = {}
+
+	local function refreshDiffHighlights()
+		for diffId, ref in pairs(diffBtns) do
+			local selected = (diffId == pendingDifficultyId)
+			ref.Button.BackgroundColor3 = if selected then Color3.fromRGB(48, 86, 118) else T.CardBackground
+			ref.Stroke.Transparency = if selected then 0.05 else 0.55
+			ref.Button.Text = if selected then ("✓ " .. ref.Label) else ref.Label
+		end
+	end
+
+	local function refreshArcHighlights()
+		for arcId, ref in pairs(arcBtns) do
+			local selected = (arcId == pendingArcId)
+			ref.Button.BackgroundColor3 = if selected then Color3.fromRGB(98, 52, 72) else T.CardBackground
+			ref.Stroke.Transparency = if selected then 0.05 else 0.55
+			ref.Button.Text = if selected then ("✓ " .. ref.Label) else ref.Label
+		end
+	end
+
+	local function rebuildArcButtons(universeId: Types.UniverseId)
+		for _, ref in pairs(arcBtns) do
+			ref.Button:Destroy()
+		end
+		table.clear(arcBtns)
+		local uDef = Universes[universeId]
+		if not uDef or not uDef.Arcs or #uDef.Arcs == 0 then
+			arcSection.Visible = false
+			pendingArcId = ""
+			return
+		end
+		arcSection.Visible = true
+		arcTitleLbl.Text = string.format("ARCO DE LA HISTORIA (%s)", uDef.DisplayName)
+		local validPending = false
+		for _, arc in ipairs(uDef.Arcs) do
+			if arc.Id == pendingArcId then
+				validPending = true
+				break
+			end
+		end
+		if not validPending then
+			pendingArcId = uDef.Arcs[1].Id
+		end
+		local count = #uDef.Arcs
+		for idx, arc in ipairs(uDef.Arcs) do
+			local btn = Instance.new("TextButton")
+			btn.Name = "Arc_" .. arc.Id
+			btn.LayoutOrder = idx
+			btn.Size = UDim2.new(1 / count, -4, 1, 0)
+			btn.BackgroundColor3 = T.CardBackground
+			btn.BorderSizePixel = 0
+			btn.Text = arc.DisplayName
+			btn.TextColor3 = Color3.fromRGB(248, 240, 232)
+			btn.Font = Enum.Font.GothamBold
+			btn.TextSize = 11
+			btn.TextWrapped = true
+			btn.Selectable = true
+			btn.ZIndex = 26
+			btn.Parent = arcRow
+			btn:AddTag("HudInteractive")
+			addCorner(btn, 7)
+			local stroke = addStroke(btn, uDef.AccentNeonColor, 1.4, 0.55)
+			local arcId = arc.Id
+			btn.Activated:Connect(function()
+				pendingArcId = arcId
+				refreshArcHighlights()
+			end)
+			arcBtns[arcId] = { Button = btn, Stroke = stroke, Label = arc.DisplayName }
+		end
+		refreshArcHighlights()
+	end
+
+	local DIFF_ORDER: { RoguelikeConfig.DifficultyId } = { "Normal", "Hard", "Chaos", "BrokenDimension" }
+	for idx, diffId in ipairs(DIFF_ORDER) do
+		local dDef = RoguelikeConfig.GetDifficulty(diffId)
+		local btn = Instance.new("TextButton")
+		btn.Name = "Diff_" .. diffId
+		btn.LayoutOrder = idx
+		btn.Size = UDim2.new(0.25, -5, 1, 0)
+		btn.BackgroundColor3 = T.CardBackground
+		btn.BorderSizePixel = 0
+		btn.Text = dDef.DisplayName
+		btn.TextColor3 = Color3.fromRGB(235, 244, 255)
+		btn.Font = Enum.Font.GothamBold
+		btn.TextSize = 11
+		btn.TextWrapped = true
+		btn.Selectable = true
+		btn.ZIndex = 26
+		btn.Parent = diffRow
+		btn:AddTag("HudInteractive")
+		addCorner(btn, 7)
+		local stroke = addStroke(btn, T.AccentCyan, 1.3, 0.55)
+		btn.Activated:Connect(function()
+			pendingDifficultyId = diffId
+			refreshDiffHighlights()
+		end)
+		diffBtns[diffId] = { Button = btn, Stroke = stroke, Label = dDef.DisplayName }
+	end
+	refreshDiffHighlights()
+	rebuildArcButtons(pendingUniverseId)
+
+	local mapFooter = Instance.new("Frame")
+	mapFooter.AnchorPoint = Vector2.new(0, 1)
+	mapFooter.Position = UDim2.fromScale(0, 1)
+	mapFooter.Size = UDim2.new(1, 0, 0, 44)
+	mapFooter.BackgroundTransparency = 1
+	mapFooter.ZIndex = 25
+	mapFooter.Parent = mapStepContainer
+
+	local riftCancelBtn = Instance.new("TextButton")
+	riftCancelBtn.Name = "RiftCancelBtn"
+	riftCancelBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+	riftCancelBtn.Position = UDim2.fromScale(0.5, 0.5)
+	riftCancelBtn.Size = UDim2.new(0.45, 0, 0, 42)
+	riftCancelBtn.BackgroundColor3 = T.CardBackground
+	riftCancelBtn.BorderSizePixel = 0
+	riftCancelBtn.Text = "Cancelar"
+	riftCancelBtn.TextColor3 = Color3.fromRGB(235, 235, 250)
+	riftCancelBtn.Font = Enum.Font.GothamBold
+	riftCancelBtn.TextSize = 14
+	riftCancelBtn.Selectable = true
+	riftCancelBtn.ZIndex = 26
+	riftCancelBtn.Parent = mapFooter
+	riftCancelBtn:AddTag("HudInteractive")
+	addCorner(riftCancelBtn, 9)
+	addSizeConstraint(riftCancelBtn, 140, 40, 240, 44)
+
+	-- Paso 2: Contenedor de selección de héroe y skin
+	local heroStepContainer = Instance.new("Frame")
+	heroStepContainer.Name = "HeroStepContainer"
+	heroStepContainer.Position = UDim2.fromOffset(0, 52)
+	heroStepContainer.Size = UDim2.new(1, 0, 1, -52)
+	heroStepContainer.BackgroundTransparency = 1
+	heroStepContainer.Visible = false
+	heroStepContainer.ZIndex = 25
+	heroStepContainer.Parent = riftModal
+
+	local heroStepScroll = Instance.new("ScrollingFrame")
+	heroStepScroll.Name = "HeroStepScroll"
+	heroStepScroll.Size = UDim2.new(1, 0, 1, -52)
+	heroStepScroll.BackgroundTransparency = 1
+	heroStepScroll.BorderSizePixel = 0
+	heroStepScroll.ScrollBarThickness = 5
+	heroStepScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+	heroStepScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	heroStepScroll.CanvasSize = UDim2.new()
+	heroStepScroll.ZIndex = 25
+	heroStepScroll.Parent = heroStepContainer
+
+	local heroStepLayout = Instance.new("UIListLayout")
+	heroStepLayout.FillDirection = Enum.FillDirection.Vertical
+	heroStepLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	heroStepLayout.Padding = UDim.new(0, 10)
+	heroStepLayout.Parent = heroStepScroll
+
+	local riftHeroGridHolder = Instance.new("Frame")
+	riftHeroGridHolder.Name = "HeroGridHolder"
+	riftHeroGridHolder.LayoutOrder = 1
+	riftHeroGridHolder.Size = UDim2.new(1, 0, 0, 0)
+	riftHeroGridHolder.AutomaticSize = Enum.AutomaticSize.Y
+	riftHeroGridHolder.BackgroundTransparency = 1
+	riftHeroGridHolder.ZIndex = 25
+	riftHeroGridHolder.Parent = heroStepScroll
+
+	local riftHeroGridLayout = Instance.new("UIGridLayout")
+	riftHeroGridLayout.FillDirection = Enum.FillDirection.Horizontal
+	riftHeroGridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	riftHeroGridLayout.CellPadding = UDim2.fromOffset(8, 8)
+	riftHeroGridLayout.CellSize = UDim2.new(0.5, -4, 0, 68)
+	riftHeroGridLayout.Parent = riftHeroGridHolder
+
+	local riftSkinSection = Instance.new("Frame")
+	riftSkinSection.Name = "RiftSkinSection"
+	riftSkinSection.LayoutOrder = 2
+	riftSkinSection.Size = UDim2.new(1, 0, 0, 0)
+	riftSkinSection.AutomaticSize = Enum.AutomaticSize.Y
+	riftSkinSection.BackgroundColor3 = Color3.fromRGB(24, 24, 42)
+	riftSkinSection.BackgroundTransparency = 0.25
+	riftSkinSection.BorderSizePixel = 0
+	riftSkinSection.Visible = false
+	riftSkinSection.ZIndex = 25
+	riftSkinSection.Parent = heroStepScroll
+	addCorner(riftSkinSection, 10)
+	addStroke(riftSkinSection, T.AccentCyan, 1, 0.45)
+	addPadding(riftSkinSection, 8, 10, 10, 10)
+
+	local riftSkinSectionLayout = Instance.new("UIListLayout")
+	riftSkinSectionLayout.FillDirection = Enum.FillDirection.Vertical
+	riftSkinSectionLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	riftSkinSectionLayout.Padding = UDim.new(0, 6)
+	riftSkinSectionLayout.Parent = riftSkinSection
+
+	local riftSkinTitle = Instance.new("TextLabel")
+	riftSkinTitle.LayoutOrder = 1
+	riftSkinTitle.Size = UDim2.new(1, 0, 0, 18)
+	riftSkinTitle.BackgroundTransparency = 1
+	riftSkinTitle.TextXAlignment = Enum.TextXAlignment.Left
+	riftSkinTitle.Text = "SKIN DEL HÉROE"
+	riftSkinTitle.TextColor3 = Color3.fromRGB(185, 240, 255)
+	riftSkinTitle.Font = Enum.Font.GothamBold
+	riftSkinTitle.TextSize = 12
+	riftSkinTitle.ZIndex = 26
+	riftSkinTitle.Parent = riftSkinSection
+
+	local riftSkinListHolder = Instance.new("Frame")
+	riftSkinListHolder.LayoutOrder = 2
+	riftSkinListHolder.Size = UDim2.new(1, 0, 0, 0)
+	riftSkinListHolder.AutomaticSize = Enum.AutomaticSize.Y
+	riftSkinListHolder.BackgroundTransparency = 1
+	riftSkinListHolder.ZIndex = 26
+	riftSkinListHolder.Parent = riftSkinSection
+
+	local riftSkinFlow = Instance.new("UIListLayout")
+	riftSkinFlow.FillDirection = Enum.FillDirection.Horizontal
+	riftSkinFlow.Wraps = true
+	riftSkinFlow.SortOrder = Enum.SortOrder.LayoutOrder
+	riftSkinFlow.Padding = UDim.new(0, 6)
+	riftSkinFlow.Parent = riftSkinListHolder
+
+	local heroFooter = Instance.new("Frame")
+	heroFooter.AnchorPoint = Vector2.new(0, 1)
+	heroFooter.Position = UDim2.fromScale(0, 1)
+	heroFooter.Size = UDim2.new(1, 0, 0, 44)
+	heroFooter.BackgroundTransparency = 1
+	heroFooter.ZIndex = 25
+	heroFooter.Parent = heroStepContainer
+
+	local riftBackBtn = Instance.new("TextButton")
+	riftBackBtn.Name = "RiftBackBtn"
+	riftBackBtn.AnchorPoint = Vector2.new(0, 0.5)
+	riftBackBtn.Position = UDim2.fromScale(0, 0.5)
+	riftBackBtn.Size = UDim2.new(0.42, 0, 0, 42)
+	riftBackBtn.BackgroundColor3 = T.CardBackground
+	riftBackBtn.BorderSizePixel = 0
+	riftBackBtn.Text = "← Cambiar Mapa"
+	riftBackBtn.TextColor3 = Color3.fromRGB(235, 235, 250)
+	riftBackBtn.Font = Enum.Font.GothamBold
+	riftBackBtn.TextSize = 13
+	riftBackBtn.Selectable = true
+	riftBackBtn.ZIndex = 26
+	riftBackBtn.Parent = heroFooter
+	riftBackBtn:AddTag("HudInteractive")
+	addCorner(riftBackBtn, 9)
+
+	local riftConfirmBtn = Instance.new("TextButton")
+	riftConfirmBtn.Name = "RiftConfirmBtn"
+	riftConfirmBtn.AnchorPoint = Vector2.new(1, 0.5)
+	riftConfirmBtn.Position = UDim2.fromScale(1, 0.5)
+	riftConfirmBtn.Size = UDim2.new(0.54, 0, 0, 42)
+	riftConfirmBtn.BackgroundColor3 = Color3.fromRGB(55, 200, 130)
+	riftConfirmBtn.BorderSizePixel = 0
+	riftConfirmBtn.Text = "Entrar a la Grieta  →"
+	riftConfirmBtn.TextColor3 = Color3.fromRGB(15, 25, 20)
+	riftConfirmBtn.Font = Enum.Font.GothamBold
+	riftConfirmBtn.TextSize = 14
+	riftConfirmBtn.Selectable = true
+	riftConfirmBtn.ZIndex = 26
+	riftConfirmBtn.Parent = heroFooter
+	riftConfirmBtn:AddTag("NextRoundBtn")
+	addCorner(riftConfirmBtn, 9)
+
+	type RiftHeroCardRef = {
+		Button: TextButton,
+		TitleLbl: TextLabel,
+		Stroke: UIStroke,
+		BaseName: string,
+	}
+	type RiftSkinBtnRef = {
+		Button: TextButton,
+		Stroke: UIStroke,
+		Label: string,
+	}
+
+	local riftMapBtns: { [string]: TextButton } = {}
+	local riftHeroCards: { [string]: RiftHeroCardRef } = {}
+	local riftSkinBtns: { [string]: RiftSkinBtnRef } = {}
+	local builtRiftSkinsForHeroId = ""
+
+	local function closeRiftModal()
+		riftModal.Visible = false
+		riftBackdrop.Visible = false
+		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+			GuiService.SelectedObject = nil
+		end
+	end
+
+	local function refreshRiftSkinHighlight()
+		for skinId, entry in pairs(riftSkinBtns) do
+			local selected = (skinId == pendingSkinId)
+			entry.Button.BackgroundColor3 = if selected then Color3.fromRGB(40, 92, 118) else T.CardBackground
+			entry.Stroke.Transparency = if selected then 0.05 else 0.55
+			entry.Button.Text = if selected then ("✓ " .. entry.Label) else entry.Label
+		end
+	end
+
+	local function rebuildRiftSkins(heroId: string)
+		builtRiftSkinsForHeroId = heroId
+		for _, entry in pairs(riftSkinBtns) do
+			entry.Button:Destroy()
+		end
+		table.clear(riftSkinBtns)
+
+		local heroSkins = Skins.GetForCharacter(heroId)
+		riftSkinSection.Visible = (#heroSkins > 0)
+		if #heroSkins == 0 then
+			return
+		end
+
+		local options: { { Id: string, Label: string } } = {
+			{ Id = "", Label = "Aspecto Base" },
+		}
+		for _, sDef in ipairs(heroSkins) do
+			table.insert(options, { Id = sDef.Id, Label = sDef.Name })
+		end
+
+		for idx, opt in ipairs(options) do
+			local btn = Instance.new("TextButton")
+			btn.Name = "RiftSkin_" .. (if opt.Id == "" then "Base" else opt.Id)
+			btn.LayoutOrder = idx
+			btn.Size = UDim2.fromOffset(0, 36)
+			btn.AutomaticSize = Enum.AutomaticSize.X
+			btn.BackgroundColor3 = T.CardBackground
+			btn.BorderSizePixel = 0
+			btn.Text = opt.Label
+			btn.TextColor3 = Color3.fromRGB(245, 245, 255)
+			btn.Font = Enum.Font.GothamBold
+			btn.TextSize = 12
+			btn.Selectable = true
+			btn.ZIndex = 27
+			btn.Parent = riftSkinListHolder
+			btn:AddTag("HudInteractive")
+			addCorner(btn, 8)
+			addPadding(btn, 0, 0, 12, 12)
+			local stroke = addStroke(btn, T.AccentCyan, 1.5, 0.55)
+
+			local bScale = Instance.new("UIScale")
+			bScale.Parent = btn
+
+			btn.Activated:Connect(function()
+				pulseScale(bScale)
+				pendingSkinId = opt.Id
+				refreshRiftSkinHighlight()
+				if callbacks.OnSelectSkin then
+					callbacks.OnSelectSkin(opt.Id)
+				end
+			end)
+
+			riftSkinBtns[opt.Id] = {
+				Button = btn,
+				Stroke = stroke,
+				Label = opt.Label,
+			}
+		end
+
+		refreshRiftSkinHighlight()
+	end
+
+	local function refreshRiftHeroSelection()
+		for heroId, cardRef in pairs(riftHeroCards) do
+			local selected = (heroId == pendingCharId)
+			cardRef.Button.BackgroundColor3 = if selected then Color3.fromRGB(48, 86, 68) else T.CardBackground
+			cardRef.Stroke.Color = if selected then T.HealthFill else T.AccentPrimary
+			cardRef.Stroke.Transparency = if selected then 0.1 else 0.55
+			cardRef.TitleLbl.Text = if selected then ("✓ " .. cardRef.BaseName) else cardRef.BaseName
+		end
+
+		if builtRiftSkinsForHeroId ~= pendingCharId then
+			rebuildRiftSkins(pendingCharId)
+		else
+			refreshRiftSkinHighlight()
+		end
+	end
+
+	local function showRiftStep(step: "Map" | "Hero")
+		riftStep = step
+		local isMapStep = (step == "Map")
+		mapStepContainer.Visible = isMapStep
+		heroStepContainer.Visible = not isMapStep
+
+		local uDef = Universes[pendingUniverseId]
+		local mapName = if uDef then uDef.DisplayName else tostring(pendingUniverseId)
+
+		if isMapStep then
+			riftTitleLbl.Text = "GRIETA DIMENSIONAL — Paso 1/2: Mapa, Arco y Dificultad"
+			riftSubtitleLbl.Text = "Elige dimensión, arco (si aplica) y dificultad. Pulsa una tarjeta para continuar."
+			rebuildArcButtons(pendingUniverseId)
+			refreshDiffHighlights()
+			if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+				GuiService.SelectedObject = riftMapBtns[pendingUniverseId]
+			end
+		else
+			local arcObj: Types.ArcDef? = nil
+			if uDef and uDef.Arcs then
+				for _, a in ipairs(uDef.Arcs) do
+					if a.Id == pendingArcId then
+						arcObj = a
+						break
+					end
+				end
+			end
+			local diffDef = RoguelikeConfig.GetDifficulty(pendingDifficultyId)
+			local extraSub = if arcObj
+				then string.format(" · %s [%s]", arcObj.DisplayName, diffDef.DisplayName)
+				else string.format(" [%s]", diffDef.DisplayName)
+			if riftRunActive then
+				riftTitleLbl.Text = "UNIRSE A LA RUN — Elige tu Héroe"
+				riftSubtitleLbl.Text = "Mapa en curso: " .. mapName
+				riftBackBtn.Visible = false
+				riftConfirmBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+				riftConfirmBtn.Position = UDim2.fromScale(0.5, 0.5)
+				riftConfirmBtn.Size = UDim2.new(0.7, 0, 0, 42)
+			else
+				riftTitleLbl.Text = "GRIETA DIMENSIONAL — Paso 2/2: Elige tu Héroe"
+				riftSubtitleLbl.Text = "Mapa: " .. mapName .. extraSub
+				riftBackBtn.Visible = true
+				riftConfirmBtn.AnchorPoint = Vector2.new(1, 0.5)
+				riftConfirmBtn.Position = UDim2.fromScale(1, 0.5)
+				riftConfirmBtn.Size = UDim2.new(0.54, 0, 0, 42)
+			end
+			refreshRiftHeroSelection()
+			if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+				GuiService.SelectedObject = riftConfirmBtn
+			end
+		end
+	end
+
+	-- Construir tarjetas de Mapas (Paso 1)
+	for idx, universeId in ipairs(PLAYABLE_UNIVERSE_ORDER) do
+		local uDef = Universes[universeId]
+		if uDef then
+			local card = Instance.new("TextButton")
+			card.Name = "RiftMap_" .. universeId
+			card.LayoutOrder = idx
+			card.Size = UDim2.new(1, 0, 0, 78)
+			card.BackgroundColor3 = T.CardBackground
+			card.BorderSizePixel = 0
+			card.Text = ""
+			card.Selectable = true
+			card.ZIndex = 26
+			card.Parent = mapListScroll
+			card:AddTag("HudInteractive")
+			addCorner(card, 10)
+			addStroke(card, uDef.AccentNeonColor, 1.5, 0.35)
+
+			local bScale = Instance.new("UIScale")
+			bScale.Parent = card
+
+			local accentBar = Instance.new("Frame")
+			accentBar.Size = UDim2.new(0, 5, 1, -16)
+			accentBar.Position = UDim2.fromOffset(8, 8)
+			accentBar.BackgroundColor3 = uDef.AccentNeonColor
+			accentBar.BorderSizePixel = 0
+			accentBar.ZIndex = 27
+			accentBar.Parent = card
+			addCorner(accentBar, 3)
+
+			local titleLbl = Instance.new("TextLabel")
+			titleLbl.Position = UDim2.fromOffset(22, 8)
+			titleLbl.Size = UDim2.new(1, -110, 0, 24)
+			titleLbl.BackgroundTransparency = 1
+			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+			titleLbl.Text = uDef.DisplayName
+			titleLbl.TextColor3 = Color3.fromRGB(248, 246, 255)
+			titleLbl.Font = Enum.Font.GothamBold
+			titleLbl.TextSize = 14
+			titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			titleLbl.ZIndex = 27
+			titleLbl.Parent = card
+
+			local descLbl = Instance.new("TextLabel")
+			descLbl.Position = UDim2.fromOffset(22, 32)
+			descLbl.Size = UDim2.new(1, -110, 1, -38)
+			descLbl.BackgroundTransparency = 1
+			descLbl.TextXAlignment = Enum.TextXAlignment.Left
+			descLbl.TextYAlignment = Enum.TextYAlignment.Top
+			descLbl.TextWrapped = true
+			descLbl.Text = uDef.Description
+			descLbl.TextColor3 = Color3.fromRGB(190, 198, 225)
+			descLbl.Font = Enum.Font.Gotham
+			descLbl.TextSize = 11
+			descLbl.ZIndex = 27
+			descLbl.Parent = card
+
+			local chooseLbl = Instance.new("TextLabel")
+			chooseLbl.AnchorPoint = Vector2.new(1, 0.5)
+			chooseLbl.Position = UDim2.new(1, -12, 0.5, 0)
+			chooseLbl.Size = UDim2.fromOffset(78, 28)
+			chooseLbl.BackgroundColor3 = Color3.fromRGB(46, 46, 78)
+			chooseLbl.BorderSizePixel = 0
+			chooseLbl.Text = "Elegir →"
+			chooseLbl.TextColor3 = Color3.fromRGB(245, 245, 255)
+			chooseLbl.Font = Enum.Font.GothamBold
+			chooseLbl.TextSize = 12
+			chooseLbl.ZIndex = 27
+			chooseLbl.Parent = card
+			addCorner(chooseLbl, 7)
+
+			card.Activated:Connect(function()
+				pulseScale(bScale)
+				local switchedMap = (pendingUniverseId ~= universeId)
+				pendingUniverseId = universeId
+				local nextUDef = Universes[universeId]
+				if nextUDef and nextUDef.Arcs and #nextUDef.Arcs > 0 and switchedMap then
+					rebuildArcButtons(universeId)
+					riftSubtitleLbl.Text = "Elige el Arco y Dificultad para " .. nextUDef.DisplayName .. ", luego pulsa de nuevo."
+					return
+				end
+				showRiftStep("Hero")
+			end)
+
+			riftMapBtns[universeId] = card
+		end
+	end
+
+	-- Construir tarjetas de Héroes (Paso 2)
+	for idx, heroId in ipairs(PLAYABLE_HERO_ORDER) do
+		local hDef = Characters[heroId]
+		if hDef then
+			local card = Instance.new("TextButton")
+			card.Name = "RiftHero_" .. heroId
+			card.LayoutOrder = idx
+			card.Size = UDim2.fromScale(1, 1)
+			card.BackgroundColor3 = T.CardBackground
+			card.BorderSizePixel = 0
+			card.Text = ""
+			card.Selectable = true
+			card.ZIndex = 26
+			card.Parent = riftHeroGridHolder
+			card:AddTag("HudInteractive")
+			addCorner(card, 10)
+			local stroke = addStroke(card, T.AccentPrimary, 1.5, 0.55)
+
+			local bScale = Instance.new("UIScale")
+			bScale.Parent = card
+
+			local titleLbl = Instance.new("TextLabel")
+			titleLbl.Position = UDim2.fromOffset(10, 8)
+			titleLbl.Size = UDim2.new(1, -20, 0, 22)
+			titleLbl.BackgroundTransparency = 1
+			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+			titleLbl.Text = hDef.Name
+			titleLbl.TextColor3 = Color3.fromRGB(248, 246, 255)
+			titleLbl.Font = Enum.Font.GothamBold
+			titleLbl.TextSize = 13
+			titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			titleLbl.ZIndex = 27
+			titleLbl.Parent = card
+
+			local uDef = Universes[hDef.Universe]
+			local universeName = if uDef then uDef.DisplayName else tostring(hDef.Universe)
+			local rarityText = RARITY_LABELS[hDef.Rarity] or hDef.Rarity
+
+			local subLbl = Instance.new("TextLabel")
+			subLbl.Position = UDim2.fromOffset(10, 32)
+			subLbl.Size = UDim2.new(1, -20, 0, 28)
+			subLbl.BackgroundTransparency = 1
+			subLbl.TextXAlignment = Enum.TextXAlignment.Left
+			subLbl.TextYAlignment = Enum.TextYAlignment.Top
+			subLbl.TextWrapped = true
+			subLbl.Text = string.format("%s · %s", rarityText, universeName)
+			subLbl.TextColor3 = Color3.fromRGB(185, 195, 225)
+			subLbl.Font = Enum.Font.Gotham
+			subLbl.TextSize = 11
+			subLbl.ZIndex = 27
+			subLbl.Parent = card
+
+			card.Activated:Connect(function()
+				pulseScale(bScale)
+				pendingCharId = heroId
+				pendingSkinId = ""
+				refreshRiftHeroSelection()
+				callbacks.OnSelectCharacter(heroId)
+			end)
+
+			riftHeroCards[heroId] = {
+				Button = card,
+				TitleLbl = titleLbl,
+				Stroke = stroke,
+				BaseName = hDef.Name,
+			}
+		end
+	end
+
+	riftCloseBtn.Activated:Connect(closeRiftModal)
+	riftCancelBtn.Activated:Connect(closeRiftModal)
+	riftBackBtn.Activated:Connect(function()
+		if not riftRunActive then
+			showRiftStep("Map")
+		end
+	end)
+	riftConfirmBtn.Activated:Connect(function()
+		closeRiftModal()
+		if callbacks.OnConfirmRiftEntry then
+			callbacks.OnConfirmRiftEntry(pendingUniverseId, pendingCharId, pendingSkinId, pendingArcId, pendingDifficultyId)
+		end
+	end)
+
+	-- Soporte de botón B en mando para cerrar el modal o volver atrás (`roblox-ui` Cross-platform input)
 	UserInputService.InputBegan:Connect(function(inp: InputObject, gameProcessed: boolean)
 		if gameProcessed then
 			return
 		end
-		if inp.KeyCode == Enum.KeyCode.ButtonB and noticeFrame.Visible then
-			noticeFrame.Visible = false
-			GuiService.SelectedObject = nil
+		if inp.KeyCode == Enum.KeyCode.ButtonB then
+			if riftModal.Visible then
+				if riftStep == "Hero" and not riftRunActive then
+					showRiftStep("Map")
+				else
+					closeRiftModal()
+				end
+			elseif noticeFrame.Visible then
+				noticeFrame.Visible = false
+				GuiService.SelectedObject = nil
+			end
 		end
 	end)
 
@@ -2045,7 +2974,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		end
 	end)
 	sprintBtn.Activated:Connect(function()
-		if not shopFrame.Visible and not noticeFrame.Visible then
+		if not shopFrame.Visible and not noticeFrame.Visible and not riftModal.Visible then
 			setSprinting(callbacks.OnToggleSprint())
 		end
 	end)
@@ -2058,16 +2987,22 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 		local level = if currentHero then currentHero.Level else 1
 		local points = if currentHero then currentHero.SkillPoints else 0
-		local ranks = if currentHero then currentHero.AbilityRanks else {}
+		local ranks: { [string]: number } = if currentHero then currentHero.AbilityRanks else {}
 		local dashReady = hasDashEquipped()
 		local usesMana = AbilityMath.UsesMana(charDef)
 		local stance = if currentHero and currentHero.WeaponStance then currentHero.WeaponStance else "Melee"
 
 		-- Ataque Básico
-		local basic = AbilityMath.GetBasicAttack(charDef)
+		local basic = AbilityMath.GetBasicAttack(charDef, stance)
 		local basicWidget = widgetMap.BasicAttack
 		if basicWidget then
-			if charDef.Id == "BC_AntiMagic" then
+			if charDef.Id == "JJK_Vessel" then
+				basicWidget.NameLabel.Text = if isMobileSet then "ATQ" else basic.Name
+				basicWidget.CostLabel.Text = if stance == "Possessed" then "A distancia" else "Cuerpo a cuerpo"
+				if isMobileSet then
+					basicWidget.CostLabel.Text = if stance == "Possessed" then "Filo" else "Puño"
+				end
+			elseif charDef.Id == "BC_AntiMagic" then
 				local isRanged = (stance == "Ranged")
 				basicWidget.NameLabel.Text = if isMobileSet
 					then "ATQ"
@@ -2096,7 +3031,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		for _, upSlot in ipairs(AbilityMath.UPGRADABLE_SLOTS) do
 			local w = widgetMap[upSlot]
 			if w then
-				local ability = AbilityMath.GetAbility(charDef, upSlot)
+				local ability = AbilityMath.GetAbility(charDef, upSlot, stance)
 				local rank = ranks[upSlot] or 0
 				w.NameLabel.Text = ability.Name
 
@@ -2111,8 +3046,14 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				if rank > 0 then
 					w.Card.BackgroundColor3 = T.CardBackground
 					w.NameLabel.TextColor3 = Color3.fromRGB(250, 250, 255)
-					local rd = AbilityMath.GetRankDef(ability, rank)
-					if upSlot == "Passive" and ability.Id == "WeaponSwap" then
+					local rd = getDisplayRank(ability, rank, currentHero)
+					if upSlot == "Passive" and charDef.Id == "JJK_Vessel" then
+						if rd.AttackRatio then
+							w.CostLabel.Text = string.format("%.0f%% ATQ", rd.AttackRatio * 100)
+						else
+							w.CostLabel.Text = string.format("%.1f%%", (rd.ProcChance or 0) * 100)
+						end
+					elseif upSlot == "Passive" and ability.Id == "WeaponSwap" then
 						local isRanged = (stance == "Ranged")
 						w.CostLabel.Text = if isMobileSet
 							then (if isRanged then "Rango" else "CaC")
@@ -2145,6 +3086,42 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				end
 			end
 		end
+	end
+
+	-- El servidor replica los plazos absolutos. Sólo se actualizan los segundos visibles.
+	local function refreshVesselStatus()
+		if currentCharId ~= "JJK_Vessel" then
+			return
+		end
+		local now = workspace:GetServerTimeNow()
+		local function remaining(attribute: string): number
+			return math.max(0, math.ceil(((localPlayer:GetAttribute(attribute) :: number?) or 0) - now))
+		end
+		local stacks = (localPlayer:GetAttribute("VesselStacks") :: number?) or 0
+		local form = remaining("VesselPossessionEnd")
+		local first = if form > 0 then form else remaining("VesselFlashEnd")
+		local second = if form > 0 then remaining("VesselShrineEnd") else remaining("VesselGuardEnd")
+		local timers = if first > 0 then string.format("  %s%ds", if form > 0 then "R" else "F", first) else ""
+		if second > 0 then
+			timers ..= string.format(" E%ds", second)
+		end
+		local level = if currentHero then currentHero.Level else 1
+		local name = if form > 0 then "Posesión" else "Recipiente"
+		local title = string.format("%s · Nv.%d%s", name, level, timers)
+		if timers ~= "" and heroNameLabel.AbsoluteSize.X < 205 then
+			title = string.format("Nv.%d ·%s", level, timers)
+		end
+		local innate = Characters[currentCharId].Innate
+		if not innate then return end
+		local maximum = innate.MaxStacks or 0
+		local bonus = math.round(stacks * (innate.BonusPerStack or 0) * 100)
+		local compact = if timers == "" then string.format("%s %d · %d/%d", name, level, stacks, maximum)
+			else string.format("Nv.%d · %d/%d%s", level, stacks, maximum, timers)
+		local badge = if innateBadge.AbsoluteSize.X < 161 then "Cargas" else innate.Name
+		local label = string.format("%s %d/%d · +%d%%", badge, stacks, maximum, bonus)
+		if heroNameLabel.Text ~= title then heroNameLabel.Text = title end
+		if mobHeroLabel.Text ~= compact then mobHeroLabel.Text = compact end
+		if innateBadge.Text ~= label then innateBadge.Text = label end
 	end
 
 	local function refreshHeroWidgets()
@@ -2195,6 +3172,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			then Color3.fromRGB(115, 88, 16)
 			else Color3.fromRGB(36, 36, 50)
 
+		refreshVesselStatus()
 		syncSkillWidgetSet(pcCards, false)
 		syncSkillWidgetSet(mobileCards, true)
 		refreshTooltip()
@@ -2222,15 +3200,14 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			topBarConstraint.MaxSize = Vector2.new(330, 52)
 			phaseLabel.TextSize = 12
 
-			currencyFrame.Size = UDim2.fromOffset(122, 40)
+			currencyFrame.Size = UDim2.fromOffset(122, 54)
 			goldLabel.TextSize = 11
 			fragLabel.TextSize = 11
+			livesLabel.TextSize = 11
 			visionBtn.Size = UDim2.fromOffset(122, 32)
 			visionBtn.TextSize = 11
 
-			selectorFrame.Size = UDim2.fromOffset(186, 0)
-			skinSelectorFrame.Size = UDim2.fromOffset(186, 0)
-			universeSelectorFrame.Size = UDim2.fromOffset(186, 0)
+			riftHeroGridLayout.CellSize = UDim2.new(1, 0, 0, 58)
 			tooltipFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 			tooltipFrame.Position = UDim2.fromScale(0.46, 0.52)
 		else
@@ -2240,15 +3217,14 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			topBarConstraint.MaxSize = Vector2.new(470, 64)
 			phaseLabel.TextSize = 14
 
-			currencyFrame.Size = UDim2.fromOffset(178, 46)
+			currencyFrame.Size = UDim2.fromOffset(178, 62)
 			goldLabel.TextSize = 12
 			fragLabel.TextSize = 12
+			livesLabel.TextSize = 12
 			visionBtn.Size = UDim2.fromOffset(178, 34)
 			visionBtn.TextSize = 12
 
-			selectorFrame.Size = UDim2.fromOffset(214, 0)
-			skinSelectorFrame.Size = UDim2.fromOffset(214, 0)
-			universeSelectorFrame.Size = UDim2.fromOffset(214, 0)
+			riftHeroGridLayout.CellSize = UDim2.new(0.5, -4, 0, 68)
 			tooltipFrame.AnchorPoint = Vector2.new(0.5, 1)
 			tooltipFrame.Position = UDim2.new(0.5, 0, 1, -170)
 		end
@@ -2280,14 +3256,58 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCameraViewport)
 	bindCameraViewport()
 
+	local nextStatusUpdate = 0
+	localPlayer:GetAttributeChangedSignal("VesselPowerBonus"):Connect(function()
+		if currentCharId == "JJK_Vessel" then
+			refreshVesselStatus()
+			refreshTooltip()
+		end
+	end)
 	local handle: HUDHandle = {
 		IsModalOpen = function(): boolean
-			return shopFrame.Visible or noticeFrame.Visible
+			return shopFrame.Visible or noticeFrame.Visible or riftModal.Visible
 		end,
 
 		IsHoldingMobileAttack = function(): boolean
 			return isCompactMobile and holdingMobileBasicAttack
 		end,
+
+		OpenRiftSelector = function(payload: { [string]: any }?)
+			if currentInRun then
+				return
+			end
+			riftRunActive = payload ~= nil and payload.RunActive == true
+			local rawUid = if payload then payload.ActiveUniverseId else nil
+			if typeof(rawUid) == "string" and Universes[rawUid :: Types.UniverseId] then
+				pendingUniverseId = rawUid :: Types.UniverseId
+			else
+				pendingUniverseId = currentUniverseId
+			end
+			pendingCharId = currentCharId
+			pendingSkinId = currentSkinId
+			builtRiftSkinsForHeroId = ""
+
+			riftBackdrop.Visible = true
+			riftModal.Visible = true
+			showRiftStep(if riftRunActive then "Hero" else "Map")
+		end,
+
+		OpenMerchantShop = function(offer: Types.ShopOfferState?)
+			if not currentInRun or currentPhase ~= "Shop" then
+				return
+			end
+			if offer then
+				currentShopOffer = offer
+			end
+			merchantOpen = true
+			shopFrame.Visible = true
+			rebuildShopCards()
+			if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+				GuiService.SelectedObject = nextRoundBtn
+			end
+		end,
+
+		CloseMerchantShop = closeMerchantPanel,
 
 		ToggleMinimapExpanded = function()
 			minimap.ToggleExpanded()
@@ -2308,6 +3328,9 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		end,
 
 		ApplyServerState = function(state: { [string]: any })
+			if not state.InRun or currentCharId ~= state.CharacterId then
+				table.clear(cooldowns)
+			end
 			currentInRun = state.InRun == true
 			currentCharId = (state.CharacterId :: string?) or Config.Hero.DefaultCharacterId
 			currentSkinId = (state.SkinId :: string?) or ""
@@ -2316,6 +3339,12 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			end
 			currentGold = (state.RunGold :: number?) or 0
 			currentFragments = (state.Fragments :: number?) or 0
+			currentExtraLives = (state.ExtraLives :: number?) or 0
+			if state.ShopOffer then
+				currentShopOffer = state.ShopOffer :: Types.ShopOfferState
+			elseif tostring(state.Phase or "Lobby") ~= "Shop" then
+				currentShopOffer = nil
+			end
 			currentDamageMult = (state.DamageMult :: number?) or 1.0
 			currentCooldownMult = (state.CooldownMult :: number?) or 1.0
 			currentEquippedItems = (state.EquippedItems :: { string }?) or {}
@@ -2327,6 +3356,10 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			fragLabel.Text = if isCompactMobile
 				then ("Frag.: " .. tostring(currentFragments))
 				else ("Fragmentos: " .. tostring(currentFragments))
+			livesLabel.Visible = currentInRun
+			livesLabel.Text = if isCompactMobile
+				then ("Vidas: " .. tostring(currentExtraLives))
+				else ("Vidas Extra: " .. tostring(currentExtraLives))
 
 			if state.BannerMessage then
 				showBanner(state.BannerMessage)
@@ -2359,58 +3392,52 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			currentPhase = phase
 			leavePreviewBtn.Visible = state.InRun == true and (phase == "AwaitingMiniBoss" or phase == "PreviewCleared")
 			local round = tonumber(state.Round) or 1
-			local totalRounds = tonumber(state.TotalRounds) or 5
-			local antechambers = math.max(1, totalRounds - 1)
+			local totalRounds = tonumber(state.TotalRounds) or RoguelikeConfig.TotalRooms
+			local roomName = if typeof(state.RoomName) == "string" and state.RoomName ~= ""
+				then (state.RoomName :: string)
+				else ""
+			local arcName = if typeof(state.ArcDisplayName) == "string" and state.ArcDisplayName ~= ""
+				then (state.ArcDisplayName :: string)
+				else ""
+			local diffName = if typeof(state.DifficultyDisplayName) == "string" and state.DifficultyDisplayName ~= ""
+				then (state.DifficultyDisplayName :: string)
+				else ""
+			local timeRem = tonumber(state.RoomTimeRemaining) or 0
+			local timeLimit = tonumber(state.RoomTimeLimit) or 0
+			local timedOut = state.TimedOut == true
+			local timerText = ""
+			if timeLimit > 0 and (phase == "Combat" or phase == "Boss") then
+				local mins = math.floor(math.max(0, timeRem) / 60)
+				local secs = math.floor(math.max(0, timeRem) % 60)
+				timerText = if timedOut then " · 00:00 !" else string.format(" · %02d:%02d", mins, secs)
+			end
+			local missionObj = state.ActiveMission :: { [string]: any }?
+			local missionText = ""
+			if missionObj and typeof(missionObj.Title) == "string" then
+				local doneTag = if missionObj.Completed == true then " ✓" else ""
+				missionText = string.format(" | %s (%d/%d)%s", missionObj.Title, tonumber(missionObj.Progress) or 0, tonumber(missionObj.Target) or 0, doneTag)
+			end
 
 			minimap.SetZoneState(currentInRun, phase, round, totalRounds, state.ActiveZone :: Types.ActiveZoneInfo?)
 
-			selectorFrame.Visible = (not currentInRun or phase == "Lobby")
-			for heroId, btn in pairs(heroSelectBtns) do
-				local hDef = Characters[heroId]
-				local selected = (heroId == currentCharId)
-				btn.BackgroundColor3 = if selected then Color3.fromRGB(54, 92, 68) else T.CardBackground
-				if hDef then
-					btn.Text = if selected then ("✓ " .. hDef.Name) else hDef.Name
-				end
+			if currentInRun and riftModal.Visible then
+				closeRiftModal()
+			elseif riftModal.Visible and currentCharId == pendingCharId and pendingSkinId ~= currentSkinId then
+				pendingSkinId = currentSkinId
+				refreshRiftSkinHighlight()
 			end
 
-			if builtSkinsForHeroId ~= currentCharId then
-				rebuildSkinSelector(currentCharId)
-			end
-			local hasSkinsForHero = #Skins.GetForCharacter(currentCharId) > 0
-			skinSelectorFrame.Visible = (not currentInRun or phase == "Lobby") and hasSkinsForHero
-			for skinId, entry in pairs(skinSelectBtns) do
-				local selected = (skinId == currentSkinId)
-				entry.Button.BackgroundColor3 = if selected then Color3.fromRGB(40, 92, 118) else T.CardBackground
-				entry.Button.Text = if selected then ("✓ " .. entry.Label) else entry.Label
-			end
-
-			universeSelectorFrame.Visible = (not currentInRun or phase == "Lobby")
-			for uId, btn in pairs(universeSelectBtns) do
-				local uDef = Universes[uId :: Types.UniverseId]
-				local selected = (uId == currentUniverseId)
-				if selected then
-					btn.BackgroundColor3 = if uId == "Naruto"
-						then Color3.fromRGB(130, 74, 34)
-						else Color3.fromRGB(62, 56, 118)
-				else
-					btn.BackgroundColor3 = T.CardBackground
-				end
-				if uDef then
-					btn.Text = if selected then ("✓ " .. uDef.DisplayName) else uDef.DisplayName
-				end
-			end
-
-			shopFrame.Visible = (currentInRun and phase == "Shop")
-			if shopFrame.Visible then
-				nextRoundBtn.Text = if state.DungeonPrototype and round == 2
-					then "Ir a la sala del minijefe  →"
-					elseif round >= antechambers
-					then "Entrar a la Sala del JEFE FINAL  →"
-					else string.format("Ir a la Antesala %d / %d  →", round + 1, antechambers)
-				rebuildShopCards()
-				if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
-					GuiService.SelectedObject = nextRoundBtn
+			-- Opción B: la tienda ya NO se abre sola al terminar la fase; solo al hablar con el Mercader [E]
+			if not currentInRun or phase ~= "Shop" then
+				merchantOpen = false
+				shopFrame.Visible = false
+			else
+				nextRoundBtn.Text = if round >= totalRounds
+					then "Entrar a la Sala Final  →"
+					else string.format("Avanzar a Sala %d / %d  →", round + 1, totalRounds)
+				shopFrame.Visible = merchantOpen
+				if merchantOpen then
+					rebuildShopCards()
 				end
 			end
 
@@ -2423,40 +3450,35 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			elseif phase == "Combat" then
 				local uDef = Universes[currentUniverseId]
 				local fallbackZone = if uDef then uDef.DisplayName else "Dominio Maldito"
-				local zoneTitle = if typeof(state.ZoneName) == "string" and state.ZoneName ~= ""
-					then (state.ZoneName :: string)
-					else fallbackZone
-				phaseLabel.Text = if isCompactMobile
-					then string.format("SALA %d/%d · %s", round, antechambers, zoneTitle)
-					else string.format("ANTESALA %d / %d — %s", round, antechambers, zoneTitle)
+				local headerCore = if roomName ~= "" then roomName else fallbackZone
+				local arcTag = if arcName ~= "" and not isCompactMobile then (" · " .. arcName) else ""
+				local diffTag = if diffName ~= "" then (" [" .. diffName .. "]") else ""
+				phaseLabel.Text = string.format("SALA %d/%d — %s%s%s", round, totalRounds, headerCore, arcTag, diffTag)
 				local total = math.max(1, state.EnemiesToKill or 1)
 				local killed = state.EnemiesKilled or 0
-				progressFill.BackgroundColor3 = T.AccentPrimary
+				progressFill.BackgroundColor3 = if timedOut or (timeLimit > 0 and timeRem <= 15) then T.DangerFill else T.AccentPrimary
 				progressFill.Size = UDim2.fromScale(math.clamp(killed / total, 0, 1), 1)
-				progressText.Text = string.format("Enemigos: %d / %d", killed, total)
-			elseif phase == "PreviewCleared" then
-				phaseLabel.Text = "RONDA 3 — Megicula derrotada"
+				progressText.Text = string.format("Enemigos: %d / %d%s%s", killed, total, timerText, missionText)
+			elseif phase == "RoomCleared" then
+				local mastery = state.LastMastery :: { [string]: any }?
+				local rankStr = if mastery and typeof(mastery.Rank) == "string" then mastery.Rank else "C"
+				phaseLabel.Text = string.format("SALA %d / %d SUPERADA · Rango %s", round, totalRounds, rankStr)
+				progressFill.BackgroundColor3 = T.HealthFill
 				progressFill.Size = UDim2.fromScale(1, 1)
-				progressText.Text = "Recompensa recibida"
-			elseif phase == "AwaitingMiniBoss" then
-				phaseLabel.Text = "RONDA 3 — Sala del minijefe"
-				progressFill.BackgroundColor3 = T.AccentPrimary
-				progressFill.Size = UDim2.fromScale(0, 1)
-				progressText.Text = "Encuentro pendiente de diseño"
+				progressText.Text = string.format("Cruza el portal hacia la Sala %d / %d", math.min(totalRounds, round + 1), totalRounds)
 			elseif phase == "Boss" then
-				phaseLabel.Text = tostring(state.BossName or "JEFE")
+				local diffTag = if diffName ~= "" then (" [" .. diffName .. "]") else ""
+				phaseLabel.Text = string.format("SALA %d/%d · %s%s", round, totalRounds, tostring(state.BossName or "JEFE"), diffTag)
 				local maxHp = math.max(1, state.BossMaxHealth or 1)
 				local hp = state.BossHealth or 0
 				progressFill.BackgroundColor3 = T.DangerFill
 				progressFill.Size = UDim2.fromScale(math.clamp(hp / maxHp, 0, 1), 1)
-				progressText.Text = string.format("HP Jefe: %d / %d", hp, maxHp)
+				progressText.Text = string.format("HP Jefe: %d / %d%s", hp, maxHp, timerText)
 			elseif phase == "Shop" then
-				phaseLabel.Text = if round >= antechambers
-					then "TIENDA — Prepárate para el Jefe Final"
-					else string.format("TIENDA — Antesala %d / %d superada", round, antechambers)
+				phaseLabel.Text = string.format("SALA %d/%d · %s", round, totalRounds, if roomName ~= "" then roomName else "MERCADER DIMENSIONAL")
 				progressFill.BackgroundColor3 = T.HealthFill
 				progressFill.Size = UDim2.fromScale(1, 1)
-				progressText.Text = "Sala despejada"
+				progressText.Text = string.format("Habla con el Mercader [E] o cruza el portal → Sala %d", math.min(totalRounds, round + 1))
 			end
 
 			refreshHeroWidgets()
@@ -2470,10 +3492,16 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 				local rHp = math.ceil(hp)
 				local rMaxHp = math.ceil(maxHp)
-				if rHp ~= lastDispHp or rMaxHp ~= lastDispMaxHp then
+				local char = localPlayer and localPlayer.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local rShield = if hum then math.ceil((hum:GetAttribute("ShieldHP") :: number?) or 0) else 0
+				if rHp ~= lastDispHp or rMaxHp ~= lastDispMaxHp or rShield ~= lastDispShield then
 					lastDispHp = rHp
 					lastDispMaxHp = rMaxHp
-					local str = string.format("HP: %d / %d", rHp, rMaxHp)
+					lastDispShield = rShield
+					local str = if rShield > 0
+						then string.format("HP: %d / %d (+%d Esc.)", rHp, rMaxHp, rShield)
+						else string.format("HP: %d / %d", rHp, rMaxHp)
 					hpText.Text = str
 					mobHpText.Text = str
 				end
@@ -2509,9 +3537,14 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			end
 
 			local now = os.clock()
+			if currentCharId == "JJK_Vessel" and currentInRun and now >= nextStatusUpdate then
+				nextStatusUpdate = now + 0.12
+				refreshVesselStatus()
+			end
+			local stance = if currentHero then currentHero.WeaponStance else nil
 			local function tickCooldownMap(widgetMap: { [string]: SkillWidgetRefs })
 				for slotKey, widget in pairs(widgetMap) do
-					local cd = cooldowns[slotKey]
+					local cd = cooldowns[AbilityMath.GetCooldownKey(slotKey, stance)]
 					if cd then
 						local rem = cd.EndsAt - now
 						if rem > 0 then

@@ -41,9 +41,32 @@ local Universes: { [Types.UniverseId]: Types.UniverseThemeDef } = {
 		AccentNeonColor = Color3.fromRGB(215, 45, 75),
 		PillarColor = Color3.fromRGB(64, 68, 82),
 		FogColor = Color3.fromRGB(30, 22, 28),
-		TotalRounds = 9,
-		MiniBossRounds = { 3, 6 },
-		FinalBossRound = 9,
+		TotalRounds = 10,
+		MiniBossRounds = { 4, 8 },
+		FinalBossRound = 10,
+		Arcs = {
+			{
+				Id = "BC_Arc1_Elves",
+				Order = 1,
+				DisplayName = "Arco de los Elfos",
+				Description = "La reencarnación de los elfos fractura el Reino del Trébol.",
+				BossPool = { "Megicula", "BossReloj", "Vorak", "Vael" },
+			},
+			{
+				Id = "BC_Arc2_Lucifero",
+				Order = 2,
+				DisplayName = "Arco de Lucifero",
+				Description = "Las puertas del inframundo se abren y desatan a los demonios supremos.",
+				BossPool = { "Megicula", "BossReloj", "Vorak", "Vael" },
+			},
+			{
+				Id = "BC_Arc3_Lucius",
+				Order = 3,
+				DisplayName = "Arco de Lucius",
+				Description = "El juicio final del tiempo amenaza con reescribir la dimensión.",
+				BossPool = { "Megicula", "BossReloj", "Vorak", "Vael" },
+			},
+		},
 	},
 
 	Naruto = {

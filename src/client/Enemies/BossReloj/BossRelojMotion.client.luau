@@ -1,3 +1,4 @@
+--!strict
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -34,10 +35,21 @@ local function sample(frames, t)
 	return a.poses, b.poses, math.clamp((t - a.time) / (b.time - a.time), 0, 1)
 end
 
-local idle = readClip(ReplicatedStorage:WaitForChild("ReposoBossReloj"))
-local duration = idle[#idle].time
+local reposoAsset = ReplicatedStorage:WaitForChild("ReposoBossReloj", 10)
+local ataquesAsset = ReplicatedStorage:WaitForChild("AtaquesBossReloj", 10)
+if not reposoAsset or not reposoAsset:IsA("KeyframeSequence") or not ataquesAsset then
+	warn("[BossRelojMotion] Faltan assets ReposoBossReloj o AtaquesBossReloj en ReplicatedStorage; animador desactivado.")
+	return
+end
+
+local idle = readClip(reposoAsset)
+if #idle < 2 then
+	warn("[BossRelojMotion] ReposoBossReloj no tiene suficientes keyframes.")
+	return
+end
+local duration = math.max(0.01, idle[#idle].time)
 local clips = {}
-for _, clip in ReplicatedStorage:WaitForChild("AtaquesBossReloj"):GetChildren() do
+for _, clip in ataquesAsset:GetChildren() do
 	if clip:IsA("KeyframeSequence") then clips[clip.Name] = readClip(clip) end
 end
 

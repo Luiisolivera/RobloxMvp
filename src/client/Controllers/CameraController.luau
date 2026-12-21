@@ -4,6 +4,9 @@
 -- añade anticipación visual (look-ahead) hacia el cursor en PC o amenaza cercana en móvil y permite alternar niveles de visión.
 -- Propietario: Rol 4 (UI, Cámara, VFX, Animación y Audio).
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CameraShaker = require(ReplicatedStorage:WaitForChild("ThirdParty"):WaitForChild("CameraShaker"))
+
 local CameraController = {}
 
 -- Parámetros canónicos base definidos en GEMINI.md
@@ -27,18 +30,59 @@ CameraController.VisionPresets = {
 local MIN_ZOOM = 0.84
 local MAX_ZOOM = 1.32
 local REFERENCE_ASPECT = 16 / 9
+local MAX_SHAKE_DISTANCE = 45
 
 local currentPresetIndex = 1
 local customZoomMultiplier = 1.00
-local shakeIntensity = 0
 local currentLookAhead = Vector3.zero
+local lastFocusPosition: Vector3? = nil
+local currentShakeOffset = CFrame.identity
 
--- Aplica una sacudida breve de cámara para impactos de habilidades definitivas o jefes
+local shaker = CameraShaker.new(Enum.RenderPriority.Camera.Value, function() end)
+
+-- Actualiza la sacudida de RbxCameraShaker una vez por frame (atenúa al 50% en controles táctiles)
+function CameraController.UpdateShake(dt: number, isTouchPreferred: boolean?): CFrame
+	local rawOffset: CFrame = shaker:Update(dt)
+	if isTouchPreferred == true then
+		currentShakeOffset = CFrame.identity:Lerp(rawOffset, 0.5)
+	else
+		currentShakeOffset = rawOffset
+	end
+	return currentShakeOffset
+end
+
+-- Dispara una sacudida orgánica mediante RbxCameraShaker, con atenuación por distancia opcional
+function CameraController.ShakeOnce(
+	magnitude: number,
+	roughness: number,
+	fadeInSeconds: number?,
+	fadeOutSeconds: number?,
+	worldPosition: Vector3?
+)
+	local scaledMag = magnitude
+	if worldPosition and lastFocusPosition then
+		local dist = (worldPosition - lastFocusPosition).Magnitude
+		if dist >= MAX_SHAKE_DISTANCE then
+			return
+		end
+		scaledMag *= math.clamp(1 - dist / MAX_SHAKE_DISTANCE, 0, 1)
+	end
+	if scaledMag <= 0.01 then
+		return
+	end
+	shaker:ShakeOnce(
+		scaledMag,
+		roughness,
+		fadeInSeconds or 0.04,
+		fadeOutSeconds or 0.25,
+		Vector3.new(0.28, 0.28, 0.28),
+		Vector3.new(0.32, 0.32, 0.2)
+	)
+end
+
+-- Aplica una sacudida breve de cámara para impactos de habilidades definitivas o jefes (compatibilidad)
 function CameraController.TriggerScreenShake(intensity: number, durationSeconds: number)
-	shakeIntensity = math.max(shakeIntensity, intensity)
-	task.delay(durationSeconds, function()
-		shakeIntensity = 0
-	end)
+	CameraController.ShakeOnce(intensity * 1.6, 12, 0.03, math.max(0.12, durationSeconds))
 end
 
 -- Alterna entre los modos predefinidos de visión (Estándar -> Amplia -> Cercana) y devuelve la etiqueta en español
@@ -119,22 +163,15 @@ function CameraController.ComputeCameraCFrame(
 	viewportSize: Vector2?,
 	isTouchPreferred: boolean?
 ): CFrame
-	local jitter = Vector3.zero
-	if shakeIntensity > 0 then
-		jitter = Vector3.new(
-			(math.random() - 0.5) * 2 * shakeIntensity,
-			(math.random() - 0.5) * 2 * shakeIntensity,
-			(math.random() - 0.5) * 2 * shakeIntensity
-		)
-	end
+	lastFocusPosition = focusPosition
 
 	local vp = viewportSize or Vector2.new(1920, 1080)
 	local touch = isTouchPreferred == true
 	local effectiveZoom = customZoomMultiplier * CameraController.ComputeAspectMultiplier(vp, touch)
 
-	local finalFocus = focusPosition + currentLookAhead + jitter
+	local finalFocus = focusPosition + currentLookAhead
 	local scaledOffset = CameraController.DefaultOffset * effectiveZoom
-	return CFrame.lookAt(finalFocus + scaledOffset, finalFocus)
+	return CFrame.lookAt(finalFocus + scaledOffset, finalFocus) * currentShakeOffset
 end
 
 return CameraController

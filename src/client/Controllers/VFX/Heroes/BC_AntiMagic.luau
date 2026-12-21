@@ -6,9 +6,12 @@
 -- Propietario: Rol 4 (UI, Cámara, VFX, Animación y Audio) en coordinación con Rol 2.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
+local ThirdParty = ReplicatedStorage:WaitForChild("ThirdParty")
+local spr = require(ThirdParty:WaitForChild("spr"))
 local CameraController = require(script.Parent.Parent.Parent:WaitForChild("CameraController"))
 
 local AntiMagicVFX = {}
@@ -113,6 +116,8 @@ function AntiMagicVFX.SpawnMeleeSlash(origin: Vector3, direction: Vector3, range
 	t2.Completed:Connect(function()
 		arcEdge:Destroy()
 	end)
+
+	CameraController.ShakeOnce(if isUnion then 0.38 else 0.24, 10, 0.02, 0.14, origin)
 end
 
 --------------------------------------------------------------------
@@ -263,7 +268,7 @@ function AntiMagicVFX.SpawnWeaponSwap(position: Vector3, stance: string)
 end
 
 --------------------------------------------------------------------
--- TORNADO DE ANTIMAGIA (Q): Torbellino giratorio siguiendo al héroe
+-- TORNADO DE ANTIMAGIA (Q): Anillo y vórtice en suelo (la espada real gira en BC_AntiMagic animator)
 --------------------------------------------------------------------
 function AntiMagicVFX.SpawnTornado(casterUserId: number, radius: number, duration: number, isUnion: boolean)
 	local caster = Players:GetPlayerByUserId(casterUserId)
@@ -275,34 +280,26 @@ function AntiMagicVFX.SpawnTornado(casterUserId: number, radius: number, duratio
 		Vector3.new(0.16, radius * 2, radius * 2),
 		accentColor,
 		Enum.Material.Neon,
-		0.68
+		0.72
 	)
-	local blade1 = makePart(
-		"AntiMagicTornadoBlade1",
-		Enum.PartType.Block,
-		Vector3.new(radius * 1.85, 0.45, 1.35),
+	local outerRim = makePart(
+		"AntiMagicTornadoRim",
+		Enum.PartType.Cylinder,
+		Vector3.new(0.12, radius * 2.04, radius * 2.04),
 		BLACK_MATTE,
 		Enum.Material.SmoothPlastic,
-		0.12
-	)
-	local blade2 = makePart(
-		"AntiMagicTornadoBlade2",
-		Enum.PartType.Block,
-		Vector3.new(1.35, 0.55, radius * 1.85),
-		accentColor,
-		Enum.Material.Neon,
-		0.18
+		0.45
 	)
 
-	CameraController.TriggerScreenShake(0.45, 0.18)
+	local startChar = caster and caster.Character
+	local startRoot = startChar and startChar:FindFirstChild("HumanoidRootPart") :: BasePart?
+	CameraController.ShakeOnce(0.55, 10, 0.04, 0.25, if startRoot then startRoot.Position else nil)
 
 	local endsAt = os.clock() + duration
-	local spinAngle = 0
 	local lastPulse = 0
 	task.spawn(function()
 		while os.clock() < endsAt and groundRing.Parent do
-			local dt = RunService.RenderStepped:Wait()
-			spinAngle += dt * 16
+			RunService.RenderStepped:Wait()
 
 			local char = caster and caster.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -313,29 +310,25 @@ function AntiMagicVFX.SpawnTornado(casterUserId: number, radius: number, duratio
 
 				groundRing.Size = Vector3.new(0.16, liveRadius * 2, liveRadius * 2)
 				groundRing.CFrame = CFrame.new(pos.X, pos.Y - 2.65, pos.Z) * CFrame.Angles(0, 0, math.rad(90))
-
-				local spinCF = CFrame.new(pos + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, spinAngle, 0)
-				blade1.Size = Vector3.new(liveRadius * 1.85, 0.45, 1.35)
-				blade2.Size = Vector3.new(1.35, 0.55, liveRadius * 1.85)
-				blade1.CFrame = spinCF
-				blade2.CFrame = spinCF * CFrame.Angles(0, math.rad(25), 0)
+				outerRim.Size = Vector3.new(0.12, liveRadius * 2.04, liveRadius * 2.04)
+				outerRim.CFrame = CFrame.new(pos.X, pos.Y - 2.72, pos.Z) * CFrame.Angles(0, 0, math.rad(90))
 
 				local now = os.clock()
-				if now - lastPulse >= 0.22 then
+				if now - lastPulse >= 0.20 then
 					lastPulse = now
 					local swirl = makePart(
 						"AntiMagicTornadoSwirl",
 						Enum.PartType.Cylinder,
-						Vector3.new(0.24, liveRadius * 1.5, liveRadius * 1.5),
+						Vector3.new(0.22, liveRadius * 1.25, liveRadius * 1.25),
 						accentColor,
 						Enum.Material.Neon,
-						0.48
+						0.52
 					)
-					swirl.CFrame = CFrame.new(pos.X, pos.Y - 2.2, pos.Z) * CFrame.Angles(0, 0, math.rad(90))
+					swirl.CFrame = CFrame.new(pos.X, pos.Y - 2.25, pos.Z) * CFrame.Angles(0, 0, math.rad(90))
 					local out = TweenService:Create(
 						swirl,
-						TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-						{ Size = Vector3.new(0.24, liveRadius * 2.15, liveRadius * 2.15), Transparency = 1 }
+						TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+						{ Size = Vector3.new(0.22, liveRadius * 2.15, liveRadius * 2.15), Transparency = 1 }
 					)
 					out:Play()
 					out.Completed:Connect(function()
@@ -348,17 +341,14 @@ function AntiMagicVFX.SpawnTornado(casterUserId: number, radius: number, duratio
 		if groundRing.Parent then
 			groundRing:Destroy()
 		end
-		if blade1.Parent then
-			blade1:Destroy()
-		end
-		if blade2.Parent then
-			blade2:Destroy()
+		if outerRim.Parent then
+			outerRim:Destroy()
 		end
 	end)
 end
 
 --------------------------------------------------------------------
--- CUERNO DE TORO (E): Carga con estela cornuda + impacto + aturdimiento
+-- CUERNO DE TORO (E): Estelas cornudas en V que dejan ver la carga con espada + impacto
 --------------------------------------------------------------------
 function AntiMagicVFX.SpawnBullCharge(
 	casterUserId: number,
@@ -368,44 +358,62 @@ function AntiMagicVFX.SpawnBullCharge(
 	isUnion: boolean
 )
 	local accentColor = if isUnion then UNION_CRIMSON else CRIMSON_NEON
-	local prow = makePart(
-		"BullThrustProw",
+	local hornLeft = makePart(
+		"BullThrustHornLeft",
 		Enum.PartType.Block,
-		Vector3.new(5.6, 3.0, 2.2),
-		BLACK_MATTE,
-		Enum.Material.SmoothPlastic,
-		0.2
-	)
-	local edge = makePart(
-		"BullThrustEdge",
-		Enum.PartType.Block,
-		Vector3.new(6.2, 1.1, 1.2),
+		Vector3.new(0.32, 0.42, 4.4),
 		accentColor,
 		Enum.Material.Neon,
-		0.15
+		0.18
+	)
+	local hornRight = makePart(
+		"BullThrustHornRight",
+		Enum.PartType.Block,
+		Vector3.new(0.32, 0.42, 4.4),
+		accentColor,
+		Enum.Material.Neon,
+		0.18
+	)
+	local windStreak = makePart(
+		"BullThrustWindStreak",
+		Enum.PartType.Block,
+		Vector3.new(3.2, 0.14, 5.2),
+		BLACK_MATTE,
+		Enum.Material.SmoothPlastic,
+		0.45
 	)
 
-	prow.CFrame = CFrame.lookAt(origin + direction * 2.5, origin + direction * 6)
-	edge.CFrame = CFrame.lookAt(origin + direction * 3.1, origin + direction * 6)
+	hornLeft.CFrame = CFrame.lookAt(origin + direction * 2.5, origin + direction * 6)
+	hornRight.CFrame = CFrame.lookAt(origin + direction * 2.5, origin + direction * 6)
+	windStreak.CFrame = CFrame.lookAt(origin + direction * 2.0, origin + direction * 6)
+
+	spr.target(hornLeft, 0.7, 16, { Size = Vector3.new(0.45, 0.58, 5.2) })
+	spr.target(hornRight, 0.7, 16, { Size = Vector3.new(0.45, 0.58, 5.2) })
 
 	local caster = Players:GetPlayerByUserId(casterUserId)
 	local endsAt = os.clock() + duration
 	task.spawn(function()
-		while os.clock() < endsAt and prow.Parent do
+		while os.clock() < endsAt and hornLeft.Parent do
 			local char = caster and caster.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if root then
-				local fwd = root.CFrame.LookVector
-				prow.CFrame = CFrame.lookAt(root.Position + fwd * 2.6, root.Position + fwd * 7)
-				edge.CFrame = CFrame.lookAt(root.Position + fwd * 3.2, root.Position + fwd * 7)
+				local baseCF = root.CFrame
+				hornLeft.CFrame = baseCF * CFrame.new(-1.45, -0.35, -3.2) * CFrame.Angles(0, math.rad(20), math.rad(-14))
+				hornRight.CFrame = baseCF * CFrame.new(1.45, -0.35, -3.2) * CFrame.Angles(0, math.rad(-20), math.rad(14))
+				windStreak.CFrame = baseCF * CFrame.new(0, -1.9, -2.4)
 			end
 			RunService.RenderStepped:Wait()
 		end
-		if prow.Parent then
-			prow:Destroy()
+		spr.stop(hornLeft)
+		spr.stop(hornRight)
+		if hornLeft.Parent then
+			hornLeft:Destroy()
 		end
-		if edge.Parent then
-			edge:Destroy()
+		if hornRight.Parent then
+			hornRight:Destroy()
+		end
+		if windStreak.Parent then
+			windStreak:Destroy()
 		end
 	end)
 end
@@ -432,7 +440,7 @@ function AntiMagicVFX.SpawnBullImpact(position: Vector3, radius: number, isUnion
 	)
 	dome.Position = position
 
-	CameraController.TriggerScreenShake(if isUnion then 1.1 else 0.75, 0.22)
+	CameraController.ShakeOnce(if isUnion then 1.35 else 0.95, 14, 0.03, 0.30, position)
 
 	local d = radius * 2
 	local tRing = TweenService:Create(
@@ -526,7 +534,7 @@ function AntiMagicVFX.SpawnUnionActivation(position: Vector3)
 	)
 	wave.CFrame = CFrame.new(position.X, position.Y - 2.4, position.Z) * CFrame.Angles(0, 0, math.rad(90))
 
-	CameraController.TriggerScreenShake(1.4, 0.35)
+	CameraController.ShakeOnce(1.6, 12, 0.04, 0.40, position)
 
 	local pOut = TweenService:Create(
 		pillar,
@@ -549,7 +557,7 @@ function AntiMagicVFX.SpawnUnionActivation(position: Vector3)
 end
 
 --------------------------------------------------------------------
--- ANULACIÓN DE ATAQUES A DISTANCIA DURANTE UNIÓN
+-- ANULACIÓN DE ATAQUES MÁGICOS (ESPECIALES) DURANTE UNIÓN
 --------------------------------------------------------------------
 function AntiMagicVFX.SpawnAntiMagicNegate(position: Vector3)
 	local slash1 = makePart(

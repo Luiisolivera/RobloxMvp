@@ -19,6 +19,26 @@ AssetRegistry.PublishedAssets = {
 	CommonCloneEnemyMesh = "rbxassetid://100577561713051",
 }
 
+-- Nombre del contenedor de mallas comprimidas de la galería en ReplicatedStorage
+AssetRegistry.GalleryModelsName = "GalleryModels"
+
+-- Modelos de jefes montados explícitamente en ServerStorage (excluidos de ReplicatedStorage.Assets.Bosses para evitar duplicados)
+AssetRegistry.ServerBossAssets = {
+	BossReloj = "BossRelojAsset",
+	Vetto = "VettoRig",
+	Pain = "PainAsset",
+	Jogo = "JogoAsset",
+}
+
+-- Jefes guardados aún como *MeshData.rbxmx en ReplicatedStorage.GalleryModels (requieren Allow Mesh / Image APIs).
+-- Al importarlos desde sus .glb locales como <Nombre>Asset.rbxmx en ServerStorage, mover su entrada a ServerBossAssets.
+AssetRegistry.GalleryMeshDataBosses = {
+	"DemonioBlanco",
+	"Sukuna",
+	"Madara",
+	"Fana",
+}
+
 -- Subcarpetas estándar dentro de ReplicatedStorage.Assets (protegidas con $ignoreUnknownInstances)
 AssetRegistry.Folders = {
 	Root = "Assets",
@@ -64,7 +84,24 @@ function AssetRegistry.EnsureAssetFolders(): Folder
 	return root :: Folder
 end
 
--- Busca un modelo de personaje en ReplicatedStorage.Assets.Characters
+-- Busca un Model por nombre dentro de una carpeta, soportando subcarpetas por personaje o enemigo.
+-- Primero comprueba coincidencia directa y luego busca en descendientes, ignorando Folders homónimos.
+local function findModelRecursive(container: Instance, templateName: string): Model?
+	local direct = container:FindFirstChild(templateName)
+	if direct and direct:IsA("Model") then
+		return direct
+	end
+
+	for _, descendant in ipairs(container:GetDescendants()) do
+		if descendant.Name == templateName and descendant:IsA("Model") then
+			return descendant
+		end
+	end
+
+	return nil
+end
+
+-- Busca un modelo de personaje en ReplicatedStorage.Assets.Characters (soporta subcarpetas por personaje)
 function AssetRegistry.GetCharacterTemplate(templateName: string): Model?
 	local root = ReplicatedStorage:FindFirstChild(AssetRegistry.Folders.Root)
 	if not root then
@@ -73,23 +110,20 @@ function AssetRegistry.GetCharacterTemplate(templateName: string): Model?
 
 	local charsFolder = root:FindFirstChild(AssetRegistry.Folders.Characters)
 	if charsFolder then
-		local found = charsFolder:FindFirstChild(templateName)
-		if found and found:IsA("Model") then
-			return found
-		end
+		return findModelRecursive(charsFolder, templateName)
 	end
 
 	return nil
 end
 
--- Busca un modelo de skin en ReplicatedStorage.Assets.Skins y si no existe cae en Assets.Characters
+-- Busca un modelo de skin en ReplicatedStorage.Assets.Skins, luego en subcarpetas de Assets.Characters
 function AssetRegistry.GetSkinTemplate(templateName: string): Model?
 	local root = ReplicatedStorage:FindFirstChild(AssetRegistry.Folders.Root)
 	if root then
 		local skinsFolder = root:FindFirstChild(AssetRegistry.Folders.Skins)
 		if skinsFolder then
-			local found = skinsFolder:FindFirstChild(templateName)
-			if found and found:IsA("Model") then
+			local found = findModelRecursive(skinsFolder, templateName)
+			if found then
 				return found
 			end
 		end
@@ -98,7 +132,7 @@ function AssetRegistry.GetSkinTemplate(templateName: string): Model?
 	return AssetRegistry.GetCharacterTemplate(templateName)
 end
 
--- Busca un modelo de enemigo en ReplicatedStorage.Assets.Enemies, Bosses y luego en la raíz de Assets
+-- Busca un modelo de enemigo en ReplicatedStorage.Assets.Enemies, Bosses (recursivo) y raíz de Assets
 function AssetRegistry.GetEnemyTemplate(templateName: string): Model?
 	local root = ReplicatedStorage:FindFirstChild(AssetRegistry.Folders.Root)
 	if not root then
@@ -107,16 +141,16 @@ function AssetRegistry.GetEnemyTemplate(templateName: string): Model?
 
 	local enemiesFolder = root:FindFirstChild(AssetRegistry.Folders.Enemies)
 	if enemiesFolder then
-		local foundInEnemies = enemiesFolder:FindFirstChild(templateName)
-		if foundInEnemies and foundInEnemies:IsA("Model") then
+		local foundInEnemies = findModelRecursive(enemiesFolder, templateName)
+		if foundInEnemies then
 			return foundInEnemies
 		end
 	end
 
 	local bossesFolder = root:FindFirstChild(AssetRegistry.Folders.Bosses)
 	if bossesFolder then
-		local foundInBosses = bossesFolder:FindFirstChild(templateName)
-		if foundInBosses and foundInBosses:IsA("Model") then
+		local foundInBosses = findModelRecursive(bossesFolder, templateName)
+		if foundInBosses then
 			return foundInBosses
 		end
 	end

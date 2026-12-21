@@ -55,12 +55,13 @@ function PlayerMovement.Start(player: Player)
 
 		local function refreshSpeed()
 			local base = if sprinting then Config.PlayerRunSpeed else Config.PlayerWalkSpeed
+			local speedMult = (humanoid:GetAttribute("MoveSpeedMult") :: number?) or 1
 			local bonus = (humanoid:GetAttribute("MoveBonus") :: number?) or 0
 			local buff = (humanoid:GetAttribute("MoveBuff") :: number?) or 0
 			local slow = (humanoid:GetAttribute("MoveSlow") :: number?) or 1
 			local cast = (humanoid:GetAttribute("MoveCastScale") :: number?) or 1
 			local cap = (humanoid:GetAttribute("CurseSlow") :: number?) or math.huge
-			local desired = math.clamp((base + bonus + buff) * slow * cast, 2, cap)
+			local desired = math.clamp((base * speedMult + bonus + buff) * slow * cast, 2, cap)
 			if desired == destinationSpeed then
 				return
 			end
@@ -76,13 +77,13 @@ function PlayerMovement.Start(player: Player)
 		end
 
 		updateSpeed = refreshSpeed
-		for _, name in ipairs({ "MoveBonus", "MoveBuff", "MoveSlow", "MoveCastScale", "CurseSlow" }) do
+		for _, name in ipairs({ "MoveSpeedMult", "MoveBonus", "MoveBuff", "MoveSlow", "MoveCastScale", "CurseSlow" }) do
 			table.insert(connections, humanoid:GetAttributeChangedSignal(name):Connect(refreshSpeed))
 		end
 		refreshSpeed()
 
 		playAttack = function(direction)
-			if track then
+			if track and character:GetAttribute("CustomHeroAnimator") ~= true then
 				track:Play(Config.AnimationFade)
 			end
 			if direction.Magnitude < 0.01 then

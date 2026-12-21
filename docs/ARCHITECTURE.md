@@ -38,6 +38,8 @@
   - `Items/` (modelos visuales como el *Equipo de Maniobras 3D*).
   - `VFX/`, `Animations/`, `Audio/`.
 - `default.project.json` protege `Workspace` y `ReplicatedStorage.Assets` con `"$ignoreUnknownInstances": true`.
+- Los modelos de jefes (`BossRelojAsset`, `VettoRig`, `PainAsset`, `JogoAsset`) se montan explícitamente en `ServerStorage` desde `art/Bosses/<Nombre>/` y se excluyen del auto-montaje de `ReplicatedStorage.Assets.Bosses` en `build_rbxlx.py`.
+- La exhibición e inspección local de la Galería del Lobby (`ReplicatedStorage.GalleryModels`, `src/server/Maps/Gallery/`, `src/client/Controllers/GalleryInspection.luau`) se activa/desactiva mediante `Config.Gallery.Enabled` en `src/shared/Config.luau`.
 
 ---
 
@@ -61,8 +63,9 @@
 3. **Rol 4 (`src/client/ClientController.client.luau`, `Controllers/UIController.luau`, `Controllers/VFXController.luau`, `Controllers/VFX/JJK_Limitless.luau`):**
    - HUD en español estilo Dota 2 (5 tarjetas, barra de maná, barra de XP, insignia de Innata, botones `+` y tooltips), Tienda con sección de Aumentos + Ítems Anime, y VFX 100% en cliente para Azul, Rojo, Púrpura e Infinito.
 
-### Guía Rápida: Cómo Crear el Héroe #2
-1. **Datos (`src/shared/Definitions/Characters.luau`):** Completa en la entrada del personaje `BaseMana`, `ManaPerLevel`, `BaseManaRegen`, `ManaRegenPerLevel`, `PowerPerLevel`, `Innate`, `BasicAttack`, `Ranks` en sus 4 habilidades y `KitModule = "<IdDelPersonaje>"`.
-2. **Aumentos (`src/shared/Definitions/Augments.luau`):** Añade 2–3 entradas con `CharacterId = "<IdDelPersonaje>"`.
-3. **Lógica de Servidor (`src/server/Services/Combat/Kits/<IdDelPersonaje>.luau`):** Copia `JJK_Limitless.luau` e implementa `Skill1`, `Skill2`, `Ultimate` y opcionalmente `PassiveTick` usando `CombatUtil` y `StatusEffects`.
-4. **VFX en Cliente (`src/client/Controllers/VFX/<IdDelPersonaje>.luau`):** Crea sus efectos cosméticos y enrútalos por `AbilityId` en `VFXController.HandleEffect`. No hace falta tocar `GameServer`, `HeroRuntime` ni `UIController`.
+### Guía Rápida: Cómo Crear un Nuevo Héroe
+1. **Datos (`src/shared/Definitions/Characters/<HeroId>.luau`):** Define `BaseMana`, `ManaPerLevel`, `BaseManaRegen`, `ManaRegenPerLevel`, `PowerPerLevel`, `Innate`, `BasicAttack`, `Ranks` en sus 4 habilidades y `KitModule = "<HeroId>"` (se auto-registra en `Characters/init.luau`).
+2. **Skins (`src/shared/Definitions/Skins/<HeroId>/`):** Crea `Default.luau` y las skins adicionales.
+3. **Aumentos (`src/shared/Definitions/Augments.luau`):** Añade 2–3 entradas con `CharacterId = "<HeroId>"`.
+4. **Lógica de Servidor (`src/server/Services/Combat/Kits/<HeroId>.luau`):** Copia `JJK_Limitless.luau` e implementa `Skill1`, `Skill2`, `Ultimate` y opcionalmente `PassiveTick` usando `CombatUtil` y `StatusEffects`.
+5. **VFX en Cliente (`src/client/Controllers/VFX/Heroes/<HeroId>.luau`):** Crea sus efectos cosméticos y enrútalos por `AbilityId` en `VFXController.HandleEffect`. No hace falta tocar `GameServer`, `HeroRuntime` ni `UIController`.

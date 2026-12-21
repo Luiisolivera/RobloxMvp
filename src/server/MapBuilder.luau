@@ -66,6 +66,9 @@ function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, NextRoundPortal: Mod
 	lobbyFolder.Parent = mapFolder
 
 	local lobbyCenter = Config.Game.LobbyPosition - Vector3.new(0, 6, 0)
+	if Config.Gallery.Enabled then
+		require(script.Parent.Maps.Gallery.Gallery).Build(lobbyFolder, lobbyCenter, mapFolder)
+	end
 
 	createPart({
 		Name = "LobbyFloor",
@@ -143,7 +146,7 @@ function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, NextRoundPortal: Mod
 
 	local riftPrompt = Instance.new("ProximityPrompt")
 	riftPrompt.ActionText = "Entrar a la Grieta"
-	riftPrompt.ObjectText = "Arena Dimensional"
+	riftPrompt.ObjectText = "Grieta Dimensional"
 	riftPrompt.HoldDuration = 0.25
 	riftPrompt.MaxActivationDistance = 14
 	riftPrompt.Parent = riftCore

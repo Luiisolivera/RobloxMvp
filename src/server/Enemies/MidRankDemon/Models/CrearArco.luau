@@ -1,3 +1,4 @@
+--!strict
 -- En Studio, pega el archivo completo en la Command Bar. Rojo también lo carga como fábrica.
 local function build(base, frame)
 	local BOW_HEIGHT = 5.55

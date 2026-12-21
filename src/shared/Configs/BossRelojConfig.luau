@@ -1,3 +1,4 @@
+--!strict
 local Config = {}
 
 Config.Tag = "BossRelojDungeon"

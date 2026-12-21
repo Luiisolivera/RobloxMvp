@@ -1,5 +1,5 @@
 --!strict
--- Constructor automático en servidor para los modelos 3D R15 Blocky de héroes (Gojo y Naruto).
+-- Constructor automático en servidor para los modelos 3D R15 Blocky de héroes (Gojo, Naruto y Asta).
 -- Si en Studio no existe un modelo personalizado en ReplicatedStorage.Assets.Characters,
 -- genera y cachea la plantilla R15 correspondiente para que sobreviva a rebuilds de build_rbxlx.py y Git.
 
@@ -610,9 +610,374 @@ local function buildNarutoModel(): Model
 	return model
 end
 
+-- Construye el modelo 3D R15 Blocky de Asta (BC_AntiMagic) fiel a la referencia (la espada la articula el animador)
+local function buildAstaModel(): Model
+	local SKIN_COLOR = Color3.fromRGB(244, 212, 178)
+	local TUNIC_WHITE = Color3.fromRGB(236, 234, 228)
+	local TUNIC_FOLD = Color3.fromRGB(178, 178, 184)
+	local CAPE_BLACK = Color3.fromRGB(32, 30, 36)
+	local CAPE_DEEP = Color3.fromRGB(20, 18, 24)
+	local GOLD_TRIM = Color3.fromRGB(205, 180, 108)
+	local BUCKLE_GOLD = Color3.fromRGB(236, 198, 42)
+	local BELT_BROWN = Color3.fromRGB(132, 80, 44)
+	local PANTS_BLUE = Color3.fromRGB(34, 58, 86)
+	local SLEEVE_BLUE = Color3.fromRGB(32, 66, 102)
+	local BOOT_CHARCOAL = Color3.fromRGB(30, 28, 34)
+	local BOOT_TOE = Color3.fromRGB(224, 224, 228)
+	local HEADBAND_DARK = Color3.fromRGB(48, 36, 36)
+	local MARK_RED = Color3.fromRGB(198, 52, 46)
+	local HAIR_BASE = Color3.fromRGB(216, 212, 198)
+	local HAIR_MID = Color3.fromRGB(234, 232, 220)
+	local HAIR_TIP = Color3.fromRGB(248, 246, 236)
+	local EYE_WHITE = Color3.fromRGB(248, 250, 255)
+	local EYE_GREEN = Color3.fromRGB(156, 202, 62)
+	local EYE_DARK = Color3.fromRGB(22, 20, 26)
+	local SMILE_OUTLINE = Color3.fromRGB(142, 92, 74)
+
+	local desc = Instance.new("HumanoidDescription")
+	desc.HeadColor = SKIN_COLOR
+	desc.TorsoColor = TUNIC_WHITE
+	desc.LeftArmColor = CAPE_BLACK
+	desc.RightArmColor = CAPE_BLACK
+	desc.LeftLegColor = PANTS_BLUE
+	desc.RightLegColor = PANTS_BLUE
+
+	local partColors: { [string]: Color3 } = {
+		Head = SKIN_COLOR,
+		UpperTorso = TUNIC_WHITE,
+		LowerTorso = TUNIC_WHITE,
+		LeftUpperArm = CAPE_BLACK,
+		LeftLowerArm = CAPE_BLACK,
+		LeftHand = SKIN_COLOR,
+		RightUpperArm = CAPE_BLACK,
+		RightLowerArm = CAPE_BLACK,
+		RightHand = SKIN_COLOR,
+		LeftUpperLeg = TUNIC_WHITE,
+		LeftLowerLeg = PANTS_BLUE,
+		LeftFoot = BOOT_CHARCOAL,
+		RightUpperLeg = TUNIC_WHITE,
+		RightLowerLeg = PANTS_BLUE,
+		RightFoot = BOOT_CHARCOAL,
+	}
+	local model, detailsFolder = createBaseRig("BC_AntiMagic", desc, partColors, TUNIC_WHITE)
+	detailsFolder.Name = "AstaDetails"
+
+	-- Cubiertas piel sobre manos para evitar el tintado del compositor R15
+	for _, handName in ipairs({ "LeftHand", "RightHand" }) do
+		local hand = model:FindFirstChild(handName)
+		if hand and hand:IsA("BasePart") then
+			addShell(detailsFolder, handName .. "Skin", hand, Vector3.new(0.02, 0.02, 0.02), SKIN_COLOR)
+		end
+	end
+
+	-- Cabeza: ojos verde-amarillo, sonrisa blanca amplia, banda oscura con marca roja y cabello ceniza
+	local head = model:FindFirstChild("Head")
+	if head and head:IsA("BasePart") then
+		local hs = head.Size
+		local fZ = -(hs.Z * 0.5)
+
+		for _, eyeSide in ipairs({ { sign = -1, tag = "L" }, { sign = 1, tag = "R" } }) do
+			local eyeX = eyeSide.sign * hs.X * 0.19
+			local eyeY = -hs.Y * 0.02
+
+			local sclera = makeCosmeticPart("Part", "EyeSclera" .. eyeSide.tag, Vector3.new(0.18, 0.11, 0.02), EYE_WHITE)
+			weldTo(detailsFolder, sclera, head, CFrame.new(eyeX, eyeY, fZ - 0.004))
+
+			local iris = makeCosmeticPart("Part", "EyeIris" .. eyeSide.tag, Vector3.new(0.105, 0.10, 0.02), EYE_GREEN)
+			weldTo(detailsFolder, iris, head, CFrame.new(eyeX, eyeY, fZ - 0.009))
+
+			local pupil = makeCosmeticPart("Part", "EyePupil" .. eyeSide.tag, Vector3.new(0.048, 0.055, 0.02), EYE_DARK)
+			weldTo(detailsFolder, pupil, head, CFrame.new(eyeX, eyeY, fZ - 0.013))
+
+			local glint = makeCosmeticPart("Part", "EyeGlint" .. eyeSide.tag, Vector3.new(0.025, 0.025, 0.02), EYE_WHITE)
+			weldTo(detailsFolder, glint, head, CFrame.new(eyeX - 0.024, eyeY + 0.024, fZ - 0.016))
+
+			local brow = makeCosmeticPart("Part", "Eyebrow" .. eyeSide.tag, Vector3.new(0.20, 0.032, 0.025), HAIR_BASE)
+			weldTo(detailsFolder, brow, head, CFrame.new(eyeX, eyeY + 0.095, fZ - 0.01) * CFrame.Angles(0, 0, math.rad(14 * eyeSide.sign)))
+		end
+
+		local nose = makeCosmeticPart("Part", "AnimeNose", Vector3.new(0.045, 0.055, 0.032), Color3.fromRGB(210, 168, 134))
+		weldTo(detailsFolder, nose, head, CFrame.new(0, -hs.Y * 0.13, fZ - 0.01) * CFrame.Angles(math.rad(-15), 0, 0))
+
+		-- Sonrisa amplia característica de Asta
+		local smileBorder = makeCosmeticPart("Part", "AnimeSmileBorder", Vector3.new(0.26, 0.08, 0.018), SMILE_OUTLINE)
+		weldTo(detailsFolder, smileBorder, head, CFrame.new(0, -hs.Y * 0.28, fZ - 0.005))
+
+		local smileTeeth = makeCosmeticPart("Part", "AnimeSmileTeeth", Vector3.new(0.23, 0.058, 0.022), EYE_WHITE)
+		weldTo(detailsFolder, smileTeeth, head, CFrame.new(0, -hs.Y * 0.28, fZ - 0.008))
+
+		-- Banda oscura con marca roja en el lado derecho de la frente (+X = izquierda del visor)
+		local bandY = hs.Y * 0.21
+		local bandH = hs.Y * 0.23
+		local bandWrap = makeCosmeticPart("Part", "HeadbandWrap", Vector3.new(hs.X + 0.09, bandH, hs.Z + 0.09), HEADBAND_DARK)
+		weldTo(detailsFolder, bandWrap, head, CFrame.new(0, bandY, 0))
+
+		local markCenter = makeCosmeticPart("Part", "HeadbandRedMark", Vector3.new(0.11, 0.11, 0.03), MARK_RED)
+		weldTo(detailsFolder, markCenter, head, CFrame.new(hs.X * 0.28, bandY, fZ - 0.048) * CFrame.Angles(0, 0, math.rad(22)))
+
+		local markSlash = makeCosmeticPart("Part", "HeadbandRedSlash", Vector3.new(0.24, 0.045, 0.03), MARK_RED)
+		weldTo(detailsFolder, markSlash, head, CFrame.new(hs.X * 0.25, bandY - 0.01, fZ - 0.050) * CFrame.Angles(0, 0, math.rad(-14)))
+
+		local bandKnot = makeCosmeticPart("Part", "HeadbandKnot", Vector3.new(0.16, 0.14, 0.10), HEADBAND_DARK)
+		weldTo(detailsFolder, bandKnot, head, CFrame.new(0, bandY - 0.02, hs.Z * 0.5 + 0.05))
+
+		local tieL = makeCosmeticPart("Part", "HeadbandTieL", Vector3.new(0.08, 0.38, 0.04), HEADBAND_DARK)
+		weldTo(detailsFolder, tieL, head, CFrame.new(-0.08, bandY - 0.20, hs.Z * 0.5 + 0.08) * CFrame.Angles(math.rad(16), 0, math.rad(-16)))
+
+		local tieR = makeCosmeticPart("Part", "HeadbandTieR", Vector3.new(0.08, 0.42, 0.04), HEADBAND_DARK)
+		weldTo(detailsFolder, tieR, head, CFrame.new(0.08, bandY - 0.22, hs.Z * 0.5 + 0.08) * CFrame.Angles(math.rad(20), 0, math.rad(18)))
+
+		-- Cabello ceniza cálido puntiagudo + flequillo entre los ojos + patillas
+		local topY = hs.Y * 0.40
+		local hairCap = makeCosmeticPart("Part", "HairCap", Vector3.new(hs.X * 0.94, 0.24, hs.Z * 0.94), HAIR_BASE)
+		weldTo(detailsFolder, hairCap, head, CFrame.new(0, topY - 0.02, 0.02))
+
+		local rx = hs.X * 0.44
+		local rz = hs.Z * 0.44
+		for i = 1, 18 do
+			local angle = (i / 18) * math.pi * 2
+			local radial = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			local basePos = Vector3.new(radial.X * rx, topY - 0.05, radial.Z * rz)
+			addSpike(detailsFolder, head, "HairBase" .. i, basePos, radial, 1.05, 0.48 + (i % 3) * 0.10, 0.16, 0.18, HAIR_BASE)
+		end
+		for i = 1, 14 do
+			local angle = ((i + 0.35) / 14) * math.pi * 2
+			local radial = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			local basePos = Vector3.new(radial.X * rx * 0.62, topY + 0.05, radial.Z * rz * 0.62)
+			addSpike(detailsFolder, head, "HairMid" .. i, basePos, radial, 0.50, 0.58 + (i % 2) * 0.12, 0.17, 0.17, HAIR_MID)
+		end
+		for i = 1, 10 do
+			local angle = ((i + 0.2) / 10) * math.pi * 2
+			local radial = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			local basePos = Vector3.new(radial.X * rx * 0.28, topY + 0.15, radial.Z * rz * 0.28)
+			addSpike(detailsFolder, head, "HairTop" .. i, basePos, radial, 0.22, 0.64 + (i % 3) * 0.10, 0.16, 0.16, HAIR_TIP)
+		end
+		addSpike(detailsFolder, head, "HairCenterPeak", Vector3.new(0, topY + 0.20, 0), Vector3.new(0, 0, -1), 0.12, 0.70, 0.18, 0.18, HAIR_TIP)
+
+		-- Flequillo central y mechones laterales bajo la banda
+		local midBang = makeCosmeticPart("WedgePart", "FrontBangMid", Vector3.new(0.11, 0.20, 0.11), HAIR_MID)
+		weldTo(detailsFolder, midBang, head, CFrame.new(0, hs.Y * 0.06, fZ - 0.03) * CFrame.Angles(math.rad(175), 0, 0))
+
+		for sideSign = -1, 1, 2 do
+			local sideTag = if sideSign < 0 then "L" else "R"
+			local t1 = makeCosmeticPart("WedgePart", "TempleTuftUpper" .. sideTag, Vector3.new(0.11, 0.30, 0.14), HAIR_MID)
+			weldTo(detailsFolder, t1, head, CFrame.new(sideSign * (hs.X * 0.5 + 0.05), hs.Y * 0.08, -hs.Z * 0.14) * CFrame.Angles(math.rad(142), math.rad(-90 * sideSign), 0))
+
+			local t2 = makeCosmeticPart("WedgePart", "TempleTuftLower" .. sideTag, Vector3.new(0.10, 0.25, 0.13), HAIR_BASE)
+			weldTo(detailsFolder, t2, head, CFrame.new(sideSign * (hs.X * 0.5 + 0.04), -hs.Y * 0.04, -hs.Z * 0.10) * CFrame.Angles(math.rad(156), math.rad(-90 * sideSign), 0))
+		end
+	end
+
+	-- Túnica blanca, capa corta asimétrica negra/dorada de los Toros Negros y emblema en pecho izquierdo
+	local upperTorso = model:FindFirstChild("UpperTorso")
+	if upperTorso and upperTorso:IsA("BasePart") then
+		local ts = upperTorso.Size
+		-- Capa corta cubriendo parte superior del torso y cayendo asimétrica
+		local capeTop = makeCosmeticPart("Part", "CapeUpper", Vector3.new(ts.X + 0.06, ts.Y * 0.42, ts.Z + 0.08), CAPE_BLACK)
+		weldTo(detailsFolder, capeTop, upperTorso, CFrame.new(0, ts.Y * 0.29, 0.01))
+
+		local capeLeftDrop = makeCosmeticPart("Part", "CapeLeftDrop", Vector3.new(ts.X * 0.56, ts.Y * 0.24, ts.Z + 0.08), CAPE_BLACK)
+		weldTo(detailsFolder, capeLeftDrop, upperTorso, CFrame.new(-ts.X * 0.23, ts.Y * 0.02, 0.01))
+
+		local capeBack = makeCosmeticPart("Part", "CapeBackPanel", Vector3.new(ts.X + 0.06, ts.Y * 0.65, 0.08), CAPE_DEEP)
+		weldTo(detailsFolder, capeBack, upperTorso, CFrame.new(0, ts.Y * 0.12, ts.Z * 0.5 + 0.04))
+
+		-- Ribete dorado del borde de la capa
+		local trimRight = makeCosmeticPart("Part", "CapeTrimR", Vector3.new(ts.X * 0.48, 0.04, 0.025), GOLD_TRIM)
+		weldTo(detailsFolder, trimRight, upperTorso, CFrame.new(ts.X * 0.26, ts.Y * 0.08, -(ts.Z * 0.5 + 0.045)) * CFrame.Angles(0, 0, math.rad(-8)))
+
+		local trimLeft = makeCosmeticPart("Part", "CapeTrimL", Vector3.new(ts.X * 0.58, 0.04, 0.025), GOLD_TRIM)
+		weldTo(detailsFolder, trimLeft, upperTorso, CFrame.new(-ts.X * 0.22, -ts.Y * 0.08, -(ts.Z * 0.5 + 0.045)) * CFrame.Angles(0, 0, math.rad(-10)))
+
+		local trimBack = makeCosmeticPart("Part", "CapeTrimBack", Vector3.new(ts.X + 0.07, 0.05, 0.09), GOLD_TRIM)
+		weldTo(detailsFolder, trimBack, upperTorso, CFrame.new(0, -ts.Y * 0.20, ts.Z * 0.5 + 0.04))
+
+		-- Cuello en V azul marino y emblema dorado del toro en el pecho izquierdo (-X = derecha del visor)
+		local neckV = makeCosmeticPart("Part", "TunicNeckV", Vector3.new(0.28, 0.18, 0.03), PANTS_BLUE)
+		weldTo(detailsFolder, neckV, upperTorso, CFrame.new(0, ts.Y * 0.42, -(ts.Z * 0.5 + 0.035)))
+
+		local emblemOuter = makeCosmeticPart("Part", "BullEmblemOuter", Vector3.new(0.24, 0.24, 0.03), GOLD_TRIM)
+		weldTo(detailsFolder, emblemOuter, upperTorso, CFrame.new(-ts.X * 0.26, ts.Y * 0.18, -(ts.Z * 0.5 + 0.042)))
+
+		local emblemInner = makeCosmeticPart("Part", "BullEmblemInner", Vector3.new(0.15, 0.15, 0.035), CAPE_DEEP)
+		weldTo(detailsFolder, emblemInner, upperTorso, CFrame.new(-ts.X * 0.26, ts.Y * 0.18, -(ts.Z * 0.5 + 0.046)))
+
+		-- Pliegues grises de la túnica blanca
+		local fold1 = makeCosmeticPart("Part", "TunicFold1", Vector3.new(ts.X * 0.55, 0.04, 0.02), TUNIC_FOLD)
+		weldTo(detailsFolder, fold1, upperTorso, CFrame.new(ts.X * 0.12, -ts.Y * 0.22, -(ts.Z * 0.5 + 0.012)) * CFrame.Angles(0, 0, math.rad(-14)))
+
+		local fold2 = makeCosmeticPart("Part", "TunicFold2", Vector3.new(ts.X * 0.48, 0.04, 0.02), TUNIC_FOLD)
+		weldTo(detailsFolder, fold2, upperTorso, CFrame.new(-ts.X * 0.16, -ts.Y * 0.34, -(ts.Z * 0.5 + 0.012)) * CFrame.Angles(0, 0, math.rad(12)))
+
+		-- Espadón de Antimagia cruzado diagonalmente en la espalda (empuñadura sobre hombro derecho, hoja hacia la izquierda)
+		local swordFolder = Instance.new("Folder")
+		swordFolder.Name = "BackDemonSlayerSword"
+		swordFolder.Parent = detailsFolder
+
+		local SWORD_BLACK = Color3.fromRGB(16, 16, 20)
+		local SWORD_EDGE = Color3.fromRGB(34, 34, 42)
+		local SWORD_VEIN = Color3.fromRGB(190, 22, 38)
+		local swordRootCF = CFrame.new(-0.05, ts.Y * 0.22, ts.Z * 0.5 + 0.28) * CFrame.Angles(0, 0, math.rad(102))
+
+		local function addSwordPart(className: string, name: string, size: Vector3, color: Color3, localCF: CFrame, material: Enum.Material?)
+			local p = makeCosmeticPart(className, name, size, color)
+			if material then
+				p.Material = material
+			end
+			weldTo(swordFolder, p, upperTorso, swordRootCF * localCF)
+		end
+
+		addSwordPart("Part", "SwordPommel", Vector3.new(0.32, 0.22, 0.30), SWORD_EDGE, CFrame.new(0, -2.52, 0))
+		addSwordPart("Part", "SwordGrip", Vector3.new(0.18, 1.35, 0.18), SWORD_BLACK, CFrame.new(0, -1.75, 0))
+		addSwordPart("Part", "SwordGuard", Vector3.new(1.28, 0.22, 0.30), SWORD_BLACK, CFrame.new(0, -0.98, 0))
+		addSwordPart("WedgePart", "SwordGuardWingL", Vector3.new(0.28, 0.30, 0.26), SWORD_BLACK, CFrame.new(-0.72, -0.90, 0) * CFrame.Angles(0, math.rad(90), 0))
+		addSwordPart("WedgePart", "SwordGuardWingR", Vector3.new(0.28, 0.30, 0.26), SWORD_BLACK, CFrame.new(0.72, -0.90, 0) * CFrame.Angles(0, math.rad(-90), 0))
+
+		addSwordPart("Part", "SwordBladeMain", Vector3.new(0.82, 3.25, 0.14), SWORD_BLACK, CFrame.new(0, 0.78, 0))
+		addSwordPart("Part", "SwordEdgeL", Vector3.new(0.16, 3.24, 0.10), SWORD_EDGE, CFrame.new(-0.44, 0.78, 0))
+		addSwordPart("Part", "SwordEdgeR", Vector3.new(0.16, 3.24, 0.10), SWORD_EDGE, CFrame.new(0.44, 0.78, 0))
+		addSwordPart("Part", "SwordCrimsonVein", Vector3.new(0.08, 3.10, 0.16), SWORD_VEIN, CFrame.new(0, 0.80, 0), Enum.Material.Neon)
+
+		addSwordPart("WedgePart", "SwordTipL", Vector3.new(0.14, 1.05, 0.52), SWORD_BLACK, CFrame.new(-0.26, 2.92, 0) * CFrame.Angles(0, math.rad(90), 0))
+		addSwordPart("WedgePart", "SwordTipR", Vector3.new(0.14, 1.05, 0.52), SWORD_BLACK, CFrame.new(0.26, 2.92, 0) * CFrame.Angles(0, math.rad(-90), 0))
+	end
+
+	-- Cinturón marrón con hebilla dorada rectangular y correa colgante
+	local lowerTorso = model:FindFirstChild("LowerTorso")
+	if lowerTorso and lowerTorso:IsA("BasePart") then
+		local lts = lowerTorso.Size
+		local belt = makeCosmeticPart("Part", "WaistBelt", Vector3.new(lts.X + 0.05, 0.16, lts.Z + 0.05), BELT_BROWN)
+		weldTo(detailsFolder, belt, lowerTorso, CFrame.new(0, lts.Y * 0.14, 0))
+
+		local buckle = makeCosmeticPart("Part", "BeltBuckle", Vector3.new(0.24, 0.20, 0.05), BUCKLE_GOLD)
+		weldTo(detailsFolder, buckle, lowerTorso, CFrame.new(lts.X * 0.14, lts.Y * 0.14, -(lts.Z * 0.5 + 0.032)))
+
+		local buckleHole = makeCosmeticPart("Part", "BeltBuckleInner", Vector3.new(0.11, 0.10, 0.055), BELT_BROWN)
+		weldTo(detailsFolder, buckleHole, lowerTorso, CFrame.new(lts.X * 0.14, lts.Y * 0.14, -(lts.Z * 0.5 + 0.034)))
+
+		local beltTail = makeCosmeticPart("Part", "BeltTail", Vector3.new(0.11, 0.20, 0.04), BELT_BROWN)
+		weldTo(detailsFolder, beltTail, lowerTorso, CFrame.new(-lts.X * 0.18, lts.Y * 0.02, -(lts.Z * 0.5 + 0.032)) * CFrame.Angles(0, 0, math.rad(14)))
+	end
+
+	-- Mangas negras con franja azul marino, ribete dorado y puño blanco
+	for _, armSide in ipairs({ { u = "LeftUpperArm", l = "LeftLowerArm" }, { u = "RightUpperArm", l = "RightLowerArm" } }) do
+		local upper = model:FindFirstChild(armSide.u)
+		local lower = model:FindFirstChild(armSide.l)
+		if upper and upper:IsA("BasePart") then
+			local us = upper.Size
+			local shoulderCap = makeCosmeticPart("Part", armSide.u .. "Shoulder", Vector3.new(us.X + 0.04, us.Y * 0.35, us.Z + 0.04), CAPE_BLACK)
+			weldTo(detailsFolder, shoulderCap, upper, CFrame.new(0, us.Y * 0.32, 0))
+		end
+		if lower and lower:IsA("BasePart") then
+			local ls = lower.Size
+			local goldBand = makeCosmeticPart("Part", armSide.l .. "GoldTrim", Vector3.new(ls.X + 0.03, 0.05, ls.Z + 0.03), GOLD_TRIM)
+			weldTo(detailsFolder, goldBand, lower, CFrame.new(0, ls.Y * 0.28, 0))
+
+			local blueBand = makeCosmeticPart("Part", armSide.l .. "BlueBand", Vector3.new(ls.X + 0.028, ls.Y * 0.36, ls.Z + 0.028), SLEEVE_BLUE)
+			weldTo(detailsFolder, blueBand, lower, CFrame.new(0, ls.Y * 0.04, 0))
+
+			local whiteCuff = makeCosmeticPart("Part", armSide.l .. "WhiteCuff", Vector3.new(ls.X + 0.03, ls.Y * 0.26, ls.Z + 0.03), TUNIC_WHITE)
+			weldTo(detailsFolder, whiteCuff, lower, CFrame.new(0, -ls.Y * 0.32, 0))
+		end
+	end
+
+	-- Muslos blancos (cubierta explícita contra tintado R15), pantalón azul y botas oscuras con puntera clara
+	for _, legSide in ipairs({
+		{ u = "LeftUpperLeg", l = "LeftLowerLeg", f = "LeftFoot", s = -1 },
+		{ u = "RightUpperLeg", l = "RightLowerLeg", f = "RightFoot", s = 1 },
+	}) do
+		local upper = model:FindFirstChild(legSide.u)
+		local lower = model:FindFirstChild(legSide.l)
+		local foot = model:FindFirstChild(legSide.f)
+		if upper and upper:IsA("BasePart") then
+			addShell(detailsFolder, legSide.u .. "Tunic", upper, Vector3.new(0.02, 0.02, 0.02), TUNIC_WHITE)
+			addFrontBackStripe(detailsFolder, upper, legSide.u .. "Fold", -upper.Size.Y * 0.10, 14 * legSide.s, TUNIC_FOLD)
+		end
+		if lower and lower:IsA("BasePart") then
+			local ls = lower.Size
+			local kneeLine = makeCosmeticPart("Part", legSide.l .. "BootTop", Vector3.new(ls.X + 0.03, 0.05, ls.Z + 0.03), GOLD_TRIM)
+			weldTo(detailsFolder, kneeLine, lower, CFrame.new(0, -ls.Y * 0.32, 0))
+
+			local bootShaft = makeCosmeticPart("Part", legSide.l .. "BootShaft", Vector3.new(ls.X + 0.028, ls.Y * 0.22, ls.Z + 0.028), BOOT_CHARCOAL)
+			weldTo(detailsFolder, bootShaft, lower, CFrame.new(0, -ls.Y * 0.42, 0))
+		end
+		if foot and foot:IsA("BasePart") then
+			local fs = foot.Size
+			addShell(detailsFolder, legSide.f .. "Boot", foot, Vector3.new(0.02, 0.02, 0.02), BOOT_CHARCOAL)
+			local toeCap = makeCosmeticPart("Part", legSide.f .. "ToeCap", Vector3.new(fs.X * 0.72, fs.Y * 0.56, 0.08), BOOT_TOE)
+			weldTo(detailsFolder, toeCap, foot, CFrame.new(0, -fs.Y * 0.12, -(fs.Z * 0.5 + 0.02)))
+		end
+	end
+
+	return model
+end
+
+-- Plantilla propia para cambiar desde otro rig sin heredar sus accesorios soldados.
+local function buildVesselModel(): Model
+	local skins = require(ReplicatedStorage.Shared.Definitions.Skins)
+	local skin = assert(skins.GetDefaultForCharacter("JJK_Vessel"))
+	local look = assert(skin.Appearance)
+	local hair = assert(look.Hair)
+	local collar = assert(look.Collar)
+	local ink = assert(look.LeftArmColor)
+	local ivory = assert(look.RightArmColor)
+	local trim = assert(collar.TrimColor)
+	local model, details = createBaseRig("JJK_Vessel", Instance.new("HumanoidDescription"), {
+		Head = assert(look.SkinColor),
+		LeftUpperArm = ink, LeftLowerArm = ink, LeftHand = ink,
+		RightUpperArm = ivory, RightLowerArm = ivory, RightHand = ink,
+		LeftUpperLeg = ink, RightUpperLeg = ink, LeftLowerLeg = ink, RightLowerLeg = ink,
+		LeftFoot = ink, RightFoot = ink,
+	}, assert(look.TorsoColor))
+	details.Name = "CustomLook"
+
+	local function plate(part: BasePart, name: string, size: Vector3, color: Color3, offset: CFrame)
+		weldTo(details, makeCosmeticPart("Part", name, size, color), part, offset)
+	end
+
+	local head = model:FindFirstChild("Head") :: BasePart
+	local h = head.Size
+	local baseColor = assert(hair.BaseColor)
+	plate(head, "HairCap", Vector3.new(h.X + 0.08, 0.4, h.Z + 0.14), baseColor, CFrame.new(0, h.Y * 0.43, 0.05))
+	-- Cresta lateral en dos tonos y visor partido de porcelana.
+	for i = -3, 3 do
+		local x = i * h.X * 0.12
+		local direction = Vector3.new(0.55, 0, 1).Unit
+		addSpike(details, head, "Crest" .. tostring(i + 4), Vector3.new(x, h.Y * 0.52, 0),
+			direction, 1.15, 0.9 - math.abs(i - 1) * 0.12, 0.24, 0.34,
+			if i == 1 or i == 2 then assert(hair.TipColor) else baseColor)
+	end
+	plate(head, "Mask", Vector3.new(h.X * 0.92, h.Y * 0.65, 0.13), ink, CFrame.new(0, -0.07, -h.Z * 0.5))
+	for _, side in ipairs({ -1, 1 }) do
+		local center = CFrame.new(side * h.X * 0.21, 0.02, -h.Z * 0.5 - 0.08) * CFrame.Angles(0, 0, side * 0.21)
+		plate(head, "Visor", Vector3.new(h.X * 0.33, 0.095, 0.045), trim, center)
+		plate(head, "Cheek", Vector3.new(h.X * 0.27, 0.16, 0.06), ivory, center * CFrame.new(0, -0.22, 0))
+	end
+
+	local chest = model:FindFirstChild("UpperTorso") :: BasePart
+	local size = chest.Size
+	local width = size.X * (collar.WidthScale or 0.76)
+	local height = collar.Height or 0.48
+	plate(chest, "NeckGuard", Vector3.new(width, height, size.Z + 0.15), ink, CFrame.new(0, size.Y * 0.5, 0))
+	plate(chest, "Piping", Vector3.new(width + 0.05, 0.085, size.Z + 0.2), trim,
+		CFrame.new(0, (size.Y + height) * 0.5, 0))
+	addFrontBackStripe(details, chest, "Sash", -0.05, 25, ivory)
+	addFrontBackStripe(details, chest, "Thread", -0.16, 25, trim)
+	local lower = model:FindFirstChild("LowerTorso") :: BasePart
+	plate(lower, "Belt", Vector3.new(lower.Size.X + 0.1, 0.25, lower.Size.Z + 0.1), ink, CFrame.new())
+	local right = model:FindFirstChild("RightLowerArm") :: BasePart
+	for i = 1, 3 do
+		plate(right, "Bracer" .. i, Vector3.new(right.Size.X + 0.06, 0.105, right.Size.Z + 0.06),
+			if i == 2 then trim else ink, CFrame.new(0, (i - 2) * right.Size.Y * 0.25, 0))
+	end
+	return model
+end
+
 local BUILDERS: { [string]: () -> Model } = {
+	JJK_Vessel = buildVesselModel,
 	JJK_Limitless = buildGojoModel,
 	NAR_FoxNinja = buildNarutoModel,
+	BC_AntiMagic = buildAstaModel,
 }
 
 -- Devuelve la plantilla 3D de ReplicatedStorage.Assets.Characters o la genera y cachea si falta

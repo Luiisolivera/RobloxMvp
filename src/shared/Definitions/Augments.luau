@@ -6,6 +6,33 @@
 local Types = require(script.Parent.Parent:WaitForChild("Types"))
 
 local Augments: { [string]: Types.AugmentDef } = {
+	-- Recipiente Maldito. Todos son opcionales y se compran una vez por partida.
+	Vessel_Distortion = {
+		Id = "Vessel_Distortion", CharacterId = "JJK_Vessel", Name = "Distorsión espacial",
+		Description = "Aumenta un punto porcentual la probabilidad de Destello Negro.",
+		ShopCostGold = 110,
+	},
+	Vessel_Endurance = {
+		Id = "Vessel_Endurance", CharacterId = "JJK_Vessel", Name = "Cuerpo sobrehumano",
+		Description = "Aumenta un 15 % tu vida máxima en ambas formas.",
+		ShopCostGold = 115,
+	},
+	Vessel_Resonance = {
+		Id = "Vessel_Resonance", CharacterId = "JJK_Vessel", Name = "Resonancia divergente",
+		Description = "El segundo impacto de Puño divergente inflige un 25 % más de daño.",
+		ShopCostGold = 125,
+	},
+	Vessel_Pact = {
+		Id = "Vessel_Pact", CharacterId = "JJK_Vessel", Name = "Pacto vinculante",
+		Description = "Reduce un 20 % el enfriamiento de Posesión en los próximos usos.",
+		ShopCostGold = 140,
+	},
+	Vessel_Sanctuary = {
+		Id = "Vessel_Sanctuary", CharacterId = "JJK_Vessel", Name = "Santuario profano",
+		Description = "Prolonga Relicario 2 s sin sobrepasar el final de Posesión.",
+		ShopCostGold = 155,
+	},
+
 	--------------------------------------------------------------------
 	-- Hechicero del Infinito (JJK_Limitless)
 	--------------------------------------------------------------------
@@ -97,7 +124,7 @@ local function getForCharacter(characterId: string): { Types.AugmentDef }
 			table.insert(list, def)
 		end
 	end
-	table.sort(list, function(a, b)
+	table.sort(list, function(a: Types.AugmentDef, b: Types.AugmentDef)
 		return a.ShopCostGold < b.ShopCostGold
 	end)
 	return list

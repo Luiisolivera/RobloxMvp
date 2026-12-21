@@ -27,7 +27,7 @@ export type CastContext = BaseContext & {
 	AimPoint: Vector3, -- Punto del cursor en el suelo (ya validado como Vector3 finito)
 	AimDirection: Vector3, -- Dirección unitaria en el plano horizontal
 	ManaSpent: number,
-	ComputeDamage: (baseDamage: number) -> number, -- Aplica nivel + ítems + buff de transformación activo
+	ComputeDamage: (baseDamage: number, damageType: Types.DamageType?) -> number, -- Aplica atributos + ítems + buff de transformación activo
 	GetBasicAttackDamage: () -> number, -- Daño actual de 1 ataque básico (escala con nivel, ítems y Modo Kurama)
 	ApplyPowerBuff: (duration: number, powerBoost: number, attackSpeedBoost: number, healthRegenMult: number) -> (),
 	DealDamage: (enemy: Model, amount: number) -> boolean,
@@ -41,6 +41,8 @@ export type CastContext = BaseContext & {
 export type PassiveContext = BaseContext
 
 export type CharacterKit = {
+	-- El fin de sala conserva las cargas de la partida. El fin de partida también las elimina.
+	Reset: ((player: Player, endRun: boolean) -> ())?,
 	BasicAttack: ((ctx: CastContext) -> ())?,
 	Passive: ((ctx: CastContext) -> ())?,
 	Skill1: ((ctx: CastContext) -> ())?,
