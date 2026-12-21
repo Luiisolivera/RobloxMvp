@@ -18,6 +18,8 @@ local MovementConfig = require(Shared:WaitForChild("MovementConfig"))
 
 local Controllers = script.Parent:WaitForChild("Controllers")
 local CameraController = require(Controllers:WaitForChild("CameraController"))
+local GalleryInspection = require(Controllers:WaitForChild("GalleryInspection"))
+GalleryInspection.Start()
 local InputController = require(Controllers:WaitForChild("InputController"))
 local UIController = require(Controllers:WaitForChild("UIController"))
 local VFXController = require(Controllers:WaitForChild("VFXController"))
@@ -194,7 +196,7 @@ local holdingBasicAttack = false
 local lastAutoBasicSent = 0
 
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-	if gameProcessed then
+	if gameProcessed or GalleryInspection.IsActive() then
 		return
 	end
 
@@ -229,7 +231,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 end)
 
 UserInputService.InputChanged:Connect(function(input: InputObject, gameProcessed: boolean)
-	if gameProcessed or hud.IsModalOpen() then
+	if gameProcessed or hud.IsModalOpen() or GalleryInspection.IsActive() then
 		return
 	end
 	-- Rueda del ratón en PC: ajusta suavemente el zoom isométrico sin romper el ángulo 2.5D
@@ -269,6 +271,11 @@ end)
 -- 4. BUCLE DE RENDERIZADO (Cámara Adaptativa, Marcador, Minimapa y Auto-Ataque)
 --------------------------------------------------------------------
 RunService.RenderStepped:Connect(function(dt: number)
+	if GalleryInspection.Update() then
+		aimMarker.Transparency = 1
+		holdingBasicAttack = false
+		return
+	end
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local hum = char and char:FindFirstChildOfClass("Humanoid")

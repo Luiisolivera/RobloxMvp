@@ -26,8 +26,15 @@
       "ThirdParty": {
         "$className": "Folder",
         "$ignoreUnknownInstances": true,
-        "spr": { "$path": "vendor/roblox/spr.lua" },
-        "CameraShaker": { "$path": "vendor/roblox/CameraShaker" }
+        "spr": {
+          "$path": "vendor/roblox/spr.lua"
+        },
+        "CameraShaker": {
+          "$path": "vendor/roblox/CameraShaker"
+        }
+      },
+      "GaleriaModelos": {
+        "$path": "art/Galeria/GaleriaModelos.rbxmx"
       }
     },
     "ServerStorage": {
@@ -35,6 +42,15 @@
       "$ignoreUnknownInstances": true,
       "BossRelojAsset": {
         "$path": "art/BossReloj/BossReloj.rbxmx"
+      },
+      "VettoRig": {
+        "$path": "art/Personajes/Vetto/VettoRig.rbxmx"
+      },
+      "PainAsset": {
+        "$path": "art/Pain/Pain.rbxmx"
+      },
+      "JogoAsset": {
+        "$path": "art/Personajes/Jogo/JogoAsset.rbxmx"
       }
     },
     "ServerScriptService": {
