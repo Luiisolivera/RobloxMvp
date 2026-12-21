@@ -11,12 +11,9 @@ local player = Players.LocalPlayer
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Configs"):WaitForChild("BossRelojConfig"))
 local remote = ReplicatedStorage:WaitForChild("RelojPreviewAction")
 local controllers = script.Parent:WaitForChild("Controllers")
-local Camera = require(controllers:WaitForChild("CameraController"))
 local VFX = require(controllers:WaitForChild("VFX"):WaitForChild("Enemies"):WaitForChild("BossRelojVFX"))
 local touch = UserInputService.TouchEnabled
-local names = { Pulso = "Pulso de las Doce", Segundero = "Corte del Segundero",
-	Pendulo = "Péndulo", Eco = "Eco inverso", Medianoche = "Medianoche",
-	Transicion = "Cambio de fase", Meteoros = "Lluvia de Meteoros Oscuros" }
+local names = { Transicion = "Cambio de fase", Meteoros = "Lluvia de Meteoros Oscuros", TajoVacio = "Tajo del Vacío" }
 
 local gui = Instance.new("ScreenGui")
 gui.Name, gui.ResetOnSpawn = "EnsayoBossReloj", false
@@ -50,6 +47,7 @@ local actions = {
 	{ "Golpear · Q", "Hit", Enum.KeyCode.Q },
 	{ "Fase 2 · P", "Phase", Enum.KeyCode.P },
 	{ "Meteoros · M", "Meteors", Enum.KeyCode.M },
+	{ "Tajo · T", "VoidSlash", Enum.KeyCode.T },
 	{ "Reiniciar · R", "Reset", Enum.KeyCode.R },
 }
 for i, action in actions do
@@ -85,18 +83,8 @@ remote.OnClientEvent:Connect(function(kind, origin)
 	end
 end)
 
-local focus = Vector3.new(0, 3, 19)
-RunService:BindToRenderStep("RelojCamaraEnsayo", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	local cam = workspace.CurrentCamera
-	if not cam then return end
-	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if root then focus = focus:Lerp(root.Position:Lerp(Vector3.new(0, 5, 0), .37), 1 - math.exp(-9 * dt)) end
-	cam.CameraType = Enum.CameraType.Scriptable
-	cam.FieldOfView = 32
-	cam.CFrame = Camera.ComputeCameraCFrame(focus, cam.ViewportSize, touch) * VFX.CameraOffset(dt)
-end)
-
 local current, encoded, state
+
 local function checkBoss()
 	current = CollectionService:GetTagged(Config.Tag)[1]
 	encoded, state = nil, nil

@@ -1,0 +1,82 @@
+{
+  "name": "VettoSync",
+  "tree": {
+    "$className": "DataModel",
+    "$ignoreUnknownInstances": true,
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "$ignoreUnknownInstances": true,
+      "Server": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "EnemyService": {
+          "$path": "../tools/vetto_sync_stage/EnemyService.luau"
+        },
+        "MapBuilder": {
+          "$path": "../tools/vetto_sync_stage/MapBuilder.luau"
+        },
+        "GameServer": {
+          "$path": "../tools/vetto_sync_stage/GameServer.server.luau"
+        }
+      },
+      "VettoRuntime": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "VettoController": {
+          "$path": "vetto_sync_stage/VettoController.luau"
+        },
+        "VettoCombatService": {
+          "$path": "vetto_sync_stage/VettoCombatService.luau"
+        }
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "$ignoreUnknownInstances": true,
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "$ignoreUnknownInstances": true,
+        "VettoRuntime": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true,
+          "VettoMotion": {
+            "$path": "../src/client/Enemies/Vetto/VettoMotion.luau"
+          },
+          "VettoMotionLibrary": {
+            "$path": "../src/client/Enemies/Vetto/VettoMotionLibrary.luau"
+          },
+          "VettoMotionBoot": {
+            "$path": "../src/client/Enemies/Vetto/VettoMotionBoot.client.luau"
+          },
+          "VettoVFX": {
+            "$path": "../src/client/Controllers/VFX/Enemies/VettoVFX.luau"
+          },
+          "VettoVFXBoot": {
+            "$path": "vetto_sync_stage/VettoVFXBoot.client.luau"
+          }
+        }
+      }
+    },
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "$ignoreUnknownInstances": true,
+      "VettoRig": {
+        "$path": "../art/Personajes/Vetto/VettoRig.rbxmx"
+      }
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "$ignoreUnknownInstances": true,
+      "VettoRuntime": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "VettoConfig": {
+          "$path": "../src/shared/Configs/VettoConfig.luau"
+        },
+        "MinibossBaseMotionConfig": {
+          "$path": "../src/shared/Configs/MinibossBaseMotionConfig.luau"
+        }
+      }
+    }
+  }
+}

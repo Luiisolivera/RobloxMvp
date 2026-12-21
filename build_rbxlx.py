@@ -162,14 +162,11 @@ def build() -> None:
             render_module_dir(ROOT / "vendor" / "roblox" / "CameraShaker", 6),
         ]
     )
-    reposo_xml = render_rbxmx_item(ROOT / "art" / "BossReloj" / "ReposoBossReloj.rbxmx", "ReposoBossReloj", 4)
-    ataques_xml = render_rbxmx_item(ROOT / "art" / "BossReloj" / "AtaquesBossReloj.rbxmx", "AtaquesBossReloj", 4)
-    boss_reloj_asset_xml = render_rbxmx_item(ROOT / "art" / "BossReloj" / "BossReloj.rbxmx", "BossRelojAsset", 4)
-
-    gallery_xml = render_rbxmx_item(ROOT / "art/Galeria/GaleriaModelos.rbxmx", "GaleriaModelos", 4)
-    vetto_xml = render_rbxmx_item(ROOT / "art/Personajes/Vetto/VettoRig.rbxmx", "VettoRig", 4)
-    pain_xml = render_rbxmx_item(ROOT / "art/Pain/Pain.rbxmx", "PainAsset", 4)
-    jogo_xml = render_rbxmx_item(ROOT / "art/Personajes/Jogo/JogoAsset.rbxmx", "JogoAsset", 4)
+    vetto_asset_xml = render_rbxmx_item(ROOT / "art" / "Personajes" / "Vetto" / "VettoRig.rbxmx", "VettoRig", 4)
+    pain_asset_xml = render_rbxmx_item(ROOT / "art" / "Pain" / "Pain.rbxmx", "PainAsset", 4)
+    jogo_asset_xml = render_rbxmx_item(ROOT / "art" / "Personajes" / "Jogo" / "JogoAsset.rbxmx", "JogoAsset", 4)
+    sukuna_preview_xml = render_rbxmx_item(ROOT / "art" / "Sukuna" / "V2" / "SukunaPreview.rbxmx", "SukunaPreview", 4)
+    galeria_xml = render_rbxmx_item(ROOT / "art" / "Galeria" / "GaleriaModelos.rbxmx", "GaleriaModelos", 4)
 
     rbxlx = f"""<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
   <External>null</External>
@@ -205,18 +202,16 @@ def build() -> None:
       </Properties>
 {third_party_xml}
     </Item>
-{reposo_xml}
-{ataques_xml}
-{gallery_xml}
+{galeria_xml}
   </Item>
   <Item class="ServerStorage">
     <Properties>
       <string name="Name">ServerStorage</string>
     </Properties>
-{boss_reloj_asset_xml}
-{vetto_xml}
-{pain_xml}
-{jogo_xml}
+{vetto_asset_xml}
+{pain_asset_xml}
+{jogo_asset_xml}
+{sukuna_preview_xml}
   </Item>
   <Item class="ServerScriptService">
     <Properties>

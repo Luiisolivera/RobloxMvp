@@ -18,7 +18,7 @@ local LimitlessVFX = require(HeroVFX:WaitForChild("JJK_Limitless"))
 local FoxNinjaVFX = require(HeroVFX:WaitForChild("NAR_FoxNinja"))
 local AntiMagicVFX = require(HeroVFX:WaitForChild("BC_AntiMagic"))
 local MidRankDemonVFX = require(EnemyVFX:WaitForChild("MidRankDemonVFX"))
-local BossRelojVFX = require(EnemyVFX:WaitForChild("BossRelojVFX"))
+local VettoVFX = require(EnemyVFX:WaitForChild("VettoVFX"))
 
 local VFXController = {}
 
@@ -194,10 +194,6 @@ end
 
 -- Enrutador de eventos del Remote AbilityEffect (solo efectos visuales; cooldowns/rechazos los maneja UI)
 function VFXController.HandleEffect(kind: string, data: { [string]: any })
-	if kind == "BossRelojDeath" and typeof(data.Position) == "Vector3" then
-		BossRelojVFX.Death(data.Position)
-		return
-	end
 	if kind == "DemonArrow" then
 		MidRankDemonVFX.SpawnArrow(data)
 		return
@@ -234,6 +230,16 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 		return
 	elseif kind == "AntiMagicNegate" then
 		AntiMagicVFX.SpawnAntiMagicNegate(data.Position)
+		return
+	elseif kind == "VettoBeastMagic"
+		or kind == "VettoBeastMagicStart"
+		or kind == "VettoBeastMagicGolpe"
+		or kind == "VettoAttackCancel"
+		or kind == "VettoEnrage"
+		or kind == "VettoCurseGrip"
+		or kind == "VettoMythicalBeast"
+		or kind == "VettoGalleryVFX" then
+		VettoVFX.PlayEffect(kind, data)
 		return
 	end
 
@@ -328,5 +334,4 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 	end
 end
 
-VFXController.BossRelojCameraOffset = BossRelojVFX.CameraOffset
 return VFXController

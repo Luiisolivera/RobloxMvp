@@ -3,7 +3,7 @@
 -- Separa explícitamente la locomoción, movilidad y estados comunes de los
 -- ataques firma exclusivos (Paso 2), que se definen por personaje aparte.
 
-export type MotionCategory = "Locomotion" | "Mobility" | "State"
+export type MotionCategory = "Locomotion" | "Mobility" | "State" | "Attack"
 
 export type MotionMarker = {
 	Frame: number,
@@ -215,6 +215,70 @@ local BaseLibrary: { [string]: BaseClipDef } = {
 	},
 }
 
+-- Catálogo de ataques firma exclusivos (Paso 2).
+local AttackLibrary: { [string]: BaseClipDef } = {
+	Attack_BeastMagic = {
+		Category = "Attack",
+		Priority = Enum.AnimationPriority.Action2,
+		Looped = false,
+		Frames = 57,
+		DurationSeconds = 1.8667,
+		Markers = {
+			{ Frame = 9, Name = "CargaAura" },
+			{ Frame = 19, Name = "Telegraph" },
+			{ Frame = 32, Name = "Golpe" },
+			{ Frame = 46, Name = "Disipacion" },
+		},
+		Description = "Garra de Oso: carga de llama marrón en brazo derecho y zarpazo frontal de tres marcas de energía.",
+		FileName = "Attack_BeastMagic.fbx",
+	},
+	Attack_CurseGrip = {
+		Category = "Attack",
+		Priority = Enum.AnimationPriority.Action3,
+		Looped = false,
+		Frames = 53,
+		DurationSeconds = 1.7333,
+		Markers = {
+			{ Frame = 10, Name = "CurseCharge" },
+			{ Frame = 19, Name = "LungeGrab" },
+			{ Frame = 23, Name = "CrushImpact" },
+			{ Frame = 35, Name = "CurseSeal" },
+			{ Frame = 43, Name = "Release" },
+		},
+		Description = "Maldición al Contacto: agarre/aplastamiento doble que maldice y reduce curación.",
+		FileName = "Attack_CurseGrip.fbx",
+	},
+	Attack_MythicalBeast = {
+		Category = "Attack",
+		Priority = Enum.AnimationPriority.Action4,
+		Looped = false,
+		Frames = 71,
+		DurationSeconds = 2.3333,
+		Markers = {
+			{ Frame = 10, Name = "ThirdEyeOpen" },
+			{ Frame = 22, Name = "RuneCircles" },
+			{ Frame = 34, Name = "ChargePeak" },
+			{ Frame = 38, Name = "BeamUnleash" },
+			{ Frame = 46, Name = "BlastPulse" },
+			{ Frame = 56, Name = "Settle" },
+		},
+		Description = "Magia de Bestia Mítica: tercer ojo abierto, 2 círculos de runas y doble ráfaga.",
+		FileName = "Attack_MythicalBeast.fbx",
+	},
+}
+
+-- Texturas VFX subidas a Roblox para los 3 ataques de Vetto.
+local VettoVfxTextures: { [string]: string } = {
+	BeastAura = "rbxassetid://96504200872505",
+	ClawSlash = "rbxassetid://79766965150954",
+	CurseSigil = "rbxassetid://78827286091086",
+	RuneCircle = "rbxassetid://96187775004084",
+	SoftSmoke = "rbxassetid://93641063031325",
+	EnergySpark = "rbxassetid://97321187358747",
+	BearFlameFlipbook = "rbxassetid://139284497915162",
+	BearClawFlipbook = "rbxassetid://73949426204603",
+}
+
 -- Perfiles paramétricos para reutilizar el mismo lenguaje base con otros minibosses.
 local Profiles: { [string]: ArchetypeProfileDef } = {
 	BeastBrawler = {
@@ -265,14 +329,20 @@ local Characters: { [string]: CharacterBaseBinding } = {
 			Roar_Enrage = "rbxassetid://86676913925937",
 			Death_Collapse = "rbxassetid://92563850103427",
 		},
-		-- Vacío a propósito: los ataques fieles al anime se diseñan y animan en el Paso 2.
-		SignatureAttacks = {},
+		-- Paso 2: 3 ataques firma fieles al anime (IDs pendientes de subir en Roblox Studio).
+		SignatureAttacks = {
+			Attack_BeastMagic = "",
+			Attack_CurseGrip = "",
+			Attack_MythicalBeast = "",
+		},
 	},
 }
 
 local MinibossBaseMotionConfig = {
 	Fps = FPS,
 	BaseLibrary = BaseLibrary,
+	AttackLibrary = AttackLibrary,
+	VettoVfxTextures = VettoVfxTextures,
 	Profiles = Profiles,
 	Characters = Characters,
 }

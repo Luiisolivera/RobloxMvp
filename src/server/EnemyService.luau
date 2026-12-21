@@ -13,6 +13,7 @@ local MidRankDemonConfig = require(Shared:WaitForChild("Configs"):WaitForChild("
 local EnemiesFolder = script.Parent:WaitForChild("Enemies")
 local VorakController = require(EnemiesFolder:WaitForChild("Vorak"):WaitForChild("VorakController"))
 local VaelController = require(EnemiesFolder:WaitForChild("Vael"):WaitForChild("VaelController"))
+local VettoController = require(EnemiesFolder:WaitForChild("Vetto"):WaitForChild("VettoController"))
 local AppearanceService = require(script.Parent:WaitForChild("Services"):WaitForChild("AppearanceService"))
 local MidRankDemonService = require(EnemiesFolder:WaitForChild("MidRankDemon"):WaitForChild("MidRankDemonService"))
 local CombatUtil = require(script.Parent:WaitForChild("Services"):WaitForChild("Combat"):WaitForChild("CombatUtil"))
@@ -23,6 +24,7 @@ local enemiesFolder: Folder
 local activeEnemies: { Model } = {}
 local activeVorakBosses: { VorakController.VorakInstance } = {}
 local activeVaelBosses: { VaelController.VaelInstance } = {}
+local activeVettoMiniBosses: { VettoController.VettoInstance } = {}
 local activeMidRankDemons: { MidRankDemonService.DemonInstance } = {}
 
 local function getEnemiesFolder(): Folder
@@ -463,6 +465,26 @@ local function spawnConfiguredEnemy(
 	return model
 end
 
+-- Sukuna aparece al terminar las oleadas del Dominio Maldito.
+function EnemyService.SpawnSukuna(
+	position: Vector3,
+	onDied: (Model, boolean) -> ()
+): Model
+	local config = require(Shared.Configs.SukunaConfig)
+	return spawnConfiguredEnemy(true, 3, position, {
+		Name = "Sukuna",
+		BaseHealth = config.Health,
+		BaseDamage = config.Damage,
+		WalkSpeed = config.WalkSpeed,
+		AttackRange = config.AttackRange,
+		AttackCooldown = config.AttackCooldown,
+		GoldReward = config.Gold,
+		Color = Color3.fromRGB(153, 42, 255),
+		HealthScalePerRound = 1,
+		DamageScalePerRound = 1,
+	}, nil, nil, "Sukuna", onDied)
+end
+
 function EnemyService.SpawnEnemy(
 	isBoss: boolean,
 	roundNum: number,
@@ -596,6 +618,34 @@ function EnemyService.SpawnMidRankDemon(
 	return instance.Model
 end
 
+-- Spawnea a Vetto, Minijefe activo de la Mazmorra de Maná (Black Clover)
+function EnemyService.SpawnVettoMiniBoss(
+	spawnPos: Vector3,
+	isInRun: (Player) -> boolean,
+	onDied: (enemy: Model, isBoss: boolean) -> ()
+): Model
+	local instance: VettoController.VettoInstance
+	instance = VettoController.Spawn({
+		SpawnPosition = spawnPos,
+		Parent = getEnemiesFolder(),
+		IsInRun = isInRun,
+		OnDied = function(vettoModel: Model)
+			local enemyIdx = table.find(activeEnemies, vettoModel)
+			if enemyIdx then
+				table.remove(activeEnemies, enemyIdx)
+			end
+			local vettoIdx = table.find(activeVettoMiniBosses, instance)
+			if vettoIdx then
+				table.remove(activeVettoMiniBosses, vettoIdx)
+			end
+			onDied(vettoModel, true)
+		end,
+	})
+	table.insert(activeEnemies, instance.Model)
+	table.insert(activeVettoMiniBosses, instance)
+	return instance.Model
+end
+
 function EnemyService.SpawnMegicula(position: Vector3, center: Vector3): Model
 	local model = require(EnemiesFolder.Megicula.Model).build(position)
 	model:SetAttribute("RunOnly", true)
@@ -609,19 +659,48 @@ function EnemyService.SpawnMegicula(position: Vector3, center: Vector3): Model
 	return model
 end
 
-function EnemyService.SpawnBossReloj(position: Vector3, onDied: (Model) -> (),
-	isInRun: (Player) -> boolean, publishDeath: (Vector3) -> ()): Model
-	local service = require(EnemiesFolder.BossReloj.BossRelojService)
-	local model = service.Spawn(position, getEnemiesFolder(), function(dead: Model)
-		local index = table.find(activeEnemies, dead)
-		if index then table.remove(activeEnemies, index) end
-		onDied(dead)
-	end, isInRun, publishDeath)
-	table.insert(activeEnemies, model)
-	model.Destroying:Once(function()
-		local index = table.find(activeEnemies, model)
-		if index then table.remove(activeEnemies, index) end
-	end)
+function EnemyService.SpawnDemonioBlanco(position: Vector3, onDied: (Model, boolean) -> ()): Model
+	local gallery = require(script.Parent.Maps.Galeria.GaleriaMallas)
+	local template = gallery.Get("DemonioBlanco")
+	local model = spawnConfiguredEnemy(true, 4, position, {
+		Name = "Demonio blanco",
+		BaseHealth = 1800,
+		BaseDamage = 24,
+		WalkSpeed = 12,
+		AttackRange = 9,
+		AttackCooldown = 1.4,
+		GoldReward = Config.Rounds.BossEnemy.GoldReward,
+		Color = Color3.fromRGB(175, 160, 220),
+		HealthScalePerRound = 1,
+		DamageScalePerRound = 1,
+	}, nil, nil, "DemonioBlanco", onDied)
+	local root = model.PrimaryPart :: BasePart
+	if template then
+		for _, child in model:GetDescendants() do
+			if child:IsA("BasePart") then
+				child.Transparency = 1
+			elseif child:IsA("PointLight") then
+				child.Enabled = false
+			end
+		end
+		local visual = template:Clone()
+		local bounds, size = visual:GetBoundingBox()
+		local pivot = visual:GetPivot()
+		local target = root.Position - Vector3.new(0, 3.2 * 1.75 - size.Y / 2, 0)
+		visual:PivotTo(CFrame.new(target) * CFrame.Angles(0, math.pi, 0) * CFrame.new(-bounds.Position) * pivot)
+		for _, child in visual:GetDescendants() do
+			if child:IsA("BasePart") then
+				child.Anchored = false
+				child.CanCollide = false
+				child.CanTouch = false
+				child.CanQuery = false
+				child.Massless = true
+				weldParts(root, child)
+			end
+		end
+		visual.Name = "DemonioBlancoVisual"
+		visual.Parent = model
+	end
 	return model
 end
 
@@ -650,6 +729,13 @@ function EnemyService.ClearAll()
 			vaelInst.Destroy()
 		end
 		table.remove(activeVaelBosses, i)
+	end
+	for i = #activeVettoMiniBosses, 1, -1 do
+		local vettoInst = activeVettoMiniBosses[i]
+		if vettoInst then
+			vettoInst.Destroy()
+		end
+		table.remove(activeVettoMiniBosses, i)
 	end
 	for i = #activeEnemies, 1, -1 do
 		local enemy = table.remove(activeEnemies, i)

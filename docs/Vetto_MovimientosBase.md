@@ -59,9 +59,3 @@ Este paquete construye la **Capa 1 (locomoción, movilidad y estados)** de Vetto
    - Polvo/estela en `FX_Foot.L/R` en los markers `StepL/R`, `Burst`, `Brake` y `Land`.
    - Onda expansiva y micro-sacudida de cámara en `RoarPeak` (`Roar_Enrage`) y `GroundImpact` (`Death_Collapse`).
    - Preparar el aura y los efectos de Magia de Bestias cuando pasemos al **Paso 2 (ataques fieles al anime)**.
-
-## Integración en la galería
-
-`GaleriaVetto.luau` reproduce los 13 clips en orden sobre `VettoRig`. Al seleccionar Vetto aparecen controles para avanzar o retroceder el movimiento. Los IDs publicados se guardan en `MinibossBaseMotionConfig.luau`.
-
-Los clips se publicaron bajo Aguerope06. Queda pendiente conceder al universo de Salvando Dimensiones acceso a esos recursos y sincronizar y verificar la galería en el lugar 71010396569731. El proyecto local se genera con `python build_rbxlx.py`.

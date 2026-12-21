@@ -1,0 +1,73 @@
+{
+  "source_sha256": "c850681120ccb0631786c834f716acd9c6632055e785689e4a3da7acda04e6ec",
+  "frames": {
+    "Idle": {
+      "count": 91,
+      "sole_error": 3.725290298461914e-07,
+      "end_error": 0.0
+    },
+    "Caminar": {
+      "count": 37,
+      "sole_error": 4.544854164123535e-07,
+      "end_error": 2.1771502910236545e-17
+    },
+    "Ataque": {
+      "count": 43,
+      "sole_error": 4.544854164123535e-07,
+      "end_error": 0.0
+    },
+    "Impacto": {
+      "count": 25,
+      "sole_error": 3.948807716369629e-07,
+      "end_error": 0.0
+    }
+  },
+  "contacts": {
+    "Idle": [],
+    "Caminar": [],
+    "Ataque": [],
+    "Impacto": []
+  },
+  "bones": [
+    "Root",
+    "Pelvis",
+    "Torso",
+    "Cabeza",
+    "Manto",
+    "Capa",
+    "Faldón",
+    "Brazo.R",
+    "Antebrazo.R",
+    "Mano.R",
+    "Brazo.L",
+    "Antebrazo.L",
+    "Mano.L",
+    "Muslo.R",
+    "Pierna.R",
+    "Pie.R",
+    "Muslo.L",
+    "Pierna.L",
+    "Pie.L"
+  ],
+  "joints": {
+    "Root": 0.22299,
+    "Pelvis": 0.17654,
+    "Torso": 0.58536,
+    "Cabeza": 0.50638,
+    "Manto": 0.34329,
+    "Capa": 0.41264,
+    "Faldón": 0.48157,
+    "Brazo.R": 0.13951,
+    "Antebrazo.R": 0.11161,
+    "Mano.R": 0.10231,
+    "Brazo.L": 0.13951,
+    "Antebrazo.L": 0.11161,
+    "Mano.L": 0.10231,
+    "Muslo.R": 0.42276,
+    "Pierna.R": 0.22299,
+    "Pie.R": 0.31958,
+    "Muslo.L": 0.42276,
+    "Pierna.L": 0.22299,
+    "Pie.L": 0.31958
+  }
+}

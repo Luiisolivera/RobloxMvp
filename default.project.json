@@ -17,40 +17,28 @@
       "Shared": {
         "$path": "src/shared"
       },
-      "ReposoBossReloj": {
-        "$path": "art/BossReloj/ReposoBossReloj.rbxmx"
-      },
-      "AtaquesBossReloj": {
-        "$path": "art/BossReloj/AtaquesBossReloj.rbxmx"
+      "GaleriaModelos": {
+        "$path": "art/Galeria/GaleriaModelos.rbxmx"
       },
       "ThirdParty": {
         "$className": "Folder",
         "$ignoreUnknownInstances": true,
-        "spr": {
-          "$path": "vendor/roblox/spr.lua"
-        },
-        "CameraShaker": {
-          "$path": "vendor/roblox/CameraShaker"
-        }
-      },
-      "GaleriaModelos": {
-        "$path": "art/Galeria/GaleriaModelos.rbxmx"
+        "spr": { "$path": "vendor/roblox/spr.lua" },
+        "CameraShaker": { "$path": "vendor/roblox/CameraShaker" }
       }
     },
     "ServerStorage": {
       "$className": "ServerStorage",
       "$ignoreUnknownInstances": true,
-      "BossRelojAsset": {
-        "$path": "art/BossReloj/BossReloj.rbxmx"
-      },
-      "VettoRig": {
-        "$path": "art/Personajes/Vetto/VettoRig.rbxmx"
-      },
+      "VettoRig": { "$path": "art/Personajes/Vetto/VettoRig.rbxmx" },
       "PainAsset": {
         "$path": "art/Pain/Pain.rbxmx"
       },
       "JogoAsset": {
         "$path": "art/Personajes/Jogo/JogoAsset.rbxmx"
+      },
+      "SukunaPreview": {
+        "$path": "art/Sukuna/V2/SukunaPreview.rbxmx"
       }
     },
     "ServerScriptService": {

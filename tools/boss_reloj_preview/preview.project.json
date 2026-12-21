@@ -71,7 +71,8 @@
               "Enemies": {
                 "$className": "Folder",
                 "BossRelojVFX": { "$path": "../../src/client/Controllers/VFX/Enemies/BossRelojVFX.luau" },
-                "BossRelojMeteorVFX": { "$path": "../../src/client/Controllers/VFX/Enemies/BossRelojMeteorVFX.luau" }
+                "BossRelojMeteorVFX": { "$path": "../../src/client/Controllers/VFX/Enemies/BossRelojMeteorVFX.luau" },
+                "BossRelojTajoVFX": { "$path": "../../src/client/Controllers/VFX/Enemies/BossRelojTajoVFX.luau" }
               }
             }
           }

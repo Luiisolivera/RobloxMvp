@@ -6,6 +6,7 @@
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local NarutoLayout = require(script.Parent:WaitForChild("NarutoLayout"))
@@ -513,6 +514,40 @@ local function buildZoneMarkers(orig: Vector3, z: NarutoLayout.ZoneDef, markersF
 	end
 end
 
+local function placePain(origin: Vector3, parent: Folder)
+	local template = ServerStorage:FindFirstChild("PainAsset")
+	if not template or not template:IsA("Model") then
+		warn("NarutoStage: falta el modelo PainAsset de la Aldea Asediada")
+		return
+	end
+
+	local pain = template:Clone()
+	pain.Name = "Pain"
+	local humanoid = pain:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.EvaluateStateMachine = false
+	end
+	local ground = NarutoLayout.ToCFrame(origin, -16, 0, 190, -145)
+	local ray = RaycastParams.new()
+	ray.FilterType = Enum.RaycastFilterType.Include
+	ray.FilterDescendantsInstances = {workspace.Terrain}
+	local hit = workspace:Raycast(ground.Position + Vector3.yAxis * 8, -Vector3.yAxis * 16, ray)
+	local box, size = pain:GetBoundingBox()
+	local feetOffset = pain:GetPivot().Position.Y - box.Position.Y + size.Y / 2
+	local floorY = if hit then hit.Position.Y else ground.Position.Y
+	pain:PivotTo(ground + Vector3.yAxis * (floorY + feetOffset - ground.Position.Y))
+	pain.Parent = parent
+	-- El Humanoid inicializa las colisiones del rig al entrar en Workspace.
+	task.wait()
+	for _, part in pain:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CanCollide = false
+			part.CanTouch = false
+			part.CanQuery = false
+		end
+	end
+end
+
 -- Pobla estructuras y props específicos de cada zona (respetando la regla de oclusión en +X y f mínimo)
 local function populateZoneGeometry(orig: Vector3, z: NarutoLayout.ZoneDef, structuresFolder: Folder, propsFolder: Folder, createSpawnLocation: boolean?)
 	local rng = Random.new(NarutoLayout.SEED + #z.Id * 17)
@@ -775,6 +810,9 @@ function NarutoStage.BuildZone(stage: Model, zoneId: string, origin: Vector3?, c
 	task.wait()
 	propsFolder.Parent = zoneModel
 	task.wait()
+	if z.Id == "Naruto_Z2" then
+		placePain(orig, propsFolder)
+	end
 	boundsFolder.Parent = zoneModel
 	markersFolder.Parent = zoneModel
 	task.wait()

@@ -320,7 +320,6 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 		CameraController.UpdateLookAhead(dt, root.Position, lookAheadTarget, isTouch)
 		cam.CFrame = CameraController.ComputeCameraCFrame(currentCamFocus :: Vector3, cam.ViewportSize, isTouch)
-			* VFXController.BossRelojCameraOffset(dt)
 	end
 
 	-- Mantener click izquierdo (PC) o botón ATQ (Celular) dispara ataques básicos al salir de cooldown

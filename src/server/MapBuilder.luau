@@ -45,7 +45,7 @@ function MapBuilder.SetupLighting()
 	Lighting.FogEnd = 450
 end
 
-function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, NextRoundPortal: Model, NextRoundPrompt: ProximityPrompt }
+function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, VettoPrompt: ProximityPrompt, NextRoundPortal: Model, NextRoundPrompt: ProximityPrompt }
 	MapBuilder.SetupLighting()
 
 	-- Limpiar baseplate por defecto si existe
@@ -149,6 +149,57 @@ function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, NextRoundPortal: Mod
 	riftPrompt.MaxActivationDistance = 14
 	riftPrompt.Parent = riftCore
 
+	-- Portal directo de desafío: Minijefe Vetto en Mazmorra de Maná (Black Clover)
+	local vettoPos = lobbyCenter + Vector3.new(24, 7.5, 16)
+	local vettoCore = createPart({
+		Name = "VettoChallengePortal",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(8.2, 11.8, 3.2),
+		Position = vettoPos,
+		Color = Color3.fromRGB(210, 92, 34),
+		Material = Enum.Material.Neon,
+		Transparency = 0.16,
+		CanCollide = false,
+	}, lobbyFolder)
+
+	local vettoLight = Instance.new("PointLight")
+	vettoLight.Color = Color3.fromRGB(235, 120, 42)
+	vettoLight.Brightness = 3.2
+	vettoLight.Range = 26
+	vettoLight.Parent = vettoCore
+
+	local vettoParticles = Instance.new("ParticleEmitter")
+	vettoParticles.Color = ColorSequence.new(Color3.fromRGB(255, 205, 110), Color3.fromRGB(165, 38, 62))
+	vettoParticles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0) })
+	vettoParticles.Lifetime = NumberRange.new(0.7, 1.3)
+	vettoParticles.Rate = 26
+	vettoParticles.Speed = NumberRange.new(2, 6)
+	vettoParticles.SpreadAngle = Vector2.new(180, 180)
+	vettoParticles.Parent = vettoCore
+
+	local vettoGui = Instance.new("BillboardGui")
+	vettoGui.Size = UDim2.new(0, 270, 0, 62)
+	vettoGui.StudsOffset = Vector3.new(0, 8.6, 0)
+	vettoGui.AlwaysOnTop = true
+	vettoGui.Parent = vettoCore
+
+	local vettoLabel = Instance.new("TextLabel")
+	vettoLabel.Size = UDim2.fromScale(1, 1)
+	vettoLabel.BackgroundTransparency = 1
+	vettoLabel.Text = "MAZMORRA DE MANÁ · VETTO\n[Minijefe Black Clover]"
+	vettoLabel.TextColor3 = Color3.fromRGB(255, 215, 145)
+	vettoLabel.TextStrokeTransparency = 0.18
+	vettoLabel.Font = Enum.Font.GothamBold
+	vettoLabel.TextScaled = true
+	vettoLabel.Parent = vettoGui
+
+	local vettoPrompt = Instance.new("ProximityPrompt")
+	vettoPrompt.ActionText = "Enfrentar a Vetto"
+	vettoPrompt.ObjectText = "Mazmorra de Maná (Black Clover)"
+	vettoPrompt.HoldDuration = 0.25
+	vettoPrompt.MaxActivationDistance = 14
+	vettoPrompt.Parent = vettoCore
+
 	--------------------------------------------------------------------
 	-- 2. SALA BÁSICA DE COMBATE (ARENA)
 	--------------------------------------------------------------------
@@ -247,6 +298,7 @@ function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, NextRoundPortal: Mod
 
 	return {
 		RiftPrompt = riftPrompt,
+		VettoPrompt = vettoPrompt,
 		NextRoundPortal = nextPortalModel,
 		NextRoundPrompt = nextPrompt,
 	}

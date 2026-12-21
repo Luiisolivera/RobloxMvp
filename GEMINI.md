@@ -193,3 +193,8 @@ Cuando necesites profundizar en diseño, mecánicas o flujo de trabajo del equip
 - `docs/GDD.md` — Diseño detallado de mecánicas, universos, los 10 personajes base, ítems anime, economía y jefes.
 - `docs/TEAM_WORKFLOW.md` — Guía colaborativa para los 4 integrantes (GitHub, ramas, Rojo, Team Create y uso de Antigravity + MCP).
 - `docs/ARCHITECTURE.md` — Flujo de red Cliente-Servidor, contratos de `RemoteEvents`, ciclo de vida de una Run y persistencia.
+
+
+## Guía compartida para Codex y Antigravity
+
+Leer `docs/agent-guides/README.md` y las guías de habilidades que correspondan antes de trabajar con personajes, VFX o Tripo. Estas rutas están disponibles dentro del repositorio.

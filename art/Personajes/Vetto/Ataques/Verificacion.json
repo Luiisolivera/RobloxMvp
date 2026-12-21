@@ -1,0 +1,36 @@
+{
+  "character": "Vetto",
+  "step": 2,
+  "attacks": {
+    "Attack_BeastMagic": {
+      "displayName": "Garra de Oso",
+      "bones": 22,
+      "vertices": 8411,
+      "triangles": 15750,
+      "frames": 57,
+      "minZ": 0.04949,
+      "maxZ": 9.9473,
+      "groundOk": true
+    },
+    "Attack_CurseGrip": {
+      "displayName": "Maldición al Contacto",
+      "bones": 22,
+      "vertices": 8411,
+      "triangles": 15750,
+      "frames": 53,
+      "minZ": 0.047168,
+      "maxZ": 9.9473,
+      "groundOk": true
+    },
+    "Attack_MythicalBeast": {
+      "displayName": "Magia de Bestia Mítica",
+      "bones": 22,
+      "vertices": 8411,
+      "triangles": 15750,
+      "frames": 71,
+      "minZ": 0.033786,
+      "maxZ": 10.0951,
+      "groundOk": true
+    }
+  }
+}
