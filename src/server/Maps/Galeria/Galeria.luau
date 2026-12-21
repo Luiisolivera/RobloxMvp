@@ -106,7 +106,7 @@ function Galeria.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 			end
 		end
 		local _, size = model:GetBoundingBox()
-		if size.Y > 0 then model:ScaleTo(model:GetScale() * (if entry.Id == "Vetto" then 10 else 12) / size.Y) end
+		if size.Y > 0 then model:ScaleTo(model:GetScale() * (if entry.Id == "Vetto" then 6 else 12) / size.Y) end
 		local bounds, scaled = model:GetBoundingBox()
 		local target = c + Vector3.new(0, 2.12 + scaled.Y / 2, -5)
 		local pivot = model:GetPivot()
