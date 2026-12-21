@@ -15,14 +15,26 @@ art/
 ├── Enemies/                    # -> ReplicatedStorage.Assets.Enemies (automático)
 │   └── <EnemyName>/
 │       └── <EnemyName>.rbxmx
-├── Bosses/                     # Montados explícitamente en ServerStorage (excluidos de Assets.Bosses)
-│   ├── BossReloj/              # BossReloj.rbxmx (+ ReposoBossReloj.rbxmx y AtaquesBossReloj.rbxmx en ReplicatedStorage)
-│   ├── Jogo/                   # JogoAsset.rbxmx
-│   ├── Pain/                   # Pain.rbxmx
-│   └── Vetto/                  # VettoRig.rbxmx (+ MovimientosBase/*.json y *.png ligeros)
-└── Gallery/                    # -> ReplicatedStorage.GalleryModels (controlado por Config.Gallery.Enabled)
-    └── GalleryModels.rbxmx
+├── Bosses/                     # Excluidos de Assets.Bosses para evitar duplicados
+│   ├── BossReloj/              # Nativo -> ServerStorage.BossRelojAsset (+ animaciones en ReplicatedStorage)
+│   ├── DemonioBlanco/          # DemonioBlancoMeshData.rbxmx -> ReplicatedStorage.GalleryModels (+ .glb local)
+│   ├── Fana/                   # FanaMeshData.rbxmx -> ReplicatedStorage.GalleryModels (+ .glb local)
+│   ├── Jogo/                   # Nativo -> ServerStorage.JogoAsset
+│   ├── Madara/                 # MadaraMeshData.rbxmx -> ReplicatedStorage.GalleryModels (+ .glb local)
+│   ├── Pain/                   # Nativo -> ServerStorage.PainAsset
+│   ├── Sukuna/                 # SukunaMeshData.rbxmx -> ReplicatedStorage.GalleryModels (+ .glb local)
+│   └── Vetto/                  # Nativo -> ServerStorage.VettoRig (+ MovimientosBase/*.json y *.png ligeros)
+└── Gallery/                    # Documentación de la galería (modelos agrupados desde art/Bosses/)
+    └── README.md
 ```
+
+## Modelos `*MeshData.rbxmx` vs modelos nativos
+
+- `DemonioBlanco`, `Sukuna`, `Madara` y `Fana` se reconstruyen en tiempo de ejecución desde `ReplicatedStorage.GalleryModels` mediante `EditableImage`/`EditableMesh`. Requieren activar **Experience Settings → Security → Allow Mesh / Image APIs** en Roblox Studio.
+- Para migrar cualquiera de los cuatro a modelo nativo sin depender de esa API:
+  1. Ejecuta `python tools/extract_gallery_meshes.py` para generar `art/Bosses/<Nombre>/<Nombre>.glb` (ignorado en Git) con textura PNG embebida.
+  2. Impórtalo en Roblox Studio con **Import 3D** y guárdalo como `art/Bosses/<Nombre>/<Nombre>Asset.rbxmx`.
+  3. Decláralo en `ServerStorage` dentro de `default.project.json`, `build_rbxlx.py` y `AssetRegistry.ServerBossAssets` (`Gallery.luau` lo priorizará automáticamente).
 
 ## Política de binarios en Git
 

@@ -30,6 +30,15 @@ AssetRegistry.ServerBossAssets = {
 	Jogo = "JogoAsset",
 }
 
+-- Jefes guardados aún como *MeshData.rbxmx en ReplicatedStorage.GalleryModels (requieren Allow Mesh / Image APIs).
+-- Al importarlos desde sus .glb locales como <Nombre>Asset.rbxmx en ServerStorage, mover su entrada a ServerBossAssets.
+AssetRegistry.GalleryMeshDataBosses = {
+	"DemonioBlanco",
+	"Sukuna",
+	"Madara",
+	"Fana",
+}
+
 -- Subcarpetas estándar dentro de ReplicatedStorage.Assets (protegidas con $ignoreUnknownInstances)
 AssetRegistry.Folders = {
 	Root = "Assets",

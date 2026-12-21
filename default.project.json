@@ -50,7 +50,20 @@
         }
       },
       "GalleryModels": {
-        "$path": "art/Gallery/GalleryModels.rbxmx"
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "DemonioBlanco": {
+          "$path": "art/Bosses/DemonioBlanco/DemonioBlancoMeshData.rbxmx"
+        },
+        "Sukuna": {
+          "$path": "art/Bosses/Sukuna/SukunaMeshData.rbxmx"
+        },
+        "Madara": {
+          "$path": "art/Bosses/Madara/MadaraMeshData.rbxmx"
+        },
+        "Fana": {
+          "$path": "art/Bosses/Fana/FanaMeshData.rbxmx"
+        }
       }
     },
     "ServerStorage": {

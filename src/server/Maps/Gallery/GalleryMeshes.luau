@@ -6,6 +6,7 @@ local config = require(ReplicatedStorage.Shared.Configs.GalleryConfig)
 local GalleryMeshes = {}
 local cache: { [string]: Model } = {}
 local loading: { [string]: boolean } = {}
+local lastErrors: { [string]: string } = {}
 
 local function decode(folder: Instance, name: string): buffer
 	local count = (folder:WaitForChild(name .. "Count") :: IntValue).Value
@@ -84,6 +85,10 @@ local function build(id: string): Model
 	return model
 end
 
+function GalleryMeshes.GetLastError(id: string): string?
+	return lastErrors[id]
+end
+
 function GalleryMeshes.Get(id: string): Model?
 	while loading[id] do task.wait() end
 	if cache[id] then return cache[id] end
@@ -91,9 +96,21 @@ function GalleryMeshes.Get(id: string): Model?
 	local ok, result = pcall(build, id)
 	loading[id] = nil
 	if not ok then
-		warn("[Galería] Error al generar " .. id .. ": " .. tostring(result))
+		local message = tostring(result)
+		lastErrors[id] = message
+		if string.find(message, "EditableImage") or string.find(message, "EditableMesh") then
+			warn(
+				"[Galería] Error al generar "
+					.. id
+					.. ": activa Experience Settings > Security > Allow Mesh / Image APIs. Detalle: "
+					.. message
+			)
+		else
+			warn("[Galería] Error al generar " .. id .. ": " .. message)
+		end
 		return nil
 	end
+	lastErrors[id] = nil
 	cache[id] = result :: Model
 	return cache[id]
 end

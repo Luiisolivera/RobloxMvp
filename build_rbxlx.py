@@ -205,7 +205,11 @@ def build() -> None:
     assets_characters_xml = render_asset_directory(ROOT / "art" / "Characters", 8)
     assets_skins_xml = render_asset_directory(ROOT / "art" / "Skins", 8)
     assets_enemies_xml = render_asset_directory(ROOT / "art" / "Enemies", 8)
-    assets_bosses_xml = render_asset_directory(ROOT / "art" / "Bosses", 8, {"BossReloj", "Vetto", "Pain", "Jogo"})
+    assets_bosses_xml = render_asset_directory(
+        ROOT / "art" / "Bosses",
+        8,
+        {"BossReloj", "Vetto", "Pain", "Jogo", "DemonioBlanco", "Sukuna", "Madara", "Fana"},
+    )
     reposo_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "ReposoBossReloj.rbxmx", "ReposoBossReloj", 4)
     ataques_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "AtaquesBossReloj.rbxmx", "AtaquesBossReloj", 4)
     boss_reloj_asset_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "BossReloj.rbxmx", "BossRelojAsset", 4)
@@ -229,7 +233,22 @@ def build() -> None:
         ]
     )
 
-    gallery_xml = render_rbxmx_item(ROOT / "art" / "Gallery" / "GalleryModels.rbxmx", "GalleryModels", 4)
+    gallery_items_xml = "\n".join(
+        [
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "DemonioBlanco" / "DemonioBlancoMeshData.rbxmx", "DemonioBlanco", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Sukuna" / "SukunaMeshData.rbxmx", "Sukuna", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Madara" / "MadaraMeshData.rbxmx", "Madara", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Fana" / "FanaMeshData.rbxmx", "Fana", 6),
+        ]
+    )
+    gallery_xml = (
+        '    <Item class="Folder">\n'
+        "      <Properties>\n"
+        '        <string name="Name">GalleryModels</string>\n'
+        "      </Properties>\n"
+        f"{gallery_items_xml}\n"
+        "    </Item>"
+    )
     vetto_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Vetto" / "VettoRig.rbxmx", "VettoRig", 4)
     pain_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Pain" / "Pain.rbxmx", "PainAsset", 4)
     jogo_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Jogo" / "JogoAsset.rbxmx", "JogoAsset", 4)

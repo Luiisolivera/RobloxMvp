@@ -74,22 +74,37 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 			nativeDisplay = nil
 		end
 		local entry = config.Characters[index]
-		if not entry.Native then
+		local asset = if entry.Native then ServerStorage:FindFirstChild(entry.Native) else nil
+		if not asset or not asset:IsA("Model") then
+			-- Fallback automático a mallas comprimidas en ReplicatedStorage.GalleryModels
 			task.defer(function()
 				local model = GalleryMeshes.Get(entry.Id)
-				if model and folder:GetAttribute("Selected") == index then
+				if folder:GetAttribute("Selected") ~= index then
+					return
+				end
+				if model then
 					model.Parent = folder
 					nativeDisplay = model
+					if motionLabel then
+						motionLabel.Text = ""
+					end
+				else
+					local err = GalleryMeshes.GetLastError(entry.Id) or ""
+					if motionLabel then
+						if string.find(err, "EditableImage") or string.find(err, "EditableMesh") then
+							motionLabel.Text = "Activa Allow Mesh/Image APIs en Security"
+						else
+							motionLabel.Text = "Modelo no disponible"
+						end
+					end
+					if entry.Native then
+						warn("[Galería] Falta el modelo nativo " .. entry.Native .. " y falló el respaldo " .. entry.Id)
+					end
 				end
 			end)
 			return
 		end
-		local asset = ServerStorage:FindFirstChild(entry.Native)
-		local template: Instance? = asset
-		if not template or not template:IsA("Model") then
-			warn("[Galería] Falta el modelo " .. entry.Id)
-			return
-		end
+		local template: Instance = asset
 		local model = template:Clone()
 		model.Name = "ExhibicionNativa"
 		for _, child in model:GetDescendants() do

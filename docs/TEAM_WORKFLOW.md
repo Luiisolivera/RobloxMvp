@@ -91,7 +91,7 @@ El proyecto está dividido en **4 dominios independientes** que coinciden con la
 | **Animaciones publicadas (`rbxassetid://...`) y Audio** | **Grupo / Universo compartido** (`universeId: 10789141073`) | Publicar bajo el Grupo/Universo compartido para que cualquier integrante y servidor las reproduzca. |
 | **Place colaborativo y assets creados directo en Studio** | **Roblox Cloud Place** (`placeId: 71010396569731`) | **Team Create** en Roblox Studio (todos con permiso *Edit*). |
 
-> **Montaje de `art/`:** `Characters/`, `Skins/` y `Enemies/` se auto-montan en `ReplicatedStorage.Assets.*`. Los jefes en `Bosses/` se montan explícitamente en `ServerStorage` (excluidos de `render_asset_directory` en `build_rbxlx.py`). `Gallery/GalleryModels.rbxmx` se monta en `ReplicatedStorage.GalleryModels` y la exhibición del Lobby se controla con `Config.Gallery.Enabled`.
+> **Montaje de `art/`:** `Characters/`, `Skins/` y `Enemies/` se auto-montan en `ReplicatedStorage.Assets.*`. Los jefes nativos en `Bosses/` se montan explícitamente en `ServerStorage`, y `DemonioBlanco`, `Sukuna`, `Madara` y `Fana` (`*MeshData.rbxmx`) se agrupan en `ReplicatedStorage.GalleryModels` (todos excluidos de `render_asset_directory` en `build_rbxlx.py`). La exhibición del Lobby se controla con `Config.Gallery.Enabled`.
 >
 > **¿Por qué no se borran los modelos 3D creados en Studio al sincronizar código?**
 > Porque `default.project.json` tiene activado `"$ignoreUnknownInstances": true` y declara `ReplicatedStorage.Assets` como carpeta protegida.
@@ -154,6 +154,7 @@ El equipo trabaja con **ramas fijas por integrante**: `Alejandro`, `Aguero`, `Ac
    - [ ] Nombres de archivos, carpetas e identificadores en **inglés**; comentarios y textos de UI en **español**.
    - [ ] Todos los archivos `.luau` nuevos comienzan con `--!strict`.
    - [ ] `art/` solo rastrea `.rbxmx`, `.json`, `.png`, `.jpg` y `.md` (cero `.blend`, `.fbx`, `.glb`, `.mp4`, `.rbxm` duplicados o `.rbxl`/`.rbxlx` de prueba).
-   - [ ] `default.project.json` es JSON válido, todas sus rutas `$path` existen y ningún jefe de `ServerStorage` se duplica en `ReplicatedStorage.Assets.Bosses`.
+   - [ ] `default.project.json` es JSON válido, todas sus rutas `$path` existen y ningún jefe de `ServerStorage`/`GalleryModels` se duplica en `ReplicatedStorage.Assets.Bosses`.
+   - [ ] Si se usan modelos `*MeshData.rbxmx` en la Galería, tener activo **Experience Settings → Security → Allow Mesh / Image APIs** (o migrarlos desde los `.glb` de `python tools/extract_gallery_meshes.py`).
    - [ ] Animaciones nuevas publicadas bajo el **Grupo / Universo compartido** (`universeId: 10789141073`).
    - [ ] `python build_rbxlx.py` finaliza con código `0` y sin errores ni advertencias críticas.

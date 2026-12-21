@@ -3,12 +3,12 @@
 type Entry = { Id: string, Name: string, Native: string? }
 local characters: { Entry } = {
 	{ Id = "Jogo", Name = "Jogo", Native = "JogoAsset" },
-	{ Id = "DemonioBlanco", Name = "Demonio blanco" },
-	{ Id = "Sukuna", Name = "Sukuna" },
+	{ Id = "DemonioBlanco", Name = "Demonio blanco", Native = "DemonioBlancoAsset" },
+	{ Id = "Sukuna", Name = "Sukuna", Native = "SukunaAsset" },
 	{ Id = "Pain", Name = "Pain", Native = "PainAsset" },
 	{ Id = "Vetto", Name = "Vetto", Native = "VettoRig" },
-	{ Id = "Madara", Name = "Madara Uchiha" },
-	{ Id = "Fana", Name = "Fana" },
+	{ Id = "Madara", Name = "Madara Uchiha", Native = "MadaraAsset" },
+	{ Id = "Fana", Name = "Fana", Native = "FanaAsset" },
 }
 return {
 	Center = Vector3.new(-120, 0, 0),
