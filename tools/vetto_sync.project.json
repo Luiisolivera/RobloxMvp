@@ -61,7 +61,7 @@
       "$className": "ServerStorage",
       "$ignoreUnknownInstances": true,
       "VettoRig": {
-        "$path": "../art/Personajes/Vetto/VettoRig.rbxmx"
+        "$path": "../art/Bosses/Vetto/VettoRig.rbxmx"
       }
     },
     "ReplicatedStorage": {

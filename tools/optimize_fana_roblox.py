@@ -2,7 +2,7 @@
 
 Preserves original design, colors, proportions, UVs, symmetrical T-pose,
 and exact height (1.680 m = 6.000 Roblox studs at 1 stud = 0.28 m).
-Keeps original .blend untouched in art/Personajes/Fana/Original/.
+Keeps original .blend untouched in art/Bosses/Fana/Original/.
 
 Run via:
   blender --background --factory-startup --python-exit-code 1 --python tools/optimize_fana_roblox.py
@@ -22,7 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_BLEND = Path(r"C:\Users\Usuario 1\.gemini\antigravity\scratch\roblox-miniboss-character\models\miniboss_character.blend")
 SRC_FACE = Path(r"C:\Users\Usuario 1\.gemini\antigravity\scratch\roblox-miniboss-character\textures\face_anime.png")
 
-OUT_DIR = REPO_ROOT / "art" / "Personajes" / "Fana"
+OUT_DIR = REPO_ROOT / "art" / "Bosses" / "Fana"
 ORIG_DIR = OUT_DIR / "Original"
 TEX_DIR = OUT_DIR / "Texturas"
 

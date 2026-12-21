@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local VorakConfig = require(Shared:WaitForChild("Configs"):WaitForChild("VorakConfig"))
 local VorakBuilder = require(script.Parent:WaitForChild("VorakBuilder"))
+local CombatUtil = require(script.Parent.Parent.Parent.Services.Combat.CombatUtil)
 local NpcMovement = require(script.Parent.Parent.Parent.Services.Npc.NpcMovement)
 
 export type BossState = "Idle" | "Chase" | "Telegraph" | "Attack" | "Recovery" | "PhaseTransition" | "Dead"
@@ -460,17 +461,8 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 		end
 		hitRegistry[targetHum] = true
 
-		-- Respetar frames de invulnerabilidad, inmunidad a distancia (Unión) o probabilidad de esquiva
+		-- Respetar frames de invulnerabilidad o probabilidad de esquiva; MagicImmune (Unión) se evalúa en CombatUtil
 		if char:GetAttribute("Invulnerable") == true then
-			return
-		end
-		if isRanged == true and char:GetAttribute("RangedImmune") == true then
-			local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
-			local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
-			local tRoot = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if effectRemote and effectRemote:IsA("RemoteEvent") and tRoot then
-				effectRemote:FireAllClients("AntiMagicNegate", { Position = tRoot.Position })
-			end
 			return
 		end
 		local dodgeChance = (char:GetAttribute("DodgeChance") :: number?) or 0
@@ -484,7 +476,7 @@ function VorakController.Spawn(options: SpawnOptions): VorakInstance
 			return
 		end
 
-		targetHum:TakeDamage(damage)
+		CombatUtil.ApplyEnemyDamage(targetHum, damage, if isRanged == true then "Special" else "Physical")
 	end
 
 	-- Evalúa una caja 3D usando workspace:GetPartBoundsInBox (con filtro radial opcional para círculos exactos)

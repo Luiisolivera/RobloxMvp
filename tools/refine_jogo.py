@@ -6,7 +6,7 @@ from math import radians as rad, pi, sin, cos, sqrt, acos, atan2
 import numpy as np
 from pathlib import Path
 assert bpy.app.background
-out=Path(__file__).resolve().parents[1]/'art'/'Personajes'/'Jogo'/'V2'
+out=Path(__file__).resolve().parents[1]/'art'/'Bosses'/'Jogo'/'V2'
 src=Path(bpy.data.filepath)
 original=out.parent/'Jogo.blend'
 assert src.resolve()!=original.resolve() and hashlib.sha256(src.read_bytes()).digest()==hashlib.sha256(original.read_bytes()).digest()

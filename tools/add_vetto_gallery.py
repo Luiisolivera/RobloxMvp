@@ -11,7 +11,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 gallery = root / "art/Galeria/GaleriaModelos.rbxmx"
-fragment = root / "art/Personajes/Vetto/VettoGaleria.tmp"
+fragment = root / "art/Bosses/Vetto/VettoGaleria.tmp"
 
 
 def item(parent, cls, name, value=None):
@@ -64,7 +64,7 @@ if "--merge" in sys.argv:
 else:
     import bpy
     import numpy as np
-    bpy.ops.wm.open_mainfile(filepath=str(root/"art/Personajes/Vetto/Fase3/Vetto_Fase3.blend"))
+    bpy.ops.wm.open_mainfile(filepath=str(root/"art/Bosses/Vetto/Fase3/Vetto_Fase3.blend"))
     rig = bpy.data.objects["Vetto"]
     rig.animation_data.action = None
     bpy.context.scene.frame_set(1)

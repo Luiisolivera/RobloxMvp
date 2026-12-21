@@ -3,7 +3,7 @@ import bpy, sys, hashlib, json, math, numpy as np
 from math import pi, sin, cos, radians as rad
 from mathutils import Matrix, Quaternion, Vector
 from pathlib import Path
-base=Path(__file__).resolve().parents[1]/'art'/'Personajes'/'Vetto'
+base=Path(__file__).resolve().parents[1]/'art'/'Bosses'/'Vetto'
 src=base/'Vetto.blend'
 out=base/'Fase3'
 clips=out/'Animaciones'

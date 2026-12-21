@@ -9,7 +9,7 @@ import numpy as np
 assert bpy.app.background
 args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 final='final' in args
-out=Path(__file__).resolve().parents[1]/'art'/'Personajes'/'Jogo'
+out=Path(__file__).resolve().parents[1]/'art'/'Bosses'/'Jogo'
 out.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.filepaths.save_version=0

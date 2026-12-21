@@ -4,10 +4,10 @@ import json
 import struct
 import xml.etree.ElementTree as ET
 from compression import zstd
-from pack_sukuna import ART, ROOT, png_rows
+from pack_sukuna import ART, png_rows
 
 out = ART / 'V2'
-gallery = ROOT / 'art/Galeria/GaleriaModelos.rbxmx'
+gallery = ART / 'SukunaMeshData.rbxmx'
 
 def item(parent, kind, name, value=None):
     obj = ET.SubElement(parent,'Item',{'class':kind})
@@ -87,13 +87,8 @@ def package():
     folder = item(preview.getroot(),'Folder','SukunaPreview')
     for name,points in parts.items():
         store(folder,name,mesh_blob(points,combat,'H'))
-    tree = ET.parse(gallery)
-    parent = tree.getroot().find('Item')
-    assert parent.find('Properties/string').text=='GaleriaModelos'
-    for old in parent.findall('Item'):
-        if old.find('Properties/string').text=='Sukuna':
-            parent.remove(old)
-    statue = item(parent,'Folder','Sukuna')
+    tree = ET.ElementTree(ET.Element('roblox', version='4'))
+    statue = item(tree.getroot(), 'Folder', 'Sukuna')
     store(statue,'Atlas',atlas)
     points = sum(parts.values(),[])
     low,high = [[fn(p[i] for p in points) for i in range(3)] for fn in (min,max)]

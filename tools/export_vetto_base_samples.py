@@ -2,7 +2,7 @@ import bpy, json
 from mathutils import Matrix
 from pathlib import Path
 root = Path(r"C:/Users/Usuario 1/Documents/ChatGPT/SALANDO ME")
-bpy.ops.wm.open_mainfile(filepath=str(root / "art/Personajes/Vetto/MovimientosBase/Vetto_MovimientosBase.blend"))
+bpy.ops.wm.open_mainfile(filepath=str(root / "art/Bosses/Vetto/MovimientosBase/Vetto_MovimientosBase.blend"))
 rig = bpy.data.objects["Vetto"]
 rig.animation_data_create()
 sc = bpy.context.scene

@@ -3,13 +3,13 @@
 local rs = game:GetService("ReplicatedStorage")
 local client = script.Parent.Parent.Parent
 local fx = require(client:WaitForChild("Controllers"):WaitForChild("VFX"):WaitForChild("Enemies"):WaitForChild("MadaraVFX"))
-local config = require(rs:WaitForChild("Shared"):WaitForChild("Configs"):WaitForChild("GaleriaConfig"))
-local source = rs:WaitForChild("GaleriaModelos"):WaitForChild("Madara")
+local config = require(rs:WaitForChild("Shared"):WaitForChild("Configs"):WaitForChild("GalleryConfig"))
+local source = rs:WaitForChild("GalleryModels"):WaitForChild("Madara")
 local active: {[Instance]: () -> ()} = {}
 local function added(obj: Instance)
 	if obj.Name ~= "Malla0" or not obj:IsA("BasePart") or active[obj] then return end
 	local model = obj.Parent
-	if not model or model.Name ~= "Madara" or not model.Parent or model.Parent.Name ~= "Galeria" then return end
+	if not model or model.Name ~= "Madara" or not model.Parent or model.Parent.Name ~= "Gallery" then return end
 	active[obj] = fx.Attach(obj, config.Center + Vector3.new(0, 2.12, -5), source)
 end
 workspace.DescendantAdded:Connect(added)

@@ -5,7 +5,7 @@ from math import pi, sin, cos, sqrt, radians, atan2
 from pathlib import Path
 from collections import defaultdict
 assert bpy.app.background
-out = Path(__file__).resolve().parents[1]/'art/Personajes/Madara'
+out = Path(__file__).resolve().parents[1]/'art/Bosses/Madara'
 out.mkdir(exist_ok=True,parents=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene

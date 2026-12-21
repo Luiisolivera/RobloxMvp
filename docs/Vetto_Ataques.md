@@ -8,13 +8,13 @@ Este paquete construye la **Capa 2 (3 ataques firma)** de Vetto reutilizando exa
 - `tools/vetto_step2_attacks.py` — Generador que hornea y exporta los 3 FBX y `AttacksManifest.json`.
 - `tools/verify_vetto_attacks.py` — QA de reimportación limpia + hoja visual `Poses_Ataques.png`.
 - `tools/render_vetto_attacks_video.py` — Render MP4 (Workbench) de los 3 ataques encadenados.
-- `art/Personajes/Vetto/Ataques/Vetto_Ataques.blend` — Archivo editable (268 piezas + 3 acciones).
-- `art/Personajes/Vetto/Ataques/Vetto_Ataques.fbx` — Malla unida `VettoBody` en pose base.
-- `art/Personajes/Vetto/Ataques/Animaciones/*.fbx` — Los 3 clips independientes.
-- `art/Personajes/Vetto/Ataques/AttacksManifest.json` — Metadatos, markers y anclas VFX.
-- `art/Personajes/Vetto/Ataques/Verificacion.json` — Reporte QA de reimportación.
-- `art/Personajes/Vetto/Ataques/Poses_Ataques.png` — Hoja visual de las 3 poses clave.
-- `art/Personajes/Vetto/Ataques/Vetto_Ataques.mp4` — Video de vista previa.
+- `art/Bosses/Vetto/Ataques/Vetto_Ataques.blend` — Archivo editable (268 piezas + 3 acciones).
+- `art/Bosses/Vetto/Ataques/Vetto_Ataques.fbx` — Malla unida `VettoBody` en pose base.
+- `art/Bosses/Vetto/Ataques/Animaciones/*.fbx` — Los 3 clips independientes.
+- `art/Bosses/Vetto/Ataques/AttacksManifest.json` — Metadatos, markers y anclas VFX.
+- `art/Bosses/Vetto/Ataques/Verificacion.json` — Reporte QA de reimportación.
+- `art/Bosses/Vetto/Ataques/Poses_Ataques.png` — Hoja visual de las 3 poses clave.
+- `art/Bosses/Vetto/Ataques/Vetto_Ataques.mp4` — Video de vista previa.
 
 ## Los 3 ataques firma (30 FPS, sin loop)
 
@@ -30,7 +30,7 @@ Este paquete construye la **Capa 2 (3 ataques firma)** de Vetto reutilizando exa
 - Reimportación FBX limpia: 22 huesos, `minZ` positivo en todos los clips (`0.034` a `0.049`), sin hundimiento bajo `Z = 0`.
 - Entrada y salida de los 3 clips exactamente en `Idle_Combat` para enlazar sin saltos con los 13 movimientos base.
 
-## Texturas VFX subidas a Roblox (`art/Personajes/Vetto/Ataques/VFXTextures/`)
+## Texturas VFX subidas a Roblox (`art/Bosses/Vetto/Ataques/VFXTextures/`)
 
 | Archivo | Asset ID | Uso |
 | :--- | :--- | :--- |

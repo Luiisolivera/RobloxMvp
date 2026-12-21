@@ -310,7 +310,7 @@ local Profiles: { [string]: ArchetypeProfileDef } = {
 -- Vinculación por personaje. Los AnimationIds se rellenan tras subir los FBX en Roblox Studio.
 local Characters: { [string]: CharacterBaseBinding } = {
 	Vetto = {
-		ModelSource = "art/Personajes/Vetto/MovimientosBase/Vetto_MovimientosBase.fbx",
+		ModelSource = "art/Bosses/Vetto/MovimientosBase/Vetto_MovimientosBase.fbx",
 		Profile = "BeastBrawler",
 		RigBones = 22,
 		FxAnchors = { "FX_Fist.L", "FX_Fist.R", "FX_Foot.L", "FX_Foot.R", "FX_Torso" },

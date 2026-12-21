@@ -1,10 +1,10 @@
 """Generador Paso 1 para Vetto: 13 movimientos base reutilizables (0 ataques).
 
 Preserva intactos:
-- art/Personajes/Vetto/Vetto.blend (original SHA256 verificado antes y después)
-- art/Personajes/Vetto/Fase3/
+- art/Bosses/Vetto/Vetto.blend (original SHA256 verificado antes y después)
+- art/Bosses/Vetto/Fase3/
 
-Genera en art/Personajes/Vetto/MovimientosBase/:
+Genera en art/Bosses/Vetto/MovimientosBase/:
 - Vetto_MovimientosBase.blend (editable, 268 piezas + 13 acciones)
 - Vetto_MovimientosBase.fbx (malla unida VettoBody, pose base)
 - Animaciones/<Clip>.fbx (13 clips a 30 FPS)
@@ -35,7 +35,7 @@ from miniboss_base_motion import (  # noqa: E402
     build_sampler,
 )
 
-BASE_DIR = ROOT / "art" / "Personajes" / "Vetto"
+BASE_DIR = ROOT / "art" / "Bosses" / "Vetto"
 SRC_BLEND = BASE_DIR / "Vetto.blend"
 OUT_DIR = BASE_DIR / "MovimientosBase"
 CLIPS_DIR = OUT_DIR / "Animaciones"

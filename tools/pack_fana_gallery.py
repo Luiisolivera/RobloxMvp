@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from compression import zstd
 
 ROOT = Path(__file__).resolve().parents[1]
-FANA_DIR = ROOT / "art" / "Personajes" / "Fana"
+FANA_DIR = ROOT / "art" / "Bosses" / "Fana"
 RAW_ATLAS = FANA_DIR / "FanaAtlas_raw.rgba"
 RAW_TRIS = FANA_DIR / "FanaTris_raw.bin"
 GALLERY_PATH = ROOT / "art" / "Galeria" / "GaleriaModelos.rbxmx"

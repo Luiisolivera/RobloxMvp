@@ -43,4 +43,4 @@ script = ET.SubElement(out, "Item", {"class": "Script", "referent": "RBX0"})
 props = ET.SubElement(script, "Properties")
 ET.SubElement(props, "string", name="Name").text = "GaleriaSukuna"
 ET.SubElement(props, "ProtectedString", name="Source").text = source
-ET.ElementTree(out).write(root / "art/Sukuna/V2/ConstruirGaleria.rbxmx", encoding="utf-8")
+ET.ElementTree(out).write(root / "art/Bosses/Sukuna/V2/ConstruirGaleria.rbxmx", encoding="utf-8")

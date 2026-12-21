@@ -12,6 +12,7 @@ local BC_DevilHost_Boss: Types.EnemyArchetypeDef = {
 	TemplateName = "CommonEnemy",
 	BaseHealth = 800,
 	BaseDamage = 33,
+	DamageType = "Special",
 	WalkSpeed = 16.5,
 	AttackRange = 10.0,
 	AttackCooldown = 1.2,

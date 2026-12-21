@@ -12,6 +12,7 @@ local Naruto_AbyssSovereign_Boss: Types.EnemyArchetypeDef = {
 	TemplateName = "VaelProcedural",
 	BaseHealth = 2400,
 	BaseDamage = 45,
+	DamageType = "Special",
 	WalkSpeed = 10,
 	AttackRange = 30,
 	AttackCooldown = 4,

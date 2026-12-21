@@ -4,7 +4,7 @@ import numpy as np
 from math import pi,sin,cos,sqrt,atan2
 from pathlib import Path
 from mathutils import Vector, Matrix
-out=Path(__file__).resolve().parents[1]/'art'/'Personajes'/'DemonioBlanco'
+out=Path(__file__).resolve().parents[1]/'art'/'Bosses'/'DemonioBlanco'
 args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 assert bpy.app.background
 bpy.ops.wm.read_factory_settings(use_empty=True)

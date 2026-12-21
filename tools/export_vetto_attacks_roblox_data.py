@@ -13,7 +13,7 @@ import bpy
 from mathutils import Matrix
 
 ROOT = Path(__file__).resolve().parents[1]
-ATTACKS_DIR = ROOT / "art" / "Personajes" / "Vetto" / "Ataques"
+ATTACKS_DIR = ROOT / "art" / "Bosses" / "Vetto" / "Ataques"
 BLEND_PATH = ATTACKS_DIR / "Vetto_Ataques.blend"
 MANIFEST_PATH = ATTACKS_DIR / "AttacksManifest.json"
 OUT_JSON = ATTACKS_DIR / "RobloxKeyframes.json"

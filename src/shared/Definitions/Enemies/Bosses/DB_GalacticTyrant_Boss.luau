@@ -12,6 +12,7 @@ local DB_GalacticTyrant_Boss: Types.EnemyArchetypeDef = {
 	TemplateName = "CommonEnemy",
 	BaseHealth = 820,
 	BaseDamage = 34,
+	DamageType = "Special",
 	WalkSpeed = 17.0,
 	AttackRange = 10.5,
 	AttackCooldown = 1.15,

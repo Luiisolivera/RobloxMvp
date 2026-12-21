@@ -3,7 +3,7 @@ import bpy,json,sys,numpy as np
 from pathlib import Path
 from mathutils import Vector
 from mathutils.kdtree import KDTree
-out=Path(__file__).resolve().parents[1]/'art'/'Personajes'/'Vetto'/'Fase3'
+out=Path(__file__).resolve().parents[1]/'art'/'Bosses'/'Vetto'/'Fase3'
 r=json.loads((out/'Rig.json').read_text())
 bpy.ops.wm.open_mainfile(filepath=str(out/'Vetto_Fase3.blend'))
 rig=bpy.data.objects['Vetto']

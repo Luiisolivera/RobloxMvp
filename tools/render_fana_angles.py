@@ -11,7 +11,7 @@ import bpy
 from mathutils import Vector
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-FANA_DIR = REPO_ROOT / "art" / "Personajes" / "Fana"
+FANA_DIR = REPO_ROOT / "art" / "Bosses" / "Fana"
 BLEND_PATH = FANA_DIR / "Fana.blend"
 RENDER_DIR = FANA_DIR / "Renders"
 

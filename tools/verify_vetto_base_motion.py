@@ -19,7 +19,7 @@ from mathutils import Vector
 from mathutils.kdtree import KDTree
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT_DIR = ROOT / "art" / "Personajes" / "Vetto" / "MovimientosBase"
+OUT_DIR = ROOT / "art" / "Bosses" / "Vetto" / "MovimientosBase"
 MANIFEST_PATH = OUT_DIR / "MotionManifest.json"
 BLEND_PATH = OUT_DIR / "Vetto_MovimientosBase.blend"
 VERIFY_PATH = OUT_DIR / "Verificacion.json"

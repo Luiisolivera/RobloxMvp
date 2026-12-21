@@ -10,11 +10,11 @@ La sala de ensayo abre con **Tajo del Vacío**. Pulsa **T** para encolar otro ta
 
 La lluvia conserva cuatro tandas de hasta tres meteoros de 5,1 studs de diámetro. Cada círculo morado avisa durante 1,5 segundos y marca un radio de 6,5 studs. El servidor aplica 19 puntos por tanda a quien esté dentro del aviso al caer.
 
-Para reconstruir la sala, ejecuta `rojo build tools/boss_reloj_preview/preview.project.json --output art/BossReloj/EnsayoTajoVacio.rbxl`. Si cambias las poses, regenera los clips con `python tools/build_boss_reloj_attacks.py`.
+Para reconstruir la sala, ejecuta `rojo build tools/boss_reloj_preview/preview.project.json --output art/Bosses/BossReloj/EnsayoTajoVacio.rbxl`. Si cambias las poses, regenera los clips con `python tools/build_boss_reloj_attacks.py`.
 
 ## Prueba en la mazmorra
 
-Abre `art/BossReloj/SalvandoDimensiones_BossReloj.rbxl` en Studio y pulsa F5. Selecciona la Mazmorra de Maná, entra por la grieta y avanza por las salas. Para reconstruir esa copia usa `rojo build default.project.json --output art/BossReloj/SalvandoDimensiones_BossReloj.rbxl`.
+Abre `art/Bosses/BossReloj/SalvandoDimensiones_BossReloj.rbxl` en Studio y pulsa F5. Selecciona la Mazmorra de Maná, entra por la grieta y avanza por las salas. Para reconstruir esa copia usa `rojo build default.project.json --output art/Bosses/BossReloj/SalvandoDimensiones_BossReloj.rbxl`.
 
 La prueba automatizada en una copia local comprobó el paso de la ronda 3 a la 4, las 13 214 piezas unidas a la raíz, la recepción de daño y el regreso al lobby. La prueba aplicó daño directamente a los humanoides para acelerar la progresión.
 

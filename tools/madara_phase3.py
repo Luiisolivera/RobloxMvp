@@ -4,7 +4,7 @@ import numpy as np
 from pathlib import Path
 from math import radians as rad,pi,sin,cos,sqrt,atan2,acos
 from mathutils import Vector,Matrix,Quaternion
-base=Path(__file__).resolve().parents[1]/'art/Personajes/Madara'
+base=Path(__file__).resolve().parents[1]/'art/Bosses/Madara'
 src=base/'Madara.blend'
 out=base/'Fase3'
 clips=out/'Animaciones'

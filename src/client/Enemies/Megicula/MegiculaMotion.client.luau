@@ -1,3 +1,4 @@
+--!strict
 -- Animación local. Los tiempos de lanzamiento vienen del reloj del servidor.
 local tags = game:GetService("CollectionService")
 local run = game:GetService("RunService")

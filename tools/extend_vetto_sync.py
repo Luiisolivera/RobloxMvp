@@ -5,7 +5,7 @@ j=json.loads(p.read_text(encoding='utf8'))
 t=j['tree']
 def folder(): return {'$className':'Folder','$ignoreUnknownInstances':True}
 def path(s): return {'$path':'../'+s}
-t['ServerStorage']={'$className':'ServerStorage','$ignoreUnknownInstances':True,'VettoRig':path('art/Personajes/Vetto/VettoRig.rbxmx')}
+t['ServerStorage']={'$className':'ServerStorage','$ignoreUnknownInstances':True,'VettoRig':path('art/Bosses/Vetto/VettoRig.rbxmx')}
 t['ReplicatedStorage']={'$className':'ReplicatedStorage','$ignoreUnknownInstances':True,'Shared':{**folder(),'Configs':{**folder(),'VettoConfig':path('src/shared/Configs/VettoConfig.luau'),'MinibossBaseMotionConfig':path('src/shared/Configs/MinibossBaseMotionConfig.luau')}}}
 server=t['ServerScriptService']['Server']
 server['EnemyService']=path('tools/vetto_sync_stage/EnemyService.luau')

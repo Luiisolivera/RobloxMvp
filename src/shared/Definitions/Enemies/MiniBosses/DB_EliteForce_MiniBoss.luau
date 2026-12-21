@@ -12,6 +12,7 @@ local DB_EliteForce_MiniBoss: Types.EnemyArchetypeDef = {
 	TemplateName = "CommonEnemy",
 	BaseHealth = 340,
 	BaseDamage = 23,
+	DamageType = "Physical",
 	WalkSpeed = 15.5,
 	AttackRange = 8.0,
 	AttackCooldown = 1.25,

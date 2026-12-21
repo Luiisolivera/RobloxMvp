@@ -4,9 +4,9 @@
 
 Sol, empieza por la pose de la foto. Haz que se reconozca a Pain de espaldas, de frente y desde la cámara alta del juego. La manga pesada en un solo lado y la mano libre en el otro cuentan cómo pelea. Cuando abre la palma, el jugador se aleja. Cuando cierra los dedos, se aparta de la línea de atracción.
 
-![Propuesta de modelado de Pain en Roblox, de frente, perfil y espalda](../art/Pain/Vistas.png)
+![Propuesta de modelado de Pain en Roblox, de frente, perfil y espalda](../art/Bosses/Pain/Vistas.png)
 
-[Ver la imagen original](../art/Pain/Referencia.png) · La lámina es una propuesta visual generada a partir del frente. El perfil, la espalda y las profundidades son interpretaciones. Si hay diferencias, conserva la asimetría, la expresión y el diseño de la ropa de la imagen original.
+[Ver la imagen original](../art/Bosses/Pain/Referencia.png) · La lámina es una propuesta visual generada a partir del frente. El perfil, la espalda y las profundidades son interpretaciones. Si hay diferencias, conserva la asimetría, la expresión y el diseño de la ropa de la imagen original.
 
 **Alcance.** Primero entrega el modelo articulado en reposo. Después prueba la pelea en una copia local. El Valle del Chakra ya tiene a Vael en la ronda 5. Mantén ese recorrido intacto y deja a Pain como variante de prueba hasta que el equipo elija el jefe de producción. Las medidas, la vida y los tiempos que siguen son valores iniciales para probar.
 
@@ -68,7 +68,7 @@ Sol, empieza por la pose de la foto. Haz que se reconozca a Pain de espaldas, de
 4. Guarda un ciclo de reposo de 4 s. En 0, 2 y 4 s marca pecho neutro, elevado 0,07 y neutro. La manga sigue 0,12 s después. En caminata usa zancada corta y torso erguido. Al atacar detén los pasos y mueve primero la mano izquierda. Añade un `Attachment` llamado `CastPalm` en la palma.
 5. Guarda las poses `Idle`, `Walk`, `RodVolley`, `Push`, `Pull`, `Moon` y `Defeat`. Usa marcas `Tell`, `Hit` y `Recover` para revisar sincronización. En derrota baja la mano, dobla una rodilla y apaga los ojos. El servidor resuelve la muerte aunque el clip se interrumpa.
 
-**Primera entrega.** Guarda `art/Pain/Pain.rbxmx` editable y capturas de frente, perfil, espalda, cara y vista de juego. Revisa el paso, la elevación del brazo y el giro del cuello. Corrige cualquier intersección de manga, cara o faldón antes de añadir partículas.
+**Primera entrega.** Guarda `art/Bosses/Pain/Pain.rbxmx` editable y capturas de frente, perfil, espalda, cara y vista de juego. Revisa el paso, la elevación del brazo y el giro del cuello. Corrige cualquier intersección de manga, cara o faldón antes de añadir partículas.
 
 ## 05 · Ensaya la pelea en tres fases
 
@@ -132,7 +132,7 @@ Lee `AGENTS.md`, las secciones 3 y 3.1 de `GEMINI.md` y `docs/Roblox_VFX_Herrami
 
 | Ubicación | Trabajo para Sol |
 |---|---|
-| `art/Pain/` | Conserva los dos PNG y exporta modelo y clips editables. Si el rig se carga con Rojo, monta solo el modelo en `ServerStorage.PainAsset` y los clips necesarios en ReplicatedStorage. Comprueba la ruta offline. |
+| `art/Bosses/Pain/` | Conserva los dos PNG y exporta modelo y clips editables. Si el rig se carga con Rojo, monta solo el modelo en `ServerStorage.PainAsset` y los clips necesarios en ReplicatedStorage. Comprueba la ruta offline. |
 | `src/shared/Definitions/Enemies/Bosses/Naruto_Pain_Boss.luau` | Declara un `Id` nuevo, universo `Naruto` y nivel `FinalBoss`. El catálogo recorre las subcarpetas. Conserva la definición de Vael. |
 | `src/shared/Configs/PainConfig.luau` | Reúne escala, vida, colores, umbrales y la tabla de ataques. Reutiliza `MovementConfig`. |
 | `src/server/Enemies/Pain/` | Separa montaje, IA y resolución de golpes. Revisa `Enemies/Vael/VaelController.luau` y `Enemies/BossReloj/BossRelojService.luau` dentro de `src/server/`. |

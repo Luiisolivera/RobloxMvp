@@ -3,14 +3,19 @@
 
 local Config = {}
 
--- Tramo de mazmorra en desarrollo. La ronda 3 queda reservada al minijefe.
+-- Tramo de mazmorra prototipo desactivado: el core loop oficial corre 10 salas (RoguelikeConfig).
 Config.DungeonPrototype = {
-	Enabled = true,
-	MinibossRound = 3,
+	Enabled = false,
+	MinibossRound = 4,
 	Waves = {
 		[1] = { "Melee", "Melee", "Melee", "Melee" },
 		[2] = { "Melee", "Archer", "Melee", "Archer", "Melee", "Melee" },
 	},
+}
+
+-- Galería de exhibición e inspección de modelos/animaciones en el Lobby (desactivar en producción si se requiere)
+Config.Gallery = {
+	Enabled = true,
 }
 
 Config.Game = {
@@ -56,8 +61,15 @@ Config.Hero = {
 	XpPerBossKill = 160,
 	XpPerRoomClear = 80,
 	XpRoomScale = 0.25, -- +25% de XP por cada antesala superada
-	-- Nivel mínimo garantizado al limpiar cada antesala (la 4ª deja a todos en nivel 15 para el Jefe Final)
-	MinLevelAfterRoom = { 4, 8, 11, 15 },
+	-- Nivel mínimo garantizado al limpiar cada sala de combate/minijefe (la 8ª deja a todos en nivel 15 para el Jefe Final)
+	MinLevelAfterRoom = {
+		[1] = 3,
+		[2] = 5,
+		[4] = 8,
+		[5] = 10,
+		[7] = 12,
+		[8] = 15,
+	} :: { [number]: number },
 	-- Resistencia a control de masas por tipo de enemigo (1 = efecto completo)
 	CrowdControl = {
 		Common = { Slow = 1.0, Pull = 1.0, Knockback = 1.0 },
@@ -80,7 +92,7 @@ Config.Rounds = {
 		BaseDamage = 10,
 		DamageScalePerRound = 1.2,
 		WalkSpeed = 13,
-		AttackRange = 5.5,
+		AttackRange = 6.0,
 		AttackCooldown = 1.1,
 		GoldReward = 15,
 		Color = Color3.fromRGB(165, 55, 255),

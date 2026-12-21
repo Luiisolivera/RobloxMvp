@@ -1,11 +1,11 @@
 """Generador Paso 2 para Vetto: 3 ataques firma exactos.
 
 Preserva intactos:
-- art/Personajes/Vetto/Vetto.blend (SHA256 verificado antes y después)
-- art/Personajes/Vetto/MovimientosBase/ (Paso 1)
-- art/Personajes/Vetto/Fase3/
+- art/Bosses/Vetto/Vetto.blend (SHA256 verificado antes y después)
+- art/Bosses/Vetto/MovimientosBase/ (Paso 1)
+- art/Bosses/Vetto/Fase3/
 
-Genera en art/Personajes/Vetto/Ataques/:
+Genera en art/Bosses/Vetto/Ataques/:
 - Vetto_Ataques.blend (editable, 268 piezas + 3 acciones)
 - Vetto_Ataques.fbx (malla unida VettoBody, pose base)
 - Animaciones/<Attack>.fbx (3 clips a 30 FPS)
@@ -31,7 +31,7 @@ if str(TOOLS_DIR) not in sys.path:
 from miniboss_base_motion import FPS  # noqa: E402
 from vetto_attacks_motion import ATTACK_SPECS, build_attack_sampler  # noqa: E402
 
-BASE_DIR = ROOT / "art" / "Personajes" / "Vetto"
+BASE_DIR = ROOT / "art" / "Bosses" / "Vetto"
 SRC_BLEND = BASE_DIR / "Vetto.blend"
 OUT_DIR = BASE_DIR / "Ataques"
 CLIPS_DIR = OUT_DIR / "Animaciones"

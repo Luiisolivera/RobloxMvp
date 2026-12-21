@@ -10,7 +10,7 @@ from build_boss_reloj import (
 )
 
 REPO = Path(__file__).resolve().parents[1]
-OUTPUT = REPO / "art" / "ChicoDeLaProfecia"
+OUTPUT = REPO / "art" / "Characters" / "ChicoDeLaProfecia"
 CLOTH = (30, 23, 40)
 FOLD = (20, 14, 29)
 SEAM = (138, 24, 52)

@@ -839,7 +839,7 @@ def generate(output, stage, view):
 
 if __name__=="__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--output", type=Path, default=Path("art/BossReloj"))
+    cli.add_argument("--output", type=Path, default=Path("art/Bosses/BossReloj"))
     cli.add_argument("--stage", type=int, choices=(0,1,2), default=2)
     cli.add_argument("--view", choices=("frente","perfil","espalda","retrato","juego"), default="frente")
     args = cli.parse_args()

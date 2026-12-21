@@ -3,7 +3,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[1]
-folder = root / "art/Personajes/Jogo"
+folder = root / "art/Bosses/Jogo"
 source = ET.parse(folder / "V2/Jogo_Importacion.rbxlx").getroot()
 model = source.find('./Item[@class="Workspace"]/Item[@class="Model"]')
 assert model is not None

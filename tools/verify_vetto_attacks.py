@@ -1,8 +1,8 @@
 """QA de reimportación FBX y hoja de poses de los 3 ataques de Vetto (Paso 2).
 
 Salida:
-- art/Personajes/Vetto/Ataques/Verificacion.json
-- art/Personajes/Vetto/Ataques/Poses_Ataques.png
+- art/Bosses/Vetto/Ataques/Verificacion.json
+- art/Bosses/Vetto/Ataques/Poses_Ataques.png
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
-OUT_DIR = ROOT / "art" / "Personajes" / "Vetto" / "Ataques"
+OUT_DIR = ROOT / "art" / "Bosses" / "Vetto" / "Ataques"
 CLIPS_DIR = OUT_DIR / "Animaciones"
 MANIFEST_PATH = OUT_DIR / "AttacksManifest.json"
 

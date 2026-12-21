@@ -28,7 +28,7 @@ local loading = false
 
 local function prepare()
 	local source = ReplicatedStorage:WaitForChild("SukunaPreview")
-	local gallery = ReplicatedStorage:WaitForChild("GaleriaModelos"):WaitForChild("Sukuna")
+	local gallery = ReplicatedStorage:WaitForChild("GalleryModels"):WaitForChild("Sukuna")
 	local pixels = decode(gallery, "Atlas")
 	local image = AssetService:CreateEditableImage({ Size = Vector2.new(1024, 1024) })
 	assert(image, "Memoria insuficiente para la textura de Sukuna")

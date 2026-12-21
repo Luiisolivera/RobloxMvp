@@ -18,13 +18,18 @@ Al comenzar cada personaje nuevo, recuerda al usuario que disponemos de la skill
 - Mantén el daño y las validaciones en el servidor. Renderiza efectos temporales y sacudidas de cámara en el cliente. Conserva las interfaces de combate existentes.
 - Revisa los efectos desde la cámara del juego en Studio cuando sea posible.
 
-## Estructura de carpetas y verificación
+## Estructura de carpetas, assets y verificación
 
-- Antes de crear archivos nuevos (héroes, enemigos/jefes, mapas, ítems o VFX), consulta y respeta las secciones **3** y **3.1** de `GEMINI.md` para ubicar cada módulo en su carpeta correspondiente (`shared/Configs/`, `server/Enemies/<Nombre>/`, `client/Enemies/<Nombre>/`, `client/Controllers/VFX/Heroes|Enemies/`).
+- Antes de crear archivos nuevos (héroes, enemigos/jefes, mapas, ítems o VFX), consulta y respeta las secciones **3** y **3.1** de `GEMINI.md` para ubicar cada módulo en su carpeta correspondiente (`shared/Configs/`, `server/Enemies/<Nombre>/`, `client/Enemies/<Nombre>/`, `client/Controllers/VFX/Heroes|Enemies/`, `server/Maps/Gallery|Naruto/`).
+- **Idioma:** nombres de archivos, carpetas e identificadores en inglés; comentarios de código y textos visibles al jugador (UI) en español. La Galería del Lobby se controla mediante `Config.Gallery.Enabled`.
+- **Assets 3D (`art/`):** estructura unificada en `art/{Characters,Skins,Enemies,Bosses,Gallery}` (`DemonioBlanco`, `Sukuna`, `Madara` y `Fana` viven normalizados en `art/Bosses/<Nombre>/` como `*MeshData.rbxmx`; sus `.glb` locales se extraen con `python tools/extract_gallery_meshes.py`). En Git solo se versionan archivos `.rbxmx` y metadatos/imágenes ligeros (`.json`, `.png`, `.jpg`, `.md`); **no** rastrear `.blend`, `.fbx`, `.glb`, `.gltf`, `.mp4`, `.rbxm` duplicados ni `.rbxl`/`.rbxlx` de prueba (ignorar en `.gitignore` y conservar copias locales).
+- **Animaciones:** publicar bajo el **Grupo / Universo compartido** (o conceder acceso al `universeId: 10789141073`).
 - No montes scripts de `tools/` dentro de `default.project.json` ni de `build_rbxlx.py`.
-- Antes de cerrar cambios en `src/`, ejecuta `python build_rbxlx.py` y verifica que termine sin errores.
-
+- Flujo híbrido oficial: `src/` + `.rbxmx` en `art/` en Git (sincronizados por Rojo y `python build_rbxlx.py`), ramas por integrante (`Alejandro`, `Aguero`, `Acevedo`, `Jhuver`) integrándose a `main`.
+- Antes de cerrar cambios en `src/` o `art/`, ejecuta `python build_rbxlx.py` y verifica que termine sin errores.
 
 ## Guía compartida para Codex y Antigravity
 
-Leer `docs/agent-guides/README.md` y las guías de habilidades que correspondan antes de trabajar con personajes, VFX o Tripo. Estas rutas están disponibles dentro del repositorio.
+Leer `docs/agent-guides/README.md` y las guías correspondientes antes de trabajar con personajes, VFX o Tripo.
+
+- Todo archivo `.luau` en `src/` debe comenzar con `--!strict`. Ejecuta `python build_rbxlx.py` y confirma código 0 antes de cada commit.

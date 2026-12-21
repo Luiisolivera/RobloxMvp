@@ -3,7 +3,7 @@ from pathlib import Path
 import json, struct, base64, xml.etree.ElementTree as ET
 from compression import zstd
 root=Path(__file__).resolve().parents[1]
-out=root/'art/Personajes/Madara/Fase3'
+out=root/'art/Bosses/Madara/Fase3'
 path=root/'art/Galeria/GaleriaModelos.rbxmx'
 tree=ET.parse(path)
 def name(n):return n.find("./Properties/string[@name='Name']").text

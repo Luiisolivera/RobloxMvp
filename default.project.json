@@ -12,33 +12,77 @@
       "$ignoreUnknownInstances": true,
       "Assets": {
         "$className": "Folder",
-        "$ignoreUnknownInstances": true
+        "$ignoreUnknownInstances": true,
+        "Characters": {
+          "$path": "art/Characters",
+          "$ignoreUnknownInstances": true
+        },
+        "Skins": {
+          "$path": "art/Skins",
+          "$ignoreUnknownInstances": true
+        },
+        "Enemies": {
+          "$path": "art/Enemies",
+          "$ignoreUnknownInstances": true
+        },
+        "Bosses": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        }
       },
       "Shared": {
         "$path": "src/shared"
       },
-      "GaleriaModelos": {
-        "$path": "art/Galeria/GaleriaModelos.rbxmx"
+      "ReposoBossReloj": {
+        "$path": "art/Bosses/BossReloj/ReposoBossReloj.rbxmx"
+      },
+      "AtaquesBossReloj": {
+        "$path": "art/Bosses/BossReloj/AtaquesBossReloj.rbxmx"
       },
       "ThirdParty": {
         "$className": "Folder",
         "$ignoreUnknownInstances": true,
-        "spr": { "$path": "vendor/roblox/spr.lua" },
-        "CameraShaker": { "$path": "vendor/roblox/CameraShaker" }
+        "spr": {
+          "$path": "vendor/roblox/spr.lua"
+        },
+        "CameraShaker": {
+          "$path": "vendor/roblox/CameraShaker"
+        }
+      },
+      "GalleryModels": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "DemonioBlanco": {
+          "$path": "art/Bosses/DemonioBlanco/DemonioBlancoMeshData.rbxmx"
+        },
+        "Sukuna": {
+          "$path": "art/Bosses/Sukuna/SukunaMeshData.rbxmx"
+        },
+        "Madara": {
+          "$path": "art/Bosses/Madara/MadaraMeshData.rbxmx"
+        },
+        "Fana": {
+          "$path": "art/Bosses/Fana/FanaMeshData.rbxmx"
+        }
       }
     },
     "ServerStorage": {
       "$className": "ServerStorage",
       "$ignoreUnknownInstances": true,
-      "VettoRig": { "$path": "art/Personajes/Vetto/VettoRig.rbxmx" },
+      "BossRelojAsset": {
+        "$path": "art/Bosses/BossReloj/BossReloj.rbxmx"
+      },
+      "VettoRig": {
+        "$path": "art/Bosses/Vetto/VettoRig.rbxmx"
+      },
       "PainAsset": {
-        "$path": "art/Pain/Pain.rbxmx"
+        "$path": "art/Bosses/Pain/Pain.rbxmx"
       },
       "JogoAsset": {
-        "$path": "art/Personajes/Jogo/JogoAsset.rbxmx"
+        "$path": "art/Bosses/Jogo/JogoAsset.rbxmx"
       },
       "SukunaPreview": {
-        "$path": "art/Sukuna/V2/SukunaPreview.rbxmx"
+        "$path": "art/Bosses/Sukuna/V2/SukunaPreview.rbxmx"
       }
     },
     "ServerScriptService": {

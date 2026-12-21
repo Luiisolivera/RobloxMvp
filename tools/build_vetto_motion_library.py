@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 base=json.loads((root/'tools/vetto_base_samples.json').read_text(encoding='utf-8-sig'))
-att=json.loads((root/'art/Personajes/Vetto/Ataques/RobloxKeyframes.json').read_text())['attacks']
+att=json.loads((root/'art/Bosses/Vetto/Ataques/RobloxKeyframes.json').read_text())['attacks']
 for name,clip in att.items():
     frames=clip['keyframes']
     base[name]=[[f['time'],f['poses']] for f in frames if f['frame']==1 or f['frame']==len(frames) or f['frame']%3==0 or f.get('markers')]

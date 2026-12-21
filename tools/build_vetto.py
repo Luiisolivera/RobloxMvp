@@ -4,7 +4,7 @@ from pathlib import Path
 from math import sin,cos,pi,sqrt
 from mathutils import Vector,Quaternion
 assert bpy.app.background
-out=Path(__file__).resolve().parents[1]/'art'/'Personajes'/'Vetto'
+out=Path(__file__).resolve().parents[1]/'art'/'Bosses'/'Vetto'
 out.mkdir(exist_ok=True,parents=True)
 args=sys.argv[sys.argv.index('--')+1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)

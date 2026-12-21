@@ -1,7 +1,7 @@
 import bpy,math
 from pathlib import Path
 from mathutils import Vector
-out=Path(__file__).resolve().parents[1]/'art'/'Personajes'/'Vetto'/'Fase3'
+out=Path(__file__).resolve().parents[1]/'art'/'Bosses'/'Vetto'/'Fase3'
 bpy.ops.wm.open_mainfile(filepath=str(out/'Vetto_Fase3.blend'))
 sc=bpy.context.scene
 rig=bpy.data.objects['Vetto']

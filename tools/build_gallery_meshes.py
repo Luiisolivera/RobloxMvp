@@ -114,7 +114,7 @@ gallery = ET.SubElement(root, "Item", {"class": "Folder"})
 props = ET.SubElement(gallery, "Properties")
 ET.SubElement(props, "string", name="Name").text = "GaleriaModelos"
 for name, path in [
-    ("DemonioBlanco", ROOT/"art/Personajes/DemonioBlanco/DemonioBlanco.glb"),
+    ("DemonioBlanco", ROOT/"art/Bosses/DemonioBlanco/DemonioBlanco.glb"),
 ]:
     gallery.append(build(name, path))
 ET.ElementTree(root).write(OUT/"GaleriaModelos.rbxmx", encoding="utf-8")

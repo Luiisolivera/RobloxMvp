@@ -27,4 +27,4 @@ ET.SubElement(props, "string", name="Name").text = "ConstruirGaleria"
 ET.SubElement(props, "ProtectedString", name="Source").text = source
 for i, node in enumerate(out.iter("Item")):
     node.set("referent", "RBX" + str(i))
-ET.ElementTree(out).write(root / "art/Sukuna/V2/GaleriaSukunaV2.rbxmx", encoding="utf-8")
+ET.ElementTree(out).write(root / "art/Bosses/Sukuna/V2/GaleriaSukunaV2.rbxmx", encoding="utf-8")

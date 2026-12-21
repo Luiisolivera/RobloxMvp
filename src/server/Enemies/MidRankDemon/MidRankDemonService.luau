@@ -408,7 +408,7 @@ local function damageArea(origin: Vector3, radius: number, damage: number, sourc
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if root and humanoid and humanoid.Health > 0 and canTarget(player) and CombatUtil.IsInsideArena(root.Position, 10)
 			and CombatUtil.FlatDistance(origin, root.Position) <= radius then
-			humanoid:TakeDamage(damage)
+			CombatUtil.ApplyEnemyDamage(humanoid, damage)
 		end
 	end
 	fireEffect("DemonImpact", { Position = origin, Radius = radius, Damage = damage, Source = source })
@@ -449,7 +449,7 @@ local function shootArrow(model: Model, origin: Vector3, direction: Vector3, spe
 				local hitPlayer = hitModel and Players:GetPlayerFromCharacter(hitModel)
 				if hitHumanoid and hitHumanoid.Health > 0 and hitPlayer and canTarget(hitPlayer)
 					and CombatUtil.IsInsideArena(position, 10) then
-					hitHumanoid:TakeDamage(damage)
+					CombatUtil.ApplyEnemyDamage(hitHumanoid, damage)
 					if not wooden then
 						fireEffect("DemonImpact", { Position = position, Radius = 3, Damage = damage, Source = model })
 					end
@@ -609,7 +609,7 @@ local function startBrain(model: Model, humanoid: Humanoid, root: BasePart, conf
 		local function swipe(multiplier: number, critical: boolean)
 			if canAttack() and targetHumanoid.Health > 0 and targetRoot.Parent
 				and (root.Position - targetRoot.Position).Magnitude <= phaseConfig.AttackRange + 2 then
-				targetHumanoid:TakeDamage(damage * multiplier)
+				CombatUtil.ApplyEnemyDamage(targetHumanoid, damage * multiplier)
 				fireEffect("DemonMeleeImpact", { Position = targetRoot.Position, Critical = critical, Damage = damage * multiplier, Source = model })
 			end
 		end

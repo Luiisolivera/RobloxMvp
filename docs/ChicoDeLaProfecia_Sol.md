@@ -4,7 +4,7 @@
 
 Sol, trabaja con la lámina de seis vistas adjunta. Conserva la cabeza pequeña entre los hombros anchos, los ojos violetas apenas por encima del cuello, el pelo naranja en picos y la túnica cerrada con dos mangas completas. Detrás de la cabeza se ven cinco orbes negros. Comprueba estos rasgos antes de añadir el aura.
 
-![Lámina original del Chico de la Profecía](../art/ChicoDeLaProfecia/Referencia.png)
+![Lámina original del Chico de la Profecía](../art/Characters/ChicoDeLaProfecia/Referencia.png)
 
 **Primera entrega.** Guarda la pose en T para comparar con el dibujo y un segundo estado de reposo con los brazos bajos. El objetivo es aprobar el parecido desde las seis vistas y la cámara del juego. Deja la IA, los ataques y la integración en rondas para otra etapa.
 
@@ -142,4 +142,4 @@ Usa la misma altura de encuadre para frente y espalda. En un visor horizontal pr
 - [ ] **Cámara de juego.** A unos 200 px de altura siguen leyéndose cabello, ojos, cuello, nubes y arco. Prueba en PC y en el emulador móvil con el aura encendida y apagada.
 - [ ] **Entrega.** Guarda el modelo editable, ambas poses, las seis capturas en T y una de reposo desde la cámara del juego. Indica qué simplificaciones hiciste y qué pruebas faltan.
 
-**Archivos del proyecto.** Conserva `art/ChicoDeLaProfecia/Referencia.png` y exporta el modelo a `art/ChicoDeLaProfecia/ProphecyBoy.rbxmx`. Usa una escena local de ensayo. Sigue `AGENTS.md` y `GEMINI.md`, secciones 3 y 3.1. Si incorporas código al juego, el movimiento local corresponde a `src/client/Enemies/ProphecyBoy/` y el aura a `src/client/Controllers/VFX/Enemies/ProphecyBoyVFX.luau`. Mantén las pruebas de `tools/` fuera de los montajes de producción. Tras cambios en `src/` ejecuta `python build_rbxlx.py` y verifica salida 0.
+**Archivos del proyecto.** Conserva `art/Characters/ChicoDeLaProfecia/Referencia.png` y exporta el modelo a `art/Characters/ChicoDeLaProfecia/ProphecyBoy.rbxmx`. Usa una escena local de ensayo. Sigue `AGENTS.md` y `GEMINI.md`, secciones 3 y 3.1. Si incorporas código al juego, el movimiento local corresponde a `src/client/Enemies/ProphecyBoy/` y el aura a `src/client/Controllers/VFX/Enemies/ProphecyBoyVFX.luau`. Mantén las pruebas de `tools/` fuera de los montajes de producción. Tras cambios en `src/` ejecuta `python build_rbxlx.py` y verifica salida 0.

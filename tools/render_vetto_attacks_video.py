@@ -1,7 +1,7 @@
 """Renderiza un video MP4 showcase de los 3 ataques firma de Vetto (Paso 2).
 
 Usa Workbench para un render rápido y limpio con sombras y etiquetas en pantalla.
-Salida: art/Personajes/Vetto/Ataques/Vetto_Ataques.mp4
+Salida: art/Bosses/Vetto/Ataques/Vetto_Ataques.mp4
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import bpy
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT_DIR = ROOT / "art" / "Personajes" / "Vetto" / "Ataques"
+OUT_DIR = ROOT / "art" / "Bosses" / "Vetto" / "Ataques"
 BLEND_PATH = OUT_DIR / "Vetto_Ataques.blend"
 MANIFEST_PATH = OUT_DIR / "AttacksManifest.json"
 VIDEO_OUT = OUT_DIR / "Vetto_Ataques.mp4"

@@ -3,7 +3,7 @@ import bpy,math,sys,json
 from pathlib import Path
 from mathutils import Vector
 from math import cos,sin,pi,radians
-out=Path(__file__).resolve().parents[1]/'art/Personajes/Madara/Fase3'
+out=Path(__file__).resolve().parents[1]/'art/Bosses/Madara/Fase3'
 assert bpy.app.background
 bpy.ops.wm.open_mainfile(filepath=str(out/'Madara_Fase3.blend'))
 sc=bpy.context.scene

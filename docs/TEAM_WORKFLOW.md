@@ -32,8 +32,10 @@ El proyecto está dividido en **4 dominios independientes** que coinciden con la
   4. Implementar los **ítems comunes de anime** de la Tienda Entre Salas (ej. *Equipo de Maniobras 3D de SNK* con Dash, *Semilla del Ermitaño*, *Dedo Sellado*, etc.).
 - **Carpetas / Archivos propios:**
   - `src/server/Services/CombatService.luau`
-  - `src/shared/Definitions/Characters.luau`
+  - `src/server/Services/Combat/` (incluyendo `Kits/<HeroId>.luau`)
+  - `src/shared/Definitions/Characters/` (`<HeroId>.luau` + `init.luau`)
   - `src/shared/Definitions/Items.luau`
+  - `src/shared/Definitions/Augments.luau`
   - `src/client/Controllers/InputController.luau`
 
 ---
@@ -48,10 +50,14 @@ El proyecto está dividido en **4 dominios independientes** que coinciden con la
   5. Generar, importar o riggear modelos 3D R15 de enemigos y jefes en `ReplicatedStorage.Assets.Enemies` y `Bosses`.
 - **Carpetas / Archivos propios:**
   - `src/server/MapBuilder.luau`
+  - `src/server/Maps/` (`Gallery/`, `Naruto/`, etc.)
   - `src/server/EnemyService.luau`
+  - `src/server/Enemies/` (una carpeta por enemigo/jefe)
   - `src/server/Services/MissionService.luau`
+  - `src/server/Services/ShopNpcService.luau`
+  - `src/shared/Configs/` (`*Config.luau`)
   - `src/shared/Definitions/Universes.luau`
-  - `src/shared/Definitions/Enemies.luau`
+  - `src/shared/Definitions/Enemies/` (`Common/`, `MiniBosses/`, `Bosses/` + `init.luau`)
   - `src/shared/AssetRegistry.luau`
 
 ---
@@ -67,20 +73,28 @@ El proyecto está dividido en **4 dominios independientes** que coinciden con la
   - `src/client/ClientController.client.luau`
   - `src/client/Controllers/UIController.luau`
   - `src/client/Controllers/VFXController.luau`
+  - `src/client/Controllers/VFX/Heroes/` y `src/client/Controllers/VFX/Enemies/`
+  - `src/client/Controllers/Animations/` y `src/client/Controllers/HeroAnimationController.luau`
+  - `src/client/Controllers/GalleryInspection.luau`
   - `src/client/Controllers/CameraController.luau`
   - `ReplicatedStorage.Assets.VFX`, `Animations` y `Audio` en Studio.
 
 ---
 
-## 2. Cómo se Combinan Roblox Studio (Assets 3D) y GitHub (Código)
+## 2. Flujo Híbrido Oficial (GitHub + Rojo + Roblox Studio)
 
 | Tipo de Contenido | Dónde se Guarda | Cómo se Comparte |
 | :--- | :--- | :--- |
-| **Código Luau (`src/`) y Contexto IA (`GEMINI.md`, `docs/`)** | Repositorio **GitHub** | `git pull`, ramas por feature y Pull Requests. |
-| **Modelos 3D, Rigs R15 (`CommonEnemy`), Animaciones, VFX y Audio** | **Roblox Cloud Place** (`placeId: 71010396569731`) en `ReplicatedStorage.Assets` | **Team Create** en Roblox Studio (todos con permiso *Edit*). |
+| **Código Luau (`src/`) y Contexto IA (`GEMINI.md`, `AGENTS.md`, `docs/`)** | Repositorio **GitHub** | Ramas por integrante, `git pull`, merges hacia `main`. |
+| **Modelos 3D exportados (`.rbxmx`) y metadatos ligeros (`.json`, `.png`, `.jpg`)** | Repositorio **GitHub** en `art/{Characters,Skins,Enemies,Bosses,Gallery}` | Sincronizados con **Rojo** (`default.project.json`) y compilados con `python build_rbxlx.py`. |
+| **Fuentes crudas y pruebas (`.blend`, `.fbx`, `.glb`, `.mp4`, `.rbxm`, `.rbxl`/`.rbxlx`)** | **Solo local** (ignorados en `.gitignore`) | No se suben a Git; cada quien conserva sus archivos de Blender o los regenera desde `tools/`. |
+| **Animaciones publicadas (`rbxassetid://...`) y Audio** | **Grupo / Universo compartido** (`universeId: 10789141073`) | Publicar bajo el Grupo/Universo compartido para que cualquier integrante y servidor las reproduzca. |
+| **Place colaborativo y assets creados directo en Studio** | **Roblox Cloud Place** (`placeId: 71010396569731`) | **Team Create** en Roblox Studio (todos con permiso *Edit*). |
 
-> **¿Por qué no se borran los modelos 3D al sincronizar código?**
-> Porque `default.project.json` tiene activado `"$ignoreUnknownInstances": true` y declara `ReplicatedStorage.Assets` como carpeta protegida. Rojo solo actualiza los scripts de `Shared`, `Server` y `Client` y deja intactos todos los modelos 3D de Studio.
+> **Montaje de `art/`:** `Characters/`, `Skins/` y `Enemies/` se auto-montan en `ReplicatedStorage.Assets.*`. Los jefes nativos en `Bosses/` se montan explícitamente en `ServerStorage`, y `DemonioBlanco`, `Sukuna`, `Madara` y `Fana` (`*MeshData.rbxmx`) se agrupan en `ReplicatedStorage.GalleryModels` (todos excluidos de `render_asset_directory` en `build_rbxlx.py`). La exhibición del Lobby se controla con `Config.Gallery.Enabled`.
+>
+> **¿Por qué no se borran los modelos 3D creados en Studio al sincronizar código?**
+> Porque `default.project.json` tiene activado `"$ignoreUnknownInstances": true` y declara `ReplicatedStorage.Assets` como carpeta protegida.
 
 ---
 
@@ -112,23 +126,35 @@ El proyecto está dividido en **4 dominios independientes** que coinciden con la
 
 ---
 
-## 4. Flujo Diario de Trabajo sin Pisar Código
+## 4. Flujo Diario de Trabajo (Ramas por Integrante) y Merges
+
+El equipo trabaja con **ramas fijas por integrante**: `Alejandro`, `Aguero`, `Acevedo` y `Jhuver`, integrando los avances hacia `main` (o entre dos ramas cuando haga falta coordinar cambios).
 
 1. **Antes de empezar a programar:**
    ```powershell
-   git checkout main
-   git pull origin main
-   git checkout -b feat/rol2-personajes-jjk
+   git checkout <TuRama>
+   git pull origin <TuRama>
+   git fetch origin
    ```
+   *(Si `main` tiene cambios nuevos, intégralos primero en tu rama con `git merge origin/main`.)*
 2. **Trabajar con Antigravity + Studio:**
-   - Si usan **Rojo** (`rojo serve` + plugin de Rojo en Studio), cada edición que Antigravity haga en `src/` aparece al instante en Studio.
-   - Si Antigravity edita directamente en Studio mediante el **MCP `Roblox_Studio`**, `GEMINI.md` obliga a Antigravity a guardar el mismo cambio en `src/` para poder subirlo a GitHub.
-   - **Nota importante en Team Create:** Si los 4 están probando código muy distinto a la vez, cada uno puede guardar una copia local temporal del Place (`File -> Save to File As...`) para testear su rama con `rojo serve`, y usar el Place principal en Team Create para integrar `main` y subir nuevos assets 3D a `ReplicatedStorage.Assets`.
+   - Si usan **Rojo** (`rojo serve` + plugin de Rojo en Studio), cada edición en `src/` o `art/*.rbxmx` aparece al instante en Studio.
+   - Si Antigravity edita directamente en Studio mediante el **MCP `Roblox_Studio`**, `GEMINI.md` obliga a guardar exactamente el mismo cambio en `src/` en el mismo turno.
+   - **Nota importante en Team Create:** Para probar cambios grandes sin pisar a los demás, usa `python build_rbxlx.py` (genera `SalvandoDimensiones_Offline.rbxlx`) o una copia local temporal del Place con `rojo serve`, y usa el Place principal en Team Create para integrar `main`.
 3. **Subir cambios al terminar una tarea:**
    ```powershell
+   python build_rbxlx.py
    git status
-   git add .
-   git commit -m "feat(combat): implementar kit de Hechicero del Infinito y Dash SNK"
-   git push -u origin feat/rol2-personajes-jjk
+   git add -A
+   git commit -m "feat(area): descripcion clara en espanol"
+   git push origin <TuRama>
    ```
-   Luego abren un **Pull Request** en GitHub hacia `main`.
+4. **Checklist obligatorio antes de hacer merge a `main` o entre ramas:**
+   - [ ] Respaldar primero la rama destino con `git commit` + `git push`, y ejecutar `git fetch origin --prune` + `git pull`.
+   - [ ] Nombres de archivos, carpetas e identificadores en **inglés**; comentarios y textos de UI en **español**.
+   - [ ] Todos los archivos `.luau` nuevos comienzan con `--!strict`.
+   - [ ] `art/` solo rastrea `.rbxmx`, `.json`, `.png`, `.jpg` y `.md` (cero `.blend`, `.fbx`, `.glb`, `.mp4`, `.rbxm` duplicados o `.rbxl`/`.rbxlx` de prueba).
+   - [ ] `default.project.json` es JSON válido, todas sus rutas `$path` existen y ningún jefe de `ServerStorage`/`GalleryModels` se duplica en `ReplicatedStorage.Assets.Bosses`.
+   - [ ] Si se usan modelos `*MeshData.rbxmx` en la Galería, tener activo **Experience Settings → Security → Allow Mesh / Image APIs** (o migrarlos desde los `.glb` de `python tools/extract_gallery_meshes.py`).
+   - [ ] Animaciones nuevas publicadas bajo el **Grupo / Universo compartido** (`universeId: 10789141073`).
+   - [ ] `python build_rbxlx.py` finaliza con código `0` y sin errores ni advertencias críticas.

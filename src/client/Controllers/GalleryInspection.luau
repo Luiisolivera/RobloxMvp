@@ -109,14 +109,16 @@ end
 function Inspection.Start()
 	if started then return end
 	started = true
-	local scripts = player:WaitForChild("PlayerScripts")
-	local module = scripts:WaitForChild("PlayerModule", 10)
-	if module and module:IsA("ModuleScript") then
-		local ok, result = pcall(function() return require(module):GetControls() end)
-		if ok then controls = result end
-	end
+	task.spawn(function()
+		local scripts = player:WaitForChild("PlayerScripts")
+		local module = scripts:WaitForChild("PlayerModule", 10)
+		if module and module:IsA("ModuleScript") then
+			local ok, result = pcall(function() return require(module):GetControls() end)
+			if ok then controls = result end
+		end
+	end)
 	ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
-		if who == player and prompt.Name == "InspeccionarGaleria" then
+		if who == player and prompt.Name == "InspectGallery" then
 			local position = prompt:GetAttribute("Focus")
 			if typeof(position) == "Vector3" then open(position) end
 		end
@@ -141,7 +143,7 @@ function Inspection.Start()
 		if input == dragging or input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = nil end
 	end)
 	UserInputService.InputBegan:Connect(function(input)
-		if focus and input.KeyCode == Enum.KeyCode.Q then close() end
+		if focus and (input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.Escape) then close() end
 	end)
 	player.CharacterAdded:Connect(close)
 end

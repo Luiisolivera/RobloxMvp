@@ -1,7 +1,7 @@
 """Renderiza un video MP4 showcase de los 13 movimientos base de Vetto (Paso 1).
 
 No modifica Vetto_MovimientosBase.blend ni Vetto.blend.
-Salida: art/Personajes/Vetto/MovimientosBase/Vetto_MovimientosBase.mp4
+Salida: art/Bosses/Vetto/MovimientosBase/Vetto_MovimientosBase.mp4
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import bpy
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT_DIR = ROOT / "art" / "Personajes" / "Vetto" / "MovimientosBase"
+OUT_DIR = ROOT / "art" / "Bosses" / "Vetto" / "MovimientosBase"
 BLEND_PATH = OUT_DIR / "Vetto_MovimientosBase.blend"
 MANIFEST_PATH = OUT_DIR / "MotionManifest.json"
 VIDEO_OUT = OUT_DIR / "Vetto_MovimientosBase.mp4"

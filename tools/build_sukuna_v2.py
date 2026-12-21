@@ -6,7 +6,7 @@ from mathutils import Vector
 from pathlib import Path
 
 assert bpy.app.background
-out = Path(__file__).resolve().parents[1] / "art/Sukuna/V2"
+out = Path(__file__).resolve().parents[1] / "art/Bosses/Sukuna/V2"
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.engine = 'CYCLES'

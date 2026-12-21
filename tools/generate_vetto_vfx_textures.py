@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT_DIR = ROOT / "art" / "Personajes" / "Vetto" / "Ataques" / "VFXTextures"
+OUT_DIR = ROOT / "art" / "Bosses" / "Vetto" / "Ataques" / "VFXTextures"
 SIZE = 512
 
 

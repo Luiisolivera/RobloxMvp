@@ -3,7 +3,7 @@
 Usa vfxtex.py (skill roblox-vfx) con el Python de Blender (incluye numpy 2.3):
     "C:\\Program Files\\Blender Foundation\\Blender 5.3\\5.3\\python\\bin\\python.exe" tools/generate_vetto_bear_claw_vfx.py
 
-Salidas en art/Personajes/Vetto/Ataques/VFXTextures/bear_claw_out/:
+Salidas en art/Bosses/Vetto/Ataques/VFXTextures/bear_claw_out/:
 1. VettoBearFlame.flipbook.png  — Llamaradas orgánicas asimétricas en bucle (para aura marrón y estallido).
 2. VettoBearClaw3.flipbook.png  — Tres marcas de garra paralelas curvas que aparecen, se alargan y se rompen en chispas.
 """
@@ -22,7 +22,7 @@ if SKILL_SCRIPTS not in sys.path:
 import vfxtex as vt  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT_DIR = ROOT / "art" / "Personajes" / "Vetto" / "Ataques" / "VFXTextures" / "bear_claw_out"
+OUT_DIR = ROOT / "art" / "Bosses" / "Vetto" / "Ataques" / "VFXTextures" / "bear_claw_out"
 vt.OUTPUT_DIR = str(OUT_DIR)
 
 # Ruidos precalculados que se envuelven por cuadro para movimiento orgánico

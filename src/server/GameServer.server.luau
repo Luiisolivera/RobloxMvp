@@ -1,16 +1,17 @@
 --!strict
--- Servidor principal: controla la Grieta, las 5 Salas (4 Antesalas + Jefe Final), Tienda (Ítems + Aumentos)
+-- Servidor principal: controla la Grieta, el core loop oficial de 10 Salas (4 Combate, 3 Tiendas,
+-- 2 Minijefes y 1 Jefe Final), Arcos por universo, Dificultades, Dominio (C/B/A/S), Misiones Secundarias
 -- y delega el combate de héroes a CombatService / HeroRuntime.
--- [Cambio documentado — Rol 2 en coordinación con Rol 1] Se reemplazó la habilidad única de demo por el
--- despacho modular de CombatService, XP/niveles 1->15, compra de Aumentos e Ítems Anime, y estructura de 5 salas.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Config = require(Shared:WaitForChild("Config"))
 local Configs = Shared:WaitForChild("Configs")
+local RoguelikeConfig = require(Configs:WaitForChild("RoguelikeConfig"))
 local VorakConfig = require(Configs:WaitForChild("VorakConfig"))
 local VaelConfig = require(Configs:WaitForChild("VaelConfig"))
 local VettoConfig = require(Configs:WaitForChild("VettoConfig"))
@@ -30,6 +31,8 @@ local AppearanceService = require(Services:WaitForChild("AppearanceService"))
 local CombatService = require(Services:WaitForChild("CombatService"))
 local CombatUtil = require(Services:WaitForChild("Combat"):WaitForChild("CombatUtil"))
 local HeroRuntime = require(Services:WaitForChild("Combat"):WaitForChild("HeroRuntime"))
+local ShopNpcService = require(Services:WaitForChild("ShopNpcService"))
+local MissionService = require(Services:WaitForChild("MissionService"))
 local MapsFolder = script.Parent:WaitForChild("Maps")
 local NarutoFolder = MapsFolder:WaitForChild("Naruto")
 local NarutoLayout = require(NarutoFolder:WaitForChild("NarutoLayout"))
@@ -60,6 +63,10 @@ local buyShopItemRemote = Instance.new("RemoteEvent")
 buyShopItemRemote.Name = "BuyShopItem"
 buyShopItemRemote.Parent = remotes
 
+local rerollShopRemote = Instance.new("RemoteEvent")
+rerollShopRemote.Name = "RerollShop"
+rerollShopRemote.Parent = remotes
+
 local nextRoundRemote = Instance.new("RemoteEvent")
 nextRoundRemote.Name = "NextRound"
 nextRoundRemote.Parent = remotes
@@ -80,6 +87,18 @@ local selectUniverseRemote = Instance.new("RemoteEvent")
 selectUniverseRemote.Name = "SelectUniverse"
 selectUniverseRemote.Parent = remotes
 
+local openRiftSelectorRemote = Instance.new("RemoteEvent")
+openRiftSelectorRemote.Name = "OpenRiftSelector"
+openRiftSelectorRemote.Parent = remotes
+
+local openMerchantShopRemote = Instance.new("RemoteEvent")
+openMerchantShopRemote.Name = "OpenMerchantShop"
+openMerchantShopRemote.Parent = remotes
+
+local confirmRiftEntryRemote = Instance.new("RemoteEvent")
+confirmRiftEntryRemote.Name = "ConfirmRiftEntry"
+confirmRiftEntryRemote.Parent = remotes
+
 local stateUpdateRemote = Instance.new("RemoteEvent")
 stateUpdateRemote.Name = "GameStateUpdate"
 stateUpdateRemote.Parent = remotes
@@ -95,7 +114,7 @@ local PLAYABLE_UNIVERSES: { [string]: boolean } = {
 }
 local selectedUniverseId: Types.UniverseId = "BlackClover"
 local activeUniverse = Universes[selectedUniverseId]
-mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
+mapRefs.RiftPrompt.ObjectText = "Grieta Dimensional"
 
 -- Estado por jugador
 type PlayerState = {
@@ -108,11 +127,39 @@ type PlayerState = {
 	CooldownMult: number,
 	MaxHPBonus: number,
 	WalkSpeedBonus: number,
+	PhysicalDamageMult: number,
+	SpecialDamageMult: number,
+	AttackSpeedBonus: number,
+	MaxManaBonus: number,
+	ManaRegenBonus: number,
+	PhysicalDefenseBonus: number,
+	SpecialDefenseBonus: number,
+	RoomShieldPercent: number,
+	DodgeChanceBonus: number,
+	HealthRegenFlat: number,
+	CritChance: number,
+	CritDamageBonus: number,
+	LifestealPercent: number,
+	ExplosiveProcChance: number,
+	ExplosiveRadius: number,
+	ExplosiveDamageRatio: number,
+	OnHitSlowPercent: number,
+	OnHitSlowDuration: number,
+	DashDistanceBonusMult: number,
+	GoldRewardMult: number,
+	XpRewardMult: number,
+	ExtraLives: number,
+	ExtraLivesBoughtRun: number,
+	PendingRoomDamageBonus: number,
+	PendingRoomAttackSpeedBonus: number,
+	ActiveRoomDamageBonus: number,
+	ActiveRoomAttackSpeedBonus: number,
 	EquippedItems: { string },
 	BestRound: number,
 }
 
 local playerStates: { [Player]: PlayerState } = {}
+local pendingRiftPlayers: { [Player]: boolean } = {}
 
 local function isInRun(player: Player): boolean
 	local state = playerStates[player]
@@ -120,18 +167,83 @@ local function isInRun(player: Player): boolean
 end
 
 local function getTotalRounds(): number
-	if activeUniverse.Id == "JJK" then return activeUniverse.TotalRounds end
-	if activeUniverse.Id == "BlackClover" then return activeUniverse.TotalRounds end
-	return if Config.DungeonPrototype.Enabled then Config.DungeonPrototype.MinibossRound else activeUniverse.TotalRounds
+	if Config.DungeonPrototype.Enabled and (activeUniverse.Id == "JJK" or activeUniverse.Id == "BlackClover") then
+		return activeUniverse.TotalRounds
+	end
+	return RoguelikeConfig.TotalRooms
 end
+
+local function getDefaultArc(universeDef: Types.UniverseThemeDef): Types.ArcDef?
+	if universeDef.Arcs and #universeDef.Arcs > 0 then
+		return universeDef.Arcs[1]
+	end
+	return nil
+end
+
+local function resolveArc(universeDef: Types.UniverseThemeDef, arcId: string?): Types.ArcDef?
+	if universeDef.Arcs and #universeDef.Arcs > 0 then
+		if arcId and arcId ~= "" then
+			for _, arc in ipairs(universeDef.Arcs) do
+				if arc.Id == arcId then
+					return arc
+				end
+			end
+		end
+		return universeDef.Arcs[1]
+	end
+	return nil
+end
+
+local function resolveDifficultyId(rawDiff: unknown): RoguelikeConfig.DifficultyId
+	if typeof(rawDiff) == "string" and RoguelikeConfig.Difficulties[rawDiff :: RoguelikeConfig.DifficultyId] then
+		return rawDiff :: RoguelikeConfig.DifficultyId
+	end
+	return "Normal"
+end
+
+type ActiveMissionSnapshot = {
+	Id: string,
+	Title: string,
+	Description: string,
+	Type: string,
+	Progress: number,
+	Target: number,
+	Completed: boolean,
+	GoldReward: number,
+	FragmentReward: number,
+}
+
+type MasterySnapshot = {
+	Room: number,
+	Rank: string,
+	Points: number,
+	TargetPoints: number,
+	GoldBonus: number,
+	FragmentBonus: number,
+}
+
+local defaultArc = getDefaultArc(activeUniverse)
 
 -- Estado global de la incursión
 local runState = {
 	Active = false,
-	Phase = "Lobby", -- "Lobby" | "Combat" | "Boss" | "Shop" | "AwaitingMiniBoss"
+	Phase = "Lobby", -- "Lobby" | "Combat" | "Boss" | "Shop" | "RoomCleared" | "AwaitingMiniBoss"
 	Round = 0,
 	TotalRounds = getTotalRounds(),
 	UniverseId = selectedUniverseId :: Types.UniverseId,
+	ArcId = if defaultArc then defaultArc.Id else "",
+	ArcDisplayName = if defaultArc then defaultArc.DisplayName else "",
+	DifficultyId = "Normal" :: RoguelikeConfig.DifficultyId,
+	DifficultyDisplayName = RoguelikeConfig.GetDifficulty("Normal").DisplayName,
+	RoomType = "Combat" :: RoguelikeConfig.RoomType,
+	RoomName = "",
+	RoomTimeRemaining = 0,
+	RoomTimeLimit = 0,
+	TimedOut = false,
+	LivesLostInRoom = 0,
+	UsedBossIds = {} :: { [string]: boolean },
+	ActiveMission = nil :: ActiveMissionSnapshot?,
+	LastMastery = nil :: MasterySnapshot?,
 	ZoneId = "",
 	ZoneName = "",
 	ActiveZone = nil :: Types.ActiveZoneInfo?,
@@ -143,6 +255,42 @@ local runState = {
 	BossName = "",
 	IsFinalBoss = false,
 }
+
+local function zeroRunItemStats(st: PlayerState)
+	st.RunGold = 0
+	st.DamageMult = 1.0
+	st.CooldownMult = 1.0
+	st.MaxHPBonus = 0
+	st.WalkSpeedBonus = 0
+	st.PhysicalDamageMult = 1.0
+	st.SpecialDamageMult = 1.0
+	st.AttackSpeedBonus = 0
+	st.MaxManaBonus = 0
+	st.ManaRegenBonus = 0
+	st.PhysicalDefenseBonus = 0
+	st.SpecialDefenseBonus = 0
+	st.RoomShieldPercent = 0
+	st.DodgeChanceBonus = 0
+	st.HealthRegenFlat = 0
+	st.CritChance = 0
+	st.CritDamageBonus = 0
+	st.LifestealPercent = 0
+	st.ExplosiveProcChance = 0
+	st.ExplosiveRadius = 0
+	st.ExplosiveDamageRatio = 0
+	st.OnHitSlowPercent = 0
+	st.OnHitSlowDuration = 0
+	st.DashDistanceBonusMult = 0
+	st.GoldRewardMult = 1.0
+	st.XpRewardMult = 1.0
+	st.ExtraLives = 0
+	st.ExtraLivesBoughtRun = 0
+	st.PendingRoomDamageBonus = 0
+	st.PendingRoomAttackSpeedBonus = 0
+	st.ActiveRoomDamageBonus = 0
+	st.ActiveRoomAttackSpeedBonus = 0
+	st.EquippedItems = {}
+end
 
 local function getOrCreateState(player: Player): PlayerState
 	local st = playerStates[player]
@@ -157,6 +305,33 @@ local function getOrCreateState(player: Player): PlayerState
 			CooldownMult = 1.0,
 			MaxHPBonus = 0,
 			WalkSpeedBonus = 0,
+			PhysicalDamageMult = 1.0,
+			SpecialDamageMult = 1.0,
+			AttackSpeedBonus = 0,
+			MaxManaBonus = 0,
+			ManaRegenBonus = 0,
+			PhysicalDefenseBonus = 0,
+			SpecialDefenseBonus = 0,
+			RoomShieldPercent = 0,
+			DodgeChanceBonus = 0,
+			HealthRegenFlat = 0,
+			CritChance = 0,
+			CritDamageBonus = 0,
+			LifestealPercent = 0,
+			ExplosiveProcChance = 0,
+			ExplosiveRadius = 0,
+			ExplosiveDamageRatio = 0,
+			OnHitSlowPercent = 0,
+			OnHitSlowDuration = 0,
+			DashDistanceBonusMult = 0,
+			GoldRewardMult = 1.0,
+			XpRewardMult = 1.0,
+			ExtraLives = 0,
+			ExtraLivesBoughtRun = 0,
+			PendingRoomDamageBonus = 0,
+			PendingRoomAttackSpeedBonus = 0,
+			ActiveRoomDamageBonus = 0,
+			ActiveRoomAttackSpeedBonus = 0,
 			EquippedItems = {},
 			BestRound = 0,
 		}
@@ -196,14 +371,29 @@ end
 local function pushState(player: Player, extra: { [string]: any }?)
 	local st = getOrCreateState(player)
 	local activeSkin = getActiveSkin(st)
+	local currentOffer: Types.ShopOfferState? = nil
+	if st.InRun and runState.Phase == "Shop" then
+		local heroState = HeroRuntime.Get(player)
+		local ownedAugs = if heroState then heroState.Augments else {}
+		currentOffer = ShopNpcService.GetOrCreateOffer(
+			player,
+			st.CharacterId,
+			st.EquippedItems,
+			ownedAugs,
+			st.ExtraLives,
+			st.ExtraLivesBoughtRun
+		)
+	end
 	local payload: { [string]: any } = {
 		InRun = st.InRun,
 		CharacterId = st.CharacterId,
 		SkinId = if activeSkin then activeSkin.Id else "",
 		RunGold = st.RunGold,
 		Fragments = st.Fragments,
-		DamageMult = st.DamageMult,
+		DamageMult = st.DamageMult + st.ActiveRoomDamageBonus,
 		CooldownMult = st.CooldownMult,
+		ExtraLives = st.ExtraLives,
+		ShopOffer = currentOffer,
 		EquippedItems = st.EquippedItems,
 		BestRound = st.BestRound,
 		Phase = runState.Phase,
@@ -212,6 +402,17 @@ local function pushState(player: Player, extra: { [string]: any }?)
 		DungeonPrototype = Config.DungeonPrototype.Enabled,
 		UniverseId = activeUniverse.Id,
 		UniverseDisplayName = activeUniverse.DisplayName,
+		ArcId = runState.ArcId,
+		ArcDisplayName = runState.ArcDisplayName,
+		DifficultyId = runState.DifficultyId,
+		DifficultyDisplayName = runState.DifficultyDisplayName,
+		RoomType = runState.RoomType,
+		RoomName = runState.RoomName,
+		RoomTimeRemaining = runState.RoomTimeRemaining,
+		RoomTimeLimit = runState.RoomTimeLimit,
+		TimedOut = runState.TimedOut,
+		ActiveMission = runState.ActiveMission,
+		LastMastery = runState.LastMastery,
 		ZoneName = runState.ZoneName,
 		ActiveZone = runState.ActiveZone,
 		IsFinalBoss = runState.IsFinalBoss,
@@ -252,8 +453,31 @@ local function applyPlayerCharacterStats(player: Player, fullHeal: boolean)
 	local newMax = if charDef
 		then AbilityMath.GetMaxHealth(charDef, level, st.MaxHPBonus)
 		else Config.Game.BasePlayerHealth + st.MaxHPBonus
+	if heroState and HeroRuntime.HasAugment(heroState, "Vessel_Endurance") then
+		newMax = math.floor(newMax * 1.15 + 0.5)
+	end
+	-- El nivel y los objetos modifican la vida real incluso durante Posesión.
+	newMax *= (hum:GetAttribute("MaxHealthScale") :: number?) or 1
 	hum.MaxHealth = newMax
 	hum:SetAttribute("MoveBonus", st.WalkSpeedBonus)
+	hum:SetAttribute("ExtraLives", st.ExtraLives)
+	char:SetAttribute("ItemDodgeChance", math.min(0.50, st.DodgeChanceBonus))
+	player:SetAttribute("ItemMaxManaBonus", st.MaxManaBonus)
+	player:SetAttribute("ItemManaRegenBonus", st.ManaRegenBonus)
+	player:SetAttribute("ItemHealthRegenFlat", st.HealthRegenFlat)
+	if charDef then
+		local attrs = AbilityMath.GetCharacterAttributes(charDef, level)
+		hum:SetAttribute("PhysicalDefense", attrs.Defense + st.PhysicalDefenseBonus)
+		hum:SetAttribute("SpecialDefense", attrs.SpecialDefense + st.SpecialDefenseBonus)
+		hum:SetAttribute("MoveSpeedMult", 1 + math.max(0, attrs.MoveSpeedBonusPercent) / 100)
+	else
+		hum:SetAttribute("PhysicalDefense", st.PhysicalDefenseBonus)
+		hum:SetAttribute("SpecialDefense", st.SpecialDefenseBonus)
+		hum:SetAttribute("MoveSpeedMult", 1)
+	end
+	if heroState then
+		HeroRuntime.SyncManaAttributes(player)
+	end
 	if fullHeal then
 		hum.Health = newMax
 	elseif newMax > oldMax and hum.Health > 0 then
@@ -279,8 +503,43 @@ HeroRuntime.SetLevelUpCallback(function(player: Player, newLevel: number, _oldLe
 	local charDef = Characters[st.CharacterId]
 	local innateName = if charDef and charDef.Innate then charDef.Innate.Name else "Innata"
 	pushState(player, {
-		BannerMessage = string.format("¡NIVEL %d! +1 Punto de Habilidad (%s mejorada)", newLevel, innateName),
+		BannerMessage = if charDef and charDef.Innate and charDef.Innate.MaxStacks then
+			string.format("¡NIVEL %d! +1 punto de habilidad", newLevel)
+			else string.format("¡NIVEL %d! +1 Punto de Habilidad (%s mejorada)", newLevel, innateName),
 	})
+end)
+
+CombatUtil.SetLethalReviveHandler(function(hum: Humanoid): boolean
+	local char = hum.Parent
+	if not char or not char:IsA("Model") then
+		return false
+	end
+	local player = Players:GetPlayerFromCharacter(char)
+	if not player then
+		return false
+	end
+	local st = playerStates[player]
+	if not st or not st.InRun or st.ExtraLives <= 0 then
+		return false
+	end
+	st.ExtraLives -= 1
+	runState.LivesLostInRoom += 1
+	hum:SetAttribute("ExtraLives", st.ExtraLives)
+	local respawnRatio = RoguelikeConfig.Lives.RespawnHealthRatio
+	local invulnSeconds = RoguelikeConfig.Lives.RespawnInvulnerabilitySeconds
+	hum.Health = math.max(1, math.floor(hum.MaxHealth * respawnRatio + 0.5))
+	char:SetAttribute("InvulnerableUntil", os.clock() + invulnSeconds)
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		abilityEffectRemote:FireAllClients("ExtraLifeRevive", {
+			Position = root.Position,
+			UserId = player.UserId,
+		})
+	end
+	pushState(player, {
+		BannerMessage = string.format("¡VIDA EXTRA ACTIVADA! Te quedan %d.", st.ExtraLives),
+	})
+	return true
 end)
 
 CombatService.Init(abilityEffectRemote, function(player: Player): CombatService.RunContext?
@@ -290,12 +549,44 @@ CombatService.Init(abilityEffectRemote, function(player: Player): CombatService.
 	end
 	return {
 		InRun = st.InRun,
-		DamageMult = st.DamageMult,
+		CombatOpen = runState.Phase == "Combat" or runState.Phase == "Boss",
+		DamageMult = st.DamageMult + st.ActiveRoomDamageBonus,
 		CooldownMult = st.CooldownMult,
+		PhysicalDamageMult = st.PhysicalDamageMult,
+		SpecialDamageMult = st.SpecialDamageMult,
+		AttackSpeedBonus = st.AttackSpeedBonus + st.ActiveRoomAttackSpeedBonus,
+		CritChance = st.CritChance,
+		CritDamageBonus = st.CritDamageBonus,
+		LifestealPercent = st.LifestealPercent,
+		ExplosiveProcChance = st.ExplosiveProcChance,
+		ExplosiveRadius = st.ExplosiveRadius,
+		ExplosiveDamageRatio = st.ExplosiveDamageRatio,
+		OnHitSlowPercent = st.OnHitSlowPercent,
+		OnHitSlowDuration = st.OnHitSlowDuration,
+		DashDistanceBonusMult = st.DashDistanceBonusMult,
 	}
 end, function(): { Model }
 	return EnemyService.GetActiveEnemies()
 end)
+
+-- Helpers para aplicar multiplicadores de Oro y XP de ítems (Radar del Dragón / Banda de Entrenamiento)
+local function grantRunGold(player: Player, baseGold: number)
+	local st = getOrCreateState(player)
+	if not st.InRun or baseGold <= 0 then
+		return
+	end
+	local gained = math.floor(baseGold * math.max(0.1, st.GoldRewardMult) + 0.5)
+	st.RunGold += gained
+end
+
+local function grantRunXp(player: Player, baseXp: number)
+	local st = getOrCreateState(player)
+	if not st.InRun or baseXp <= 0 then
+		return
+	end
+	local gained = math.floor(baseXp * math.max(0.1, st.XpRewardMult) + 0.5)
+	HeroRuntime.AddXp(player, gained)
+end
 
 local function teleportPlayer(player: Player, pos: Vector3)
 	local char = player.Character
@@ -486,16 +777,54 @@ local function resetPlayerRunState(player: Player)
 	local st = getOrCreateState(player)
 	st.InRun = false
 	player:SetAttribute("InDungeon", false)
-	st.RunGold = 0
-	st.DamageMult = 1.0
-	st.CooldownMult = 1.0
-	st.MaxHPBonus = 0
-	st.WalkSpeedBonus = 0
-	st.EquippedItems = {}
+	player:SetAttribute("ItemMaxManaBonus", nil)
+	player:SetAttribute("ItemManaRegenBonus", nil)
+	player:SetAttribute("ItemHealthRegenFlat", nil)
+	zeroRunItemStats(st)
+	ShopNpcService.ClearPlayer(player)
+	local char = player.Character
+	if char then
+		char:SetAttribute("ItemDodgeChance", nil)
+		char:SetAttribute("InvulnerableUntil", nil)
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum:SetAttribute("ExtraLives", 0)
+			hum:SetAttribute("ShieldHP", 0)
+			hum:SetAttribute("MaxShieldHP", 0)
+		end
+	end
 	CombatService.CleanupPlayer(player)
 end
 
-local startRound: (roundNum: number) -> ()
+local startRound: (roundNum: number, directVetto: boolean?) -> ()
+
+local function resetRunGlobalState()
+	EnemyService.ClearAll()
+	ShopNpcService.Despawn()
+	CombatUtil.ResetArenaBounds()
+	BlackCloverArena.Deactivate()
+	MapBuilder.SetupLighting()
+	runState.Active = false
+	runState.Phase = "Lobby"
+	runState.Round = 0
+	runState.ZoneId = ""
+	runState.ZoneName = ""
+	runState.RoomName = ""
+	runState.RoomTimeRemaining = 0
+	runState.RoomTimeLimit = 0
+	runState.TimedOut = false
+	runState.LivesLostInRoom = 0
+	runState.ActiveMission = nil
+	runState.LastMastery = nil
+	table.clear(runState.UsedBossIds)
+	runState.ActiveZone = nil
+	runState.BossHealth = 0
+	runState.BossMaxHealth = 0
+	runState.BossName = ""
+	runState.IsFinalBoss = false
+	setNextPortalEnabled(false)
+	mapRefs.RiftPrompt.ObjectText = "Grieta Dimensional"
+end
 
 local function endRunDefeat(player: Player, leaving: boolean?)
 	local st = getOrCreateState(player)
@@ -515,18 +844,7 @@ local function endRunDefeat(player: Player, leaving: boolean?)
 	end
 
 	if not anyAliveInRun then
-		EnemyService.ClearAll()
-		CombatUtil.ResetArenaBounds()
-		BlackCloverArena.Deactivate()
-		MapBuilder.SetupLighting()
-		runState.Active = false
-		runState.Phase = "Lobby"
-		runState.Round = 0
-		runState.ZoneId = ""
-		runState.ZoneName = ""
-		runState.ActiveZone = nil
-		runState.IsFinalBoss = false
-		setNextPortalEnabled(false)
+		resetRunGlobalState()
 	end
 
 	if leaving then return end
@@ -542,24 +860,14 @@ end
 
 local function completeRunVictory()
 	local finalRound = runState.Round
-	EnemyService.ClearAll()
-	CombatUtil.ResetArenaBounds()
-	BlackCloverArena.Deactivate()
-	MapBuilder.SetupLighting()
-	runState.Active = false
-	runState.Phase = "Lobby"
-	runState.Round = 0
-	runState.ZoneId = ""
-	runState.ZoneName = ""
-	runState.ActiveZone = nil
-	runState.BossHealth = 0
-	runState.IsFinalBoss = false
-	setNextPortalEnabled(false)
+	local diff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
+	local victoryFragments = math.floor(Config.Rounds.BossEnemy.FragmentReward * 2 * diff.FragmentRewardMult + 0.5)
+	resetRunGlobalState()
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		local st = getOrCreateState(player)
 		if st.InRun then
-			st.Fragments += Config.Rounds.BossEnemy.FragmentReward * 2
+			st.Fragments += victoryFragments
 			if finalRound > st.BestRound then
 				st.BestRound = finalRound
 			end
@@ -578,10 +886,131 @@ local function completeRunVictory()
 	end
 end
 
--- Abre la Tienda Entre Salas tras superar una de las 4 Antesalas y aplica XP + nivel mínimo garantizado
-local function finishAntechamber(roundNum: number)
+local function countActiveRunPlayers(): number
+	local count = 0
+	for _, p in ipairs(Players:GetPlayers()) do
+		if isInRun(p) then
+			count += 1
+		end
+	end
+	return math.max(1, count)
+end
+
+-- Calcula el rango de Dominio (C/B/A/S), evalúa la misión secundaria y entrega recompensas
+local function computeAndGrantRoomMastery(roundNum: number, wasBoss: boolean): MasterySnapshot
+	local roomDef = RoguelikeConfig.GetRoom(roundNum)
+	local diff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
+	local timeRemaining = math.max(0, runState.RoomTimeRemaining)
+	local elapsed = math.max(0, runState.RoomTimeLimit - timeRemaining)
+
+	local missionCompleted = false
+	local missionGold = 0
+	local missionFragments = 0
+	if runState.ActiveMission then
+		local m = runState.ActiveMission
+		if m.Type == "SpeedClear" then
+			if elapsed <= m.Target then
+				m.Progress = math.floor(elapsed)
+				m.Completed = true
+			end
+		elseif m.Type == "EliminateElites" then
+			if m.Progress >= m.Target then
+				m.Completed = true
+			end
+		end
+		if m.Completed then
+			missionCompleted = true
+			missionGold = m.GoldReward
+			missionFragments = m.FragmentReward
+		end
+	end
+
+	local points = 0
+	local targetPoints = if roomDef then roomDef.TargetMasteryPoints else 1000
+	if wasBoss then
+		local bs = RoguelikeConfig.Mastery.BossScoring
+		points = bs.ClearRoomPoints + math.floor(timeRemaining * bs.PointsPerRemainingSecond)
+		if runState.LivesLostInRoom == 0 then
+			points += bs.NoDeathBonus
+		else
+			points -= runState.LivesLostInRoom * bs.LifeLostPenalty
+		end
+		if elapsed <= 90 then
+			points += bs.FastPhaseBreakBonus
+		end
+	else
+		local cs = RoguelikeConfig.Mastery.CombatScoring
+		points = cs.ClearRoomPoints + math.floor(timeRemaining * cs.PointsPerRemainingSecond)
+		if runState.LivesLostInRoom == 0 then
+			points += cs.NoDeathBonus
+		else
+			points -= runState.LivesLostInRoom * cs.LifeLostPenalty
+		end
+		if missionCompleted then
+			points += cs.SideMissionBonus
+		end
+	end
+	points = math.max(0, points)
+
+	local capAtB = runState.TimedOut and diff.TimeoutPenalty == "FrenzyNoHighRank"
+	local rank = RoguelikeConfig.CalculateMasteryRank(points, targetPoints, capAtB)
+	local goldReward = RoguelikeConfig.CalculateRoomGoldReward(roundNum, rank, missionCompleted) + missionGold
+	local baseFragBonus = RoguelikeConfig.Mastery.FragmentBonusByRank[rank] or 0
+	local fragReward = math.floor((baseFragBonus + missionFragments) * diff.FragmentRewardMult + 0.5)
+
+	local roomScale = 1 + (roundNum - 1) * Config.Hero.XpRoomScale
+	local clearXp = math.floor(Config.Hero.XpPerRoomClear * roomScale)
+	local minLevel = Config.Hero.MinLevelAfterRoom[roundNum]
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		local st = getOrCreateState(player)
+		if st.InRun then
+			if roundNum > st.BestRound then
+				st.BestRound = roundNum
+			end
+			if goldReward > 0 then
+				grantRunGold(player, goldReward)
+			end
+			if fragReward > 0 then
+				st.Fragments += fragReward
+			end
+			st.ActiveRoomDamageBonus = 0
+			st.ActiveRoomAttackSpeedBonus = 0
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if hum then
+				hum:SetAttribute("ShieldHP", 0)
+				hum:SetAttribute("MaxShieldHP", 0)
+			end
+			CombatService.ResetKit(player, false)
+			grantRunXp(player, clearXp)
+			if minLevel then
+				HeroRuntime.EnsureMinLevel(player, minLevel)
+			end
+		end
+	end
+
+	local snapshot: MasterySnapshot = {
+		Room = roundNum,
+		Rank = rank,
+		Points = points,
+		TargetPoints = targetPoints,
+		GoldBonus = goldReward,
+		FragmentBonus = fragReward,
+	}
+	runState.LastMastery = snapshot
+	return snapshot
+end
+
+-- Cierra una sala de combate o minijefe y abre el portal de salida hacia la siguiente sala
+local function completeCombatOrBossRoom(roundNum: number, wasBoss: boolean)
+	if not runState.Active or runState.Round ~= roundNum then
+		return
+	end
+	if runState.Phase == "RoomCleared" then
+		return
+	end
 	runState.BossHealth = 0
-	runState.Phase = "Shop"
+	runState.Phase = "RoomCleared"
 	runState.IsFinalBoss = false
 
 	if activeUniverse.Id == "Naruto" then
@@ -591,157 +1020,371 @@ local function finishAntechamber(roundNum: number)
 		runState.ActiveZone = NarutoStage.GetZoneBounds(zoneId, NarutoLayout.DEFAULT_ORIGIN, true)
 	end
 
+	local mastery = computeAndGrantRoomMastery(roundNum, wasBoss)
 	setNextPortalEnabled(true)
 
-	local roomScale = 1 + (roundNum - 1) * Config.Hero.XpRoomScale
-	local clearXp = math.floor(Config.Hero.XpPerRoomClear * roomScale)
-	local minLevel = Config.Hero.MinLevelAfterRoom[roundNum] or roundNum
+	local nextRoomDef = RoguelikeConfig.GetRoom(roundNum + 1)
+	local nextHint = if nextRoomDef then nextRoomDef.Name else string.format("Sala %d", roundNum + 1)
+	local missionSuffix = if runState.ActiveMission and runState.ActiveMission.Completed
+		then " · ¡Misión cumplida!"
+		else ""
+	broadcastState({
+		BannerMessage = string.format(
+			"¡SALA %d SUPERADA! Rango %s (+%d Oro, +%d Frag.)%s · Cruza el portal → %s",
+			roundNum,
+			mastery.Rank,
+			mastery.GoldBonus,
+			mastery.FragmentBonus,
+			missionSuffix,
+			nextHint
+		),
+	})
+end
 
-	for _, player in ipairs(Players:GetPlayers()) do
-		local st = getOrCreateState(player)
-		if st.InRun then
-			if roundNum > st.BestRound then
-				st.BestRound = roundNum
+-- Despliega el NPC Mercader Dimensional en una sala de tienda (Salas 3, 6 y 9)
+local function enterShopRoom(roundNum: number, roomDef: RoguelikeConfig.RoomDef)
+	runState.Phase = "Shop"
+	runState.RoomType = "Shop"
+	runState.RoomName = roomDef.Name
+	runState.IsFinalBoss = false
+	runState.BossHealth = 0
+	runState.BossMaxHealth = 0
+	runState.EnemiesToKill = 0
+	runState.EnemiesKilled = 0
+
+	if activeUniverse.Id == "Naruto" then
+		local stage = ensureNarutoStage()
+		local zoneId = NarutoStage.GetZoneIdForRound(roundNum)
+		NarutoStage.SetZoneGatesLocked(stage, zoneId, roundNum > 1, false)
+		runState.ActiveZone = NarutoStage.GetZoneBounds(zoneId, NarutoLayout.DEFAULT_ORIGIN, true)
+	end
+
+	setNextPortalEnabled(true)
+	local shopTier = roomDef.ShopTier or 1
+	ShopNpcService.BeginPhase(roundNum, shopTier)
+
+	local merchantPos: Vector3
+	local lookPos: Vector3
+	if activeUniverse.Id == "Naruto" and runState.ActiveZone then
+		lookPos = runState.ActiveZone.Center
+		merchantPos = CombatUtil.ClampToArena(lookPos + Vector3.new(10, 0, 0), 8)
+	else
+		lookPos = Config.Game.ArenaCenter + Vector3.new(0, -6, 0)
+		merchantPos = Config.Game.ArenaCenter + Vector3.new(14, -6, -18)
+	end
+
+	ShopNpcService.Spawn(merchantPos, lookPos, function(interactingPlayer: Player)
+		local pst = getOrCreateState(interactingPlayer)
+		if not pst.InRun or runState.Phase ~= "Shop" then
+			return
+		end
+		local heroState = HeroRuntime.Get(interactingPlayer)
+		local ownedAugs = if heroState then heroState.Augments else {}
+		local offer = ShopNpcService.GetOrCreateOffer(
+			interactingPlayer,
+			pst.CharacterId,
+			pst.EquippedItems,
+			ownedAugs,
+			pst.ExtraLives,
+			pst.ExtraLivesBoughtRun
+		)
+		pushState(interactingPlayer)
+		openMerchantShopRemote:FireClient(interactingPlayer, offer)
+	end)
+
+	local nextRoomDef = RoguelikeConfig.GetRoom(roundNum + 1)
+	local nextHint = if nextRoomDef then nextRoomDef.Name else "siguiente sala"
+	broadcastState({
+		BannerMessage = string.format("%s — Habla con el Mercader [E] o cruza el portal → %s", roomDef.Name, nextHint),
+	})
+end
+
+-- Temporizador por sala de combate/jefe con penalización de dificultad al llegar a 0
+local function startRoomTimer(roundNum: number)
+	local diff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
+	task.spawn(function()
+		while runState.Active and runState.Round == roundNum and (runState.Phase == "Combat" or runState.Phase == "Boss") do
+			task.wait(1)
+			if not runState.Active or runState.Round ~= roundNum or (runState.Phase ~= "Combat" and runState.Phase ~= "Boss") then
+				break
 			end
-			HeroRuntime.AddXp(player, clearXp)
-			HeroRuntime.EnsureMinLevel(player, minLevel)
+			if runState.RoomTimeRemaining > 0 then
+				runState.RoomTimeRemaining = math.max(0, runState.RoomTimeRemaining - 1)
+				if runState.RoomTimeRemaining == 0 and not runState.TimedOut then
+					runState.TimedOut = true
+					broadcastState({ BannerMessage = "¡TIEMPO AGOTADO! Penalización dimensional activa." })
+				elseif runState.RoomTimeRemaining % 5 == 0 or runState.RoomTimeRemaining <= 15 then
+					broadcastState()
+				end
+			elseif runState.TimedOut and diff.TimeoutDrainPercentPerSec > 0 then
+				for _, player in ipairs(Players:GetPlayers()) do
+					if isInRun(player) and player.Character then
+						local hum = player.Character:FindFirstChildOfClass("Humanoid")
+						if hum and hum.Health > 0 then
+							CombatUtil.ApplyEnemyDamage(hum, hum.MaxHealth * diff.TimeoutDrainPercentPerSec, "Special")
+						end
+					end
+				end
+			end
+		end
+	end)
+end
+
+-- Pool aleatorio de jefes del arco (evita repetir jefes dentro de la misma run y valida assets)
+local function pickRandomBossId(): string
+	local arcDef = resolveArc(activeUniverse, runState.ArcId)
+	local rawPool: { string } = if arcDef and arcDef.BossPool and #arcDef.BossPool > 0
+		then arcDef.BossPool
+		else { "Megicula", "BossReloj", "Vorak", "Vael" }
+
+	local validPool: { string } = {}
+	for _, id in ipairs(rawPool) do
+		if id == "BossReloj" and not ServerStorage:FindFirstChild("BossRelojAsset") then
+			continue
+		end
+		table.insert(validPool, id)
+	end
+	if #validPool == 0 then
+		return "Megicula"
+	end
+
+	local unused: { string } = {}
+	for _, id in ipairs(validPool) do
+		if not runState.UsedBossIds[id] then
+			table.insert(unused, id)
+		end
+	end
+	if #unused == 0 then
+		table.clear(runState.UsedBossIds)
+		unused = validPool
+	end
+
+	local picked = unused[math.random(1, #unused)]
+	runState.UsedBossIds[picked] = true
+	return picked
+end
+
+local function scaleBossHealth(model: Model, mult: number)
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if not hum or mult <= 0 then
+		return
+	end
+	local newMax = math.max(100, math.floor(hum.MaxHealth * mult + 0.5))
+	hum.MaxHealth = newMax
+	hum.Health = newMax
+end
+
+local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
+	runState.Phase = "Boss"
+	runState.RoomType = if isFinal then "FinalBoss" else "MiniBoss"
+	runState.IsFinalBoss = isFinal
+	runState.EnemiesToKill = 1
+	runState.EnemiesKilled = 0
+
+	local diff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
+	local roleScale = if isFinal then 1.35 elseif roundNum >= 8 then 1.0 else 0.75
+	local healthMult = diff.EnemyHealthMult * roleScale
+
+	local bossPos = if activeUniverse.Id == "Naruto"
+		then NarutoStage.GetBossSpawn(ensureNarutoStage(), NarutoStage.GetZoneIdForRound(roundNum), NarutoLayout.DEFAULT_ORIGIN)
+		else Config.Game.ArenaCenter + Vector3.new(0, 0, -24)
+	local centerPos = Config.Game.ArenaCenter
+
+	local function handleBossDefeated(goldReward: number, fragmentReward: number, xpReward: number?)
+		if not runState.Active or runState.Round ~= roundNum or runState.Phase ~= "Boss" then
+			return
+		end
+		runState.EnemiesKilled = 1
+		runState.BossHealth = 0
+		if isFinal then
+			computeAndGrantRoomMastery(roundNum, true)
+			completeRunVictory()
+		else
+			local roomScale = 1 + (roundNum - 1) * Config.Hero.XpRoomScale
+			local bossXp = xpReward or math.floor(Config.Hero.XpPerBossKill * roomScale)
+			for _, p in ipairs(Players:GetPlayers()) do
+				if isInRun(p) then
+					local st = getOrCreateState(p)
+					if goldReward > 0 then
+						grantRunGold(p, goldReward)
+					end
+					if fragmentReward > 0 then
+						st.Fragments += math.floor(fragmentReward * diff.FragmentRewardMult + 0.5)
+					end
+					grantRunXp(p, bossXp)
+				end
+			end
+			completeCombatOrBossRoom(roundNum, true)
 		end
 	end
 
-	local nextLabel = if roundNum + 1 >= activeUniverse.FinalBossRound
-		then "¡Prepárate para el JEFE FINAL (Nivel 15)!"
-		else string.format("Compra mejoras/aumentos para la Antesala %d.", roundNum + 1)
-	broadcastState({ BannerMessage = string.format("¡ANTESALA %d SUPERADA! %s", roundNum, nextLabel) })
-end
-
-local function spawnBossForRound(roundNum: number, isFinal: boolean)
-	runState.Phase = "Boss"
-	runState.IsFinalBoss = isFinal
-
-	-- Para el Jefe Final usamos un escalado mayor de ronda efectiva para que esté a la altura de un héroe Nivel 15
-	local effectiveScaleRound = if isFinal then roundNum + 3 else roundNum
-	local bossPos = if activeUniverse.Id == "Naruto"
-		then NarutoStage.GetBossSpawn(ensureNarutoStage(), NarutoStage.GetZoneIdForRound(roundNum), NarutoLayout.DEFAULT_ORIGIN)
-		else Config.Game.ArenaCenter + Vector3.new(0, 0, -28)
-	local useVorakBoss = isFinal and activeUniverse.Id == "JJK"
-	local useVaelBoss = isFinal and activeUniverse.Id == "Naruto"
-	local useVettoMiniBoss = (not isFinal) and activeUniverse.Id == "BlackClover" and roundNum == 3
-
 	local bossModel: Model
-	if useVettoMiniBoss then
-		bossModel = EnemyService.SpawnVettoMiniBoss(bossPos, isInRun, function(_, _)
-			if not runState.Active or runState.Round ~= roundNum then
-				return
-			end
-			for _, player in ipairs(Players:GetPlayers()) do
-				local st = getOrCreateState(player)
-				if st.InRun then
-					st.RunGold += VettoConfig.Rewards.Gold
-					st.Fragments += VettoConfig.Rewards.Fragments
-					HeroRuntime.AddXp(player, VettoConfig.Rewards.Xp)
-				end
-			end
-			finishAntechamber(roundNum)
+	local displayName = bossId
+
+	if bossId == "Vetto" then
+		displayName = VettoConfig.DisplayName
+		bossModel = EnemyService.SpawnVettoMiniBoss(bossPos, isInRun, function()
+			local rewards = VettoConfig.Rewards
+			handleBossDefeated(rewards.Gold, rewards.Fragments, rewards.Xp)
 		end)
-	elseif useVorakBoss then
+	elseif bossId == "Sukuna" then
+		displayName = "Sukuna · Rey de las Maldiciones"
+		bossModel = EnemyService.SpawnSukuna(bossPos, function()
+			handleBossDefeated(250, Config.Rounds.BossEnemy.FragmentReward)
+		end)
+		require(script.Parent.Enemies.Sukuna.SukunaService).Start(bossModel, isInRun)
+	elseif bossId == "DemonioBlanco" then
+		displayName = "Demonio blanco"
+		bossModel = EnemyService.SpawnDemonioBlanco(centerPos - Vector3.new(0, 6, 12), function()
+			handleBossDefeated(Config.Rounds.BossEnemy.GoldReward, Config.Rounds.BossEnemy.FragmentReward)
+		end)
+	elseif bossId == "Vorak" then
+		displayName = VorakConfig.Identity.DisplayName
 		bossModel = EnemyService.SpawnVorakBoss(
 			bossPos,
 			function(player: Player, rewards: { Gold: number, Fragments: number, Xp: number })
 				local st = getOrCreateState(player)
 				if st.InRun then
-					st.RunGold += rewards.Gold
-					st.Fragments += rewards.Fragments
+					grantRunGold(player, rewards.Gold)
+					st.Fragments += math.floor(rewards.Fragments * diff.FragmentRewardMult + 0.5)
 				end
 			end,
 			function(_, _)
-				if not runState.Active or runState.Round ~= roundNum then
-					return
-				end
-				completeRunVictory()
+				handleBossDefeated(Config.Rounds.BossEnemy.GoldReward, Config.Rounds.BossEnemy.FragmentReward)
 			end
 		)
-	elseif useVaelBoss then
+	elseif bossId == "Vael" then
+		displayName = VaelConfig.BossName
 		bossModel = EnemyService.SpawnVaelBoss(
 			bossPos,
 			function(player: Player, rewards: { Gold: number, Fragments: number, Xp: number })
 				local st = getOrCreateState(player)
 				if st.InRun then
-					st.RunGold += rewards.Gold
-					st.Fragments += rewards.Fragments
+					grantRunGold(player, rewards.Gold)
+					st.Fragments += math.floor(rewards.Fragments * diff.FragmentRewardMult + 0.5)
 				end
 			end,
 			function(_, _)
-				if not runState.Active or runState.Round ~= roundNum then
-					return
-				end
-				completeRunVictory()
+				handleBossDefeated(Config.Rounds.BossEnemy.GoldReward, Config.Rounds.BossEnemy.FragmentReward)
 			end
 		)
-	else
-		local demonVariant, demonPhase, demonDamageCycle = chooseMidRankDemon(roundNum, true)
-		bossModel = EnemyService.SpawnMidRankDemon(demonVariant, demonPhase, bossPos, demonDamageCycle, function(enemyModel, _)
-			if not runState.Active or runState.Round ~= roundNum then
-				return
-			end
-
-			local roomScale = 1 + (roundNum - 1) * Config.Hero.XpRoomScale
-			local bossXp = math.floor(Config.Hero.XpPerBossKill * roomScale)
-
-			for _, player in ipairs(Players:GetPlayers()) do
-				local st = getOrCreateState(player)
-				if st.InRun then
-					local reward = (enemyModel:GetAttribute("GoldReward") :: number?) or Config.Rounds.BossEnemy.GoldReward
-					st.RunGold += math.floor(reward * (1 + (roundNum - 1) * 0.35))
-					st.Fragments += Config.Rounds.BossEnemy.FragmentReward
-					if not isFinal then
-						HeroRuntime.AddXp(player, bossXp)
-					end
+	elseif bossId == "BossReloj" then
+		displayName = "Jefe del Reloj"
+		local floorPosition = Config.Game.ArenaCenter - Vector3.new(0, 6, 12)
+		bossModel = EnemyService.SpawnBossReloj(floorPosition, function()
+			handleBossDefeated(Config.Rounds.BossEnemy.GoldReward, Config.Rounds.BossEnemy.FragmentReward)
+		end, isInRun, function(position)
+			for _, member in ipairs(Players:GetPlayers()) do
+				if isInRun(member) then
+					abilityEffectRemote:FireClient(member, "BossRelojDeath", { Position = position })
 				end
 			end
-
-			if isFinal then
-				completeRunVictory()
-			else
-				finishAntechamber(roundNum)
-			end
+		end)
+	elseif bossId == "Megicula" then
+		local settings = require(script.Parent.Enemies.Megicula.Settings)
+		displayName = "Megicula · Reina de las Maldiciones"
+		bossModel = EnemyService.SpawnMegicula(centerPos + Vector3.new(0, 8, -12), centerPos)
+		local megHum = bossModel:FindFirstChildOfClass("Humanoid")
+		if megHum then
+			megHum.Died:Once(function()
+				handleBossDefeated(settings.Gold, settings.Fragments)
+			end)
+		end
+	else
+		local demonVariant, demonPhase, demonDamageCycle = chooseMidRankDemon(roundNum, true)
+		displayName = string.format("Demonio %s — Fase %d", if demonVariant == "Archer" then "Arquero" else "Cuerpo a Cuerpo", demonPhase)
+		bossModel = EnemyService.SpawnMidRankDemon(demonVariant, demonPhase, bossPos, demonDamageCycle, function(enemyModel, _)
+			local reward = (enemyModel:GetAttribute("GoldReward") :: number?) or Config.Rounds.BossEnemy.GoldReward
+			handleBossDefeated(reward, Config.Rounds.BossEnemy.FragmentReward)
 		end, isInRun)
 	end
 
+	scaleBossHealth(bossModel, healthMult)
+
 	local hum = bossModel:FindFirstChildOfClass("Humanoid")
 	if hum then
-		local titlePrefix = if isFinal then "JEFE FINAL: " else "MINIJEFE: "
-		local displayBossName = if useVorakBoss
-			then VorakConfig.Identity.DisplayName
-			elseif useVaelBoss then VaelConfig.BossName
-			elseif useVettoMiniBoss then VettoConfig.ShortName
-			else string.format("Demonio %s — Fase %d", if bossModel:GetAttribute("DemonVariant") == "Archer" then "Arquero" else "Cuerpo a Cuerpo", (bossModel:GetAttribute("DemonPhase") :: number?) or 3)
-		runState.BossName = titlePrefix .. displayBossName
+		local prefix = if isFinal then "JEFE FINAL: " else string.format("MINIJEFE (Sala %d): ", roundNum)
+		runState.BossName = prefix .. displayName
 		runState.BossMaxHealth = hum.MaxHealth
 		runState.BossHealth = hum.Health
-		hum.HealthChanged:Connect(function(hp)
-			runState.BossHealth = math.max(0, math.floor(hp))
+		local changed = hum.HealthChanged:Connect(function(hp)
+			if not runState.Active or runState.Round ~= roundNum then
+				return
+			end
+			runState.BossHealth = math.max(0, math.ceil(hp))
 			broadcastState()
+		end)
+		hum.Died:Once(function()
+			changed:Disconnect()
 		end)
 	end
 
-	local msg = if useVorakBoss
-		then "¡SALA FINAL — VORAK, EL SOBERANO DE CENIZA HA DESPERTADO!"
-		elseif useVaelBoss then "¡SALA FINAL — VAEL, EL SOBERANO DEL ABISMO HA DESPERTADO!"
-		elseif isFinal then "¡SALA FINAL — DERROTA AL JEFE FINAL CON TU KIT AL MÁXIMO!"
-		else string.format("¡MINIJEFE DE LA ANTESALA %d!", roundNum)
-	broadcastState({ BannerMessage = msg })
+	local arcSuffix = if runState.ArcDisplayName ~= "" then (" · " .. runState.ArcDisplayName) else ""
+	broadcastState({
+		BannerMessage = if isFinal
+			then string.format("¡SALA %d — JEFE FINAL%s! %s", roundNum, arcSuffix, displayName)
+			else string.format("¡SALA %d — MINIJEFE%s! %s", roundNum, arcSuffix, displayName),
+	})
 end
 
-startRound = function(roundNum: number)
+startRound = function(roundNum: number, directVetto: boolean?)
 	EnemyService.ClearAll()
+	ShopNpcService.Despawn()
+	local scriptedBoss: string? = if directVetto then "Vetto" else nil
+	local scriptedFinal = false
+	if Config.DungeonPrototype.Enabled then
+		if activeUniverse.Id == "JJK" and roundNum == 3 then
+			scriptedBoss = "Sukuna"
+			scriptedFinal = true
+		elseif activeUniverse.Id == "BlackClover" then
+			scriptedBoss = if roundNum == 3 then "Vetto" elseif roundNum == 4 then "Megicula" elseif roundNum == 5 then "DemonioBlanco" else nil
+			scriptedFinal = roundNum == 5
+		end
+	end
+	local roomIndex = if scriptedBoss then (if scriptedFinal then RoguelikeConfig.TotalRooms else 4) else roundNum
+	local roomDef = RoguelikeConfig.GetRoom(roomIndex) or RoguelikeConfig.GetRoom(1)
+	if not roomDef then
+		return
+	end
+	local diff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
+
 	runState.Active = true
 	runState.Round = roundNum
 	runState.TotalRounds = getTotalRounds()
+	runState.RoomType = roomDef.Type
+	runState.RoomName = roomDef.Name
+	runState.RoomTimeLimit = roomDef.TimeLimitSeconds
+	runState.RoomTimeRemaining = roomDef.TimeLimitSeconds
+	runState.TimedOut = false
+	runState.LivesLostInRoom = 0
+	runState.ActiveMission = nil
 	runState.EnemiesKilled = 0
 	runState.EnemiesSpawned = 0
 	runState.BossHealth = 0
 	runState.BossMaxHealth = 0
 	runState.BossName = ""
+
+	-- Activar consumibles de siguiente sala (Píldora de Soldado) y escudos de inicio de sala
+	for _, player in ipairs(Players:GetPlayers()) do
+		local pst = playerStates[player]
+		if pst and pst.InRun then
+			pst.ActiveRoomDamageBonus = pst.PendingRoomDamageBonus
+			pst.ActiveRoomAttackSpeedBonus = pst.PendingRoomAttackSpeedBonus
+			pst.PendingRoomDamageBonus = 0
+			pst.PendingRoomAttackSpeedBonus = 0
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if hum then
+				if pst.RoomShieldPercent > 0 then
+					local shieldVal = math.floor(hum.MaxHealth * math.min(0.60, pst.RoomShieldPercent) + 0.5)
+					hum:SetAttribute("MaxShieldHP", shieldVal)
+					hum:SetAttribute("ShieldHP", shieldVal)
+				else
+					hum:SetAttribute("MaxShieldHP", 0)
+					hum:SetAttribute("ShieldHP", 0)
+				end
+			end
+		end
+	end
 
 	setNextPortalEnabled(false)
 	activateZoneForRound(roundNum, activeUniverse.Id == "Naruto" and roundNum > 1)
@@ -751,220 +1394,155 @@ startRound = function(roundNum: number)
 		BlackCloverArena.Deactivate()
 	end
 
-	-- Tras dos oleadas del Dominio Maldito aparece Sukuna.
-	if activeUniverse.Id == "JJK" and roundNum == 3 then
-		runState.Phase = "Boss"
-		runState.IsFinalBoss = true
-		runState.EnemiesToKill = 1
-		runState.BossName = "Sukuna · Rey de las Maldiciones"
-		for _, member in Players:GetPlayers() do
-			if isInRun(member) then HeroRuntime.EnsureMinLevel(member, Config.Hero.MaxLevel) end
-		end
-		local model = EnemyService.SpawnSukuna(Config.Game.ArenaCenter + Vector3.new(0, 0, -28), function()
-			if not runState.Active or runState.Round ~= 3 or runState.Phase ~= "Boss" then return end
-			for _, member in Players:GetPlayers() do
-				if isInRun(member) then
-					local state = getOrCreateState(member)
-					state.RunGold += 250
-					state.Fragments += Config.Rounds.BossEnemy.FragmentReward
+	-- 1. Salas de Tienda (3, 6 y 9)
+	if roomDef.Type == "Shop" then
+		enterShopRoom(roundNum, roomDef)
+		return
+	end
+
+	-- 2. Salas de Minijefe (4 y 8) y Jefe Final (10)
+	if roomDef.Type == "MiniBoss" or roomDef.Type == "FinalBoss" then
+		local isFinal = roomDef.Type == "FinalBoss"
+		if isFinal then
+			for _, player in ipairs(Players:GetPlayers()) do
+				local st = getOrCreateState(player)
+				if st.InRun then
+					HeroRuntime.EnsureMinLevel(player, Config.Hero.MaxLevel)
 				end
 			end
-			completeRunVictory()
-		end)
-		require(script.Parent.Enemies.Sukuna.SukunaService).Start(model, isInRun)
-		local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-		runState.BossMaxHealth = hum.MaxHealth
-		runState.BossHealth = hum.Health
-		hum.HealthChanged:Connect(function(hp)
-			if not runState.Active or runState.Round ~= 3 then return end
-			runState.BossHealth = math.max(0, math.ceil(hp))
-			broadcastState()
-		end)
-		broadcastState({ BannerMessage = "¡Sukuna, Rey de las Maldiciones, ha aparecido!" })
-		return
-	end
-
-	-- Demonio blanco cierra Black Clover después de Vetto y Megicula.
-	if Config.DungeonPrototype.Enabled and activeUniverse.Id == "BlackClover" and roundNum == 5 then
-		runState.Phase = "Boss"
-		runState.IsFinalBoss = true
-		runState.EnemiesToKill = 1
-		runState.BossName = "Demonio blanco"
-		local floorPosition = Config.Game.ArenaCenter - Vector3.new(0, 6, 12)
-		local model = EnemyService.SpawnDemonioBlanco(floorPosition, function()
-			if not runState.Active or runState.Round ~= 5 or runState.Phase ~= "Boss" then return end
-			for _, member in Players:GetPlayers() do
-				if isInRun(member) then
-					local state = getOrCreateState(member)
-					state.RunGold += Config.Rounds.BossEnemy.GoldReward
-					state.Fragments += Config.Rounds.BossEnemy.FragmentReward
-				end
-			end
-			completeRunVictory()
-		end)
-		local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-		runState.BossMaxHealth = hum.MaxHealth
-		runState.BossHealth = hum.Health
-		hum.HealthChanged:Connect(function(hp)
-			if not runState.Active or runState.Round ~= 5 then return end
-			runState.BossHealth = math.max(0, math.ceil(hp))
-			broadcastState()
-		end)
-		broadcastState({ BannerMessage = "Ronda 5 · Demonio blanco" })
-		return
-	end
-
-	if Config.DungeonPrototype.Enabled and roundNum >= Config.DungeonPrototype.MinibossRound then
-		if activeUniverse.Id == "BlackClover" and roundNum == 3 then
-			runState.Phase = "Boss"
-			runState.IsFinalBoss = false
-			runState.EnemiesToKill = 1
-			runState.BossName = VettoConfig.DisplayName
-			local spawnPos = Config.Game.ArenaCenter + Vector3.new(0, 0, -24)
-			local model = EnemyService.SpawnVettoMiniBoss(spawnPos, isInRun, function(_, _)
-				if not runState.Active or runState.Phase ~= "Boss" or runState.Round ~= 3 then return end
-				runState.EnemiesKilled = 1
-				runState.BossHealth = 0
-				for _, member in Players:GetPlayers() do
-					if isInRun(member) then
-						local state = getOrCreateState(member)
-						state.Fragments += VettoConfig.Rewards.Fragments
-						state.RunGold += VettoConfig.Rewards.Gold
-						state.BestRound = math.max(state.BestRound, 3)
-						HeroRuntime.AddXp(member, VettoConfig.Rewards.Xp)
-					end
-				end
-				finishAntechamber(3)
-			end)
-			local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-			runState.BossMaxHealth = hum.MaxHealth
-			runState.BossHealth = hum.Health
-			local changed = hum.HealthChanged:Connect(function(hp)
-				if not runState.Active or runState.Round ~= 3 then return end
-				runState.BossHealth = math.max(0, math.ceil(hp))
-				broadcastState()
-			end)
-			hum.Died:Once(function()
-				changed:Disconnect()
-			end)
-			broadcastState({ BannerMessage = "Ronda 3 · ¡Vetto, La Desesperación ha aparecido!" })
-			return
 		end
-		if activeUniverse.Id == "BlackClover" and roundNum == 4 then
-			local settings = require(script.Parent.Enemies.Megicula.Settings)
-			runState.Phase = "Boss"
-			runState.IsFinalBoss = false
-			runState.EnemiesToKill = 1
-			runState.BossName = "Megicula · Reina de las Maldiciones"
-			local center = Config.Game.ArenaCenter
-			local model = EnemyService.SpawnMegicula(center + Vector3.new(0, 8, -12), center)
-			local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-			runState.BossMaxHealth = hum.MaxHealth
-			runState.BossHealth = hum.Health
-			local changed = hum.HealthChanged:Connect(function(hp)
-				runState.BossHealth = math.max(0, math.ceil(hp))
-				broadcastState()
-			end)
-			hum.Died:Once(function()
-				changed:Disconnect()
-				if not runState.Active or runState.Phase ~= "Boss" or runState.Round ~= 4 then return end
-				runState.EnemiesKilled = 1
-				runState.BossHealth = 0
-				for _, member in Players:GetPlayers() do
-					if isInRun(member) then
-						local state = getOrCreateState(member)
-						state.Fragments += settings.Fragments
-						state.RunGold += settings.Gold
-						state.BestRound = math.max(state.BestRound, 4)
-						HeroRuntime.AddXp(member, settings.Xp)
-					end
-				end
-				finishAntechamber(4)
-			end)
-			broadcastState({ BannerMessage = "Ronda 4 · Megicula" })
-			return
-		end
-		runState.Phase = "AwaitingMiniBoss"
-		runState.IsFinalBoss = false
-		runState.EnemiesToKill = 0
-		broadcastState({ BannerMessage = "Sala del minijefe preparada. Encuentro pendiente de diseño." })
-		return
-	end
-
-	-- Sala 5: Jefe Final directo; garantiza Nivel 15 para tener todas las habilidades al máximo
-	if roundNum >= activeUniverse.FinalBossRound then
-		for _, player in ipairs(Players:GetPlayers()) do
-			local st = getOrCreateState(player)
-			if st.InRun then
-				HeroRuntime.EnsureMinLevel(player, Config.Hero.MaxLevel)
+		local bossId = scriptedBoss
+		if not bossId then
+			if isFinal and activeUniverse.Id == "JJK" then
+				bossId = "Sukuna"
+			elseif activeUniverse.Id == "BlackClover" and roundNum == 4 then
+				bossId = "Vetto"
+			elseif isFinal and activeUniverse.Id == "BlackClover" then
+				bossId = "DemonioBlanco"
+			else
+				bossId = pickRandomBossId()
 			end
 		end
-		runState.EnemiesToKill = 0
-		spawnBossForRound(roundNum, true)
+		runState.UsedBossIds[bossId] = true
+		spawnBossById(bossId, roundNum, isFinal)
+		startRoomTimer(roundNum)
 		return
 	end
 
+	-- 3. Salas de Combate Normal (1, 2, 5 y 7)
 	runState.Phase = "Combat"
 	runState.IsFinalBoss = false
-	local prototypeWave = if Config.DungeonPrototype.Enabled then Config.DungeonPrototype.Waves[roundNum] else nil
-	runState.EnemiesToKill = if prototypeWave then #prototypeWave else Config.Rounds.EnemiesPerRoundBase
-		+ (roundNum - 1) * Config.Rounds.EnemiesPerRoundIncrement
 
+	local activePlayers = countActiveRunPlayers()
+	local scaled = RoguelikeConfig.GetScaledEnemyCounts(roundNum, activePlayers)
+	runState.EnemiesToKill = if scaled then scaled.TotalPerPlayer else (Config.Rounds.EnemiesPerRoundBase + (roundNum - 1) * Config.Rounds.EnemiesPerRoundIncrement)
+
+	-- Rollear misión secundaria opcional si la sala es elegible
+	local eliteQuota = roomDef.GuaranteedElites
+	if roomDef.SideMissionEligible and math.random() < diff.SideMissionChanceEarly then
+		local rolled = MissionService.TryRollMissionForRound(roundNum, false)
+		if rolled then
+			runState.ActiveMission = {
+				Id = rolled.MissionType,
+				Title = rolled.Title,
+				Description = rolled.Description,
+				Type = rolled.MissionType,
+				Progress = 0,
+				Target = rolled.TargetProgress,
+				Completed = false,
+				GoldReward = rolled.RewardGold,
+				FragmentReward = rolled.RewardFragments,
+			}
+			if rolled.MissionType == "EliminateElites" then
+				eliteQuota = math.max(eliteQuota, rolled.TargetProgress)
+			end
+		end
+	end
+
+	local arcSuffix = if runState.ArcDisplayName ~= "" then (" · " .. runState.ArcDisplayName) else ""
 	broadcastState({
 		BannerMessage = string.format(
-			"ANTESALA %d / %d — %s",
-			roundNum,
-			activeUniverse.FinalBossRound - 1,
-			if runState.ZoneName ~= "" then runState.ZoneName else "¡Derrota a los enemigos!"
+			"%s%s [%s] — ¡Derrota a %d enemigos!",
+			roomDef.Name,
+			arcSuffix,
+			diff.DisplayName,
+			runState.EnemiesToKill
 		),
 	})
 
-	-- Generador progresivo de enemigos comunes
+	startRoomTimer(roundNum)
+
+	-- Generador progresivo de enemigos comunes y élites
 	task.spawn(function()
 		local thisRound = roundNum
 		local roomScale = 1 + (thisRound - 1) * Config.Hero.XpRoomScale
 		local killXp = math.floor(Config.Hero.XpPerCommonKill * roomScale)
+		local elitesSpawned = 0
 
 		while runState.Active and runState.Round == thisRound and runState.Phase == "Combat" do
 			if
 				runState.EnemiesSpawned < runState.EnemiesToKill
-				and #EnemyService.GetActiveEnemies() < Config.Rounds.MaxSimultaneousEnemies
+				and #EnemyService.GetActiveEnemies() < RoguelikeConfig.MaxSimultaneousEnemies
 			then
 				runState.EnemiesSpawned += 1
-				local demonVariant, demonPhase, demonDamageCycle = chooseMidRankDemon(thisRound, false)
-				if prototypeWave then
-					demonVariant = prototypeWave[runState.EnemiesSpawned] :: MidRankDemonConfig.Variant
-					demonPhase = 1
-					demonDamageCycle = 1
+				local spawnAsElite = elitesSpawned < eliteQuota
+				if spawnAsElite then
+					elitesSpawned += 1
 				end
-				local function onEnemyDied(enemyModel: Model, _: boolean)
+				local demonVariant, demonPhase, demonDamageCycle = chooseMidRankDemon(thisRound, spawnAsElite)
+				local function onEnemyDied(deadModel: Model, _: boolean)
 					if not runState.Active or runState.Round ~= thisRound then
 						return
 					end
 					runState.EnemiesKilled += 1
-					local gold = (enemyModel:GetAttribute("GoldReward") :: number?) or Config.Rounds.CommonEnemy.GoldReward
+					local isEliteDead = deadModel:GetAttribute("IsElite") == true
+					if isEliteDead and runState.ActiveMission and runState.ActiveMission.Type == "EliminateElites" then
+						runState.ActiveMission.Progress += 1
+						if runState.ActiveMission.Progress >= runState.ActiveMission.Target then
+							runState.ActiveMission.Completed = true
+						end
+					end
+					local gold = (deadModel:GetAttribute("GoldReward") :: number?) or Config.Rounds.CommonEnemy.GoldReward
 					for _, p in ipairs(Players:GetPlayers()) do
 						local pst = getOrCreateState(p)
 						if pst.InRun then
-							pst.RunGold += gold
-							HeroRuntime.AddXp(p, killXp)
+							grantRunGold(p, gold)
+							grantRunXp(p, killXp)
 						end
 					end
 
 					if runState.EnemiesKilled >= runState.EnemiesToKill and runState.Phase == "Combat" then
-						if activeUniverse.Id ~= "JJK" and not Config.DungeonPrototype.Enabled and isMiniBossRound(thisRound) then
-							spawnBossForRound(thisRound, false)
-						else
-							finishAntechamber(thisRound)
-						end
+						completeCombatOrBossRoom(thisRound, false)
 					else
 						broadcastState()
 					end
 				end
-				if activeUniverse.Id == "JJK" then
-					EnemyService.SpawnByArchetype("JJK_CursedSpirit_Common", thisRound, getEnemySpawnPosForRound(thisRound), onEnemyDied)
-				else
-					EnemyService.SpawnMidRankDemon(demonVariant, demonPhase, getEnemySpawnPosForRound(thisRound), demonDamageCycle, onEnemyDied, isInRun)
+				local spawnPosition = getEnemySpawnPosForRound(thisRound)
+				local enemyModel = if activeUniverse.Id == "JJK"
+					then EnemyService.SpawnByArchetype("JJK_CursedSpirit_Common", thisRound, spawnPosition, onEnemyDied)
+					else EnemyService.SpawnMidRankDemon(demonVariant, demonPhase, spawnPosition, demonDamageCycle * diff.EnemyDamageMult, onEnemyDied, isInRun)
+				if not enemyModel then
+					runState.EnemiesSpawned -= 1
+					if spawnAsElite then
+						elitesSpawned -= 1
+					end
+					task.wait(Config.Rounds.SpawnInterval)
+					continue
+				end
+				if spawnAsElite then
+					enemyModel:SetAttribute("IsElite", true)
+				end
+				local eHum = enemyModel:FindFirstChildOfClass("Humanoid")
+				if eHum then
+					local hpMult = diff.EnemyHealthMult * (if spawnAsElite then 1.6 else 1.0)
+					local newMax = math.max(20, math.floor(eHum.MaxHealth * hpMult + 0.5))
+					eHum.MaxHealth = newMax
+					eHum.Health = newMax
+				end
+				if spawnAsElite then
+					pcall(function()
+						enemyModel:ScaleTo(1.18)
+					end)
 				end
 			end
 			task.wait(Config.Rounds.SpawnInterval)
@@ -1047,25 +1625,114 @@ selectUniverseRemote.OnServerEvent:Connect(function(player: Player, rawUniverseI
 	activeUniverse = Universes[selectedUniverseId]
 	runState.UniverseId = selectedUniverseId
 	runState.TotalRounds = getTotalRounds()
-	mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
+	mapRefs.RiftPrompt.ObjectText = "Grieta Dimensional"
 	broadcastState({ BannerMessage = "Universo seleccionado: " .. activeUniverse.DisplayName })
 end)
 
--- Entrar a la Grieta desde el Lobby
+-- Abrir selector en 2 pasos al interactuar con la Grieta desde el Lobby
 mapRefs.RiftPrompt.Triggered:Connect(function(player: Player)
 	local st = getOrCreateState(player)
-	if st.InRun or runState.Phase == "PreviewCleared" then return end
-	player:SetAttribute("InDungeon", true)
-	st.InRun = true
+	if st.InRun or runState.Phase == "PreviewCleared" then
+		return
+	end
+	pendingRiftPlayers[player] = true
+	openRiftSelectorRemote:FireClient(player, {
+		RunActive = runState.Active,
+		ActiveUniverseId = activeUniverse.Id,
+	})
+end)
+
+-- Confirmar mapa, arco, dificultad, héroe y skin desde el modal de la Grieta para iniciar o unirse a la run
+confirmRiftEntryRemote.OnServerEvent:Connect(function(
+	player: Player,
+	rawUniverseId: unknown,
+	rawCharId: unknown,
+	rawSkinId: unknown,
+	rawArcId: unknown,
+	rawDifficultyId: unknown
+)
+	if not pendingRiftPlayers[player] then
+		return
+	end
+	local st = getOrCreateState(player)
+	if st.InRun or runState.Phase == "PreviewCleared" then
+		pendingRiftPlayers[player] = nil
+		return
+	end
+
+	-- Solo permite elegir mapa, arco y dificultad si no hay una run ya activa
+	if not runState.Active then
+		if typeof(rawUniverseId) ~= "string" then
+			return
+		end
+		local uid = rawUniverseId :: string
+		if not PLAYABLE_UNIVERSES[uid] then
+			return
+		end
+		selectedUniverseId = uid :: Types.UniverseId
+		activeUniverse = Universes[selectedUniverseId]
+		runState.UniverseId = selectedUniverseId
+		runState.TotalRounds = getTotalRounds()
+
+		local arcDef = resolveArc(activeUniverse, if typeof(rawArcId) == "string" then (rawArcId :: string) else nil)
+		runState.ArcId = if arcDef then arcDef.Id else ""
+		runState.ArcDisplayName = if arcDef then arcDef.DisplayName else ""
+
+		local diffId = resolveDifficultyId(rawDifficultyId)
+		local diffDef = RoguelikeConfig.GetDifficulty(diffId)
+		runState.DifficultyId = diffDef.Id
+		runState.DifficultyDisplayName = diffDef.DisplayName
+		table.clear(runState.UsedBossIds)
+	end
+
+	-- Validar selección de héroe
+	if typeof(rawCharId) == "string" then
+		local charId = rawCharId :: string
+		local requestedDef = Characters[charId]
+		if requestedDef and requestedDef.KitModule then
+			st.CharacterId = charId
+		end
+	end
 	if not Characters[st.CharacterId] or not Characters[st.CharacterId].KitModule then
 		st.CharacterId = Config.Hero.DefaultCharacterId
 	end
-	st.RunGold = 0
-	st.DamageMult = 1.0
-	st.CooldownMult = 1.0
-	st.MaxHPBonus = 0
-	st.WalkSpeedBonus = 0
-	st.EquippedItems = {}
+
+	-- Validar selección de skin para el héroe elegido
+	if typeof(rawSkinId) == "string" then
+		local skinId = rawSkinId :: string
+		if skinId == "" then
+			st.EquippedSkins[st.CharacterId] = nil
+		else
+			local skinDef = Skins.GetById(skinId)
+			if skinDef and skinDef.CharacterId == st.CharacterId then
+				st.EquippedSkins[st.CharacterId] = skinDef.Id
+			end
+		end
+	end
+
+	pendingRiftPlayers[player] = nil
+
+	player:SetAttribute("InDungeon", true)
+	st.InRun = true
+	zeroRunItemStats(st)
+	local startDiff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
+	st.ExtraLives = math.max(0, startDiff.StartingLives - 1)
+	ShopNpcService.ClearPlayer(player)
+
+	syncPlayerSkinAttribute(player, st)
+	local charDef = Characters[st.CharacterId]
+	local currentChar = player.Character
+	local expectedKey = getAppearanceKey(st)
+	if
+		charDef
+		and (
+			not currentChar
+			or (currentChar:GetAttribute("CustomCharacterId") ~= expectedKey
+				and currentChar:GetAttribute("AppliedAppearanceId") ~= expectedKey)
+		)
+	then
+		AppearanceService.ApplyCharacterSkin(player, charDef, getActiveSkin(st))
+	end
 
 	HeroRuntime.Start(player, st.CharacterId)
 	-- Si se une a una run en curso, nivelarlo al piso mínimo correspondiente
@@ -1083,6 +1750,8 @@ mapRefs.RiftPrompt.Triggered:Connect(function(player: Player)
 		NarutoStage.ApplyLighting()
 	end
 
+	mapRefs.RiftPrompt.ObjectText = "En curso: " .. activeUniverse.DisplayName
+
 	local targetRound = if runState.Active then runState.Round else 1
 	teleportPlayer(player, getActiveZoneEntryPos(targetRound))
 
@@ -1097,7 +1766,7 @@ end)
 mapRefs.VettoPrompt.Triggered:Connect(function(player: Player)
 	local st = getOrCreateState(player)
 	if st.InRun then return end
-	if runState.Active and (activeUniverse.Id ~= "BlackClover" or runState.Round ~= 3) then
+	if runState.Active and (activeUniverse.Id ~= "BlackClover" or runState.Round ~= 3 or runState.Phase ~= "Boss") then
 		pushState(player, { BannerMessage = "Ya hay otra run activa en curso." })
 		return
 	end
@@ -1106,6 +1775,13 @@ mapRefs.VettoPrompt.Triggered:Connect(function(player: Player)
 	activeUniverse = Universes.BlackClover
 	runState.UniverseId = "BlackClover"
 	runState.TotalRounds = getTotalRounds()
+	if not runState.Active then
+		local diff = RoguelikeConfig.GetDifficulty("Normal")
+		runState.DifficultyId = diff.Id
+		runState.DifficultyDisplayName = diff.DisplayName
+		runState.ArcId = ""
+		runState.ArcDisplayName = ""
+	end
 	mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
 
 	player:SetAttribute("InDungeon", true)
@@ -1113,12 +1789,11 @@ mapRefs.VettoPrompt.Triggered:Connect(function(player: Player)
 	if not Characters[st.CharacterId] or not Characters[st.CharacterId].KitModule then
 		st.CharacterId = Config.Hero.DefaultCharacterId
 	end
-	st.RunGold = 0
-	st.DamageMult = 1.0
-	st.CooldownMult = 1.0
-	st.MaxHPBonus = 0
-	st.WalkSpeedBonus = 0
-	st.EquippedItems = {}
+	pendingRiftPlayers[player] = nil
+	zeroRunItemStats(st)
+	local diff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
+	st.ExtraLives = math.max(0, diff.StartingLives - 1)
+	ShopNpcService.ClearPlayer(player)
 
 	HeroRuntime.Start(player, st.CharacterId)
 	HeroRuntime.EnsureMinLevel(player, VettoConfig.DirectChallengeHeroLevel)
@@ -1127,7 +1802,7 @@ mapRefs.VettoPrompt.Triggered:Connect(function(player: Player)
 	teleportPlayer(player, getActiveZoneEntryPos(3))
 
 	if not runState.Active then
-		startRound(3)
+		startRound(3, true)
 	else
 		pushState(player)
 	end
@@ -1136,10 +1811,15 @@ end)
 -- Pasar a la siguiente sala (desde portal o botón en tienda)
 handleNextRoundRequest = function(player: Player)
 	local st = getOrCreateState(player)
-	if not st.InRun or runState.Phase ~= "Shop" then
+	if not st.InRun or (runState.Phase ~= "Shop" and runState.Phase ~= "RoomCleared") then
 		return
 	end
-	startRound(runState.Round + 1)
+	local nextRoom = runState.Round + 1
+	if nextRoom > getTotalRounds() then
+		completeRunVictory()
+		return
+	end
+	startRound(nextRoom)
 end
 
 mapRefs.NextRoundPrompt.Triggered:Connect(handleNextRoundRequest)
@@ -1160,6 +1840,7 @@ leavePreviewRemote.OnServerEvent:Connect(function(player: Player)
 		end
 	end
 	EnemyService.ClearAll()
+	ShopNpcService.Despawn()
 	CombatUtil.ResetArenaBounds()
 	BlackCloverArena.Deactivate()
 	MapBuilder.SetupLighting()
@@ -1170,10 +1851,57 @@ leavePreviewRemote.OnServerEvent:Connect(function(player: Player)
 	runState.ZoneName = ""
 	runState.ActiveZone = nil
 	setNextPortalEnabled(false)
+	mapRefs.RiftPrompt.ObjectText = "Grieta Dimensional"
 	broadcastState()
 end)
 
--- Comprar en la Tienda Entre Salas: Aumentos del héroe, Ítems Anime o mejoras rápidas
+-- Renovar los 4 ítems aleatorios del Mercader Dimensional usando Oro (Reroll)
+rerollShopRemote.OnServerEvent:Connect(function(player: Player)
+	local st = getOrCreateState(player)
+	if not st.InRun or runState.Phase ~= "Shop" then
+		return
+	end
+	local heroState = HeroRuntime.Get(player)
+	local ownedAugs = if heroState then heroState.Augments else {}
+	local offer = ShopNpcService.GetOrCreateOffer(
+		player,
+		st.CharacterId,
+		st.EquippedItems,
+		ownedAugs,
+		st.ExtraLives,
+		st.ExtraLivesBoughtRun
+	)
+	local cost = offer.RerollCost or 35
+	if (offer.RerollsRemaining or 0) <= 0 then
+		pushState(player, { BannerMessage = "No te quedan rerolls en esta tienda." })
+		return
+	end
+	if st.RunGold < cost then
+		pushState(player, { BannerMessage = "Oro insuficiente para hacer reroll." })
+		return
+	end
+	local ok, newOffer, errMsg = ShopNpcService.RerollOffer(
+		player,
+		st.CharacterId,
+		st.EquippedItems,
+		ownedAugs,
+		st.ExtraLives,
+		st.ExtraLivesBoughtRun
+	)
+	if not ok then
+		if errMsg then
+			pushState(player, { BannerMessage = errMsg })
+		end
+		return
+	end
+	st.RunGold -= cost
+	pushState(player, { BannerMessage = "¡Stock del mercader renovado!" })
+	if newOffer then
+		openMerchantShopRemote:FireClient(player, newOffer)
+	end
+end)
+
+-- Comprar al Mercader Dimensional: Vida Extra, Aumento aleatorio del héroe o Ítems Anime sorteados
 buyShopItemRemote.OnServerEvent:Connect(function(player: Player, rawItemId: unknown)
 	if typeof(rawItemId) ~= "string" then
 		return
@@ -1184,8 +1912,40 @@ buyShopItemRemote.OnServerEvent:Connect(function(player: Player, rawItemId: unkn
 		return
 	end
 	local heroState = HeroRuntime.Get(player)
+	local ownedAugs = if heroState then heroState.Augments else {}
+	local offer = ShopNpcService.GetOrCreateOffer(
+		player,
+		st.CharacterId,
+		st.EquippedItems,
+		ownedAugs,
+		st.ExtraLives,
+		st.ExtraLivesBoughtRun
+	)
 
-	-- 1. Aumentos exclusivos del héroe (estilo Dota 2, compra única por run)
+	local canBuy, denyReason = ShopNpcService.CanBuy(player, itemId, st.ExtraLives)
+	if not canBuy then
+		if denyReason then
+			pushState(player, { BannerMessage = denyReason })
+		end
+		return
+	end
+
+	-- 0. Compra de Vida Extra (acumulable hasta MAX_EXTRA_LIVES)
+	if itemId == ShopNpcService.EXTRA_LIFE_ITEM_ID then
+		if st.RunGold < offer.ExtraLifeCost then
+			pushState(player, { BannerMessage = "Oro insuficiente para Vida Extra." })
+			return
+		end
+		st.RunGold -= offer.ExtraLifeCost
+		st.ExtraLives += 1
+		st.ExtraLivesBoughtRun += 1
+		ShopNpcService.MarkPurchased(player, itemId, st.ExtraLives, st.ExtraLivesBoughtRun)
+		applyPlayerCharacterStats(player, false)
+		pushState(player, { BannerMessage = string.format("¡Vida Extra comprada! Total: %d.", st.ExtraLives) })
+		return
+	end
+
+	-- 1. Aumento aleatorio exclusivo del héroe (estilo Dota 2, compra única por run)
 	local augmentDef = Augments.ById[itemId]
 	if augmentDef then
 		if not heroState or augmentDef.CharacterId ~= heroState.CharacterId then
@@ -1196,6 +1956,10 @@ buyShopItemRemote.OnServerEvent:Connect(function(player: Player, rawItemId: unkn
 		end
 		st.RunGold -= augmentDef.ShopCostGold
 		HeroRuntime.GrantAugment(player, itemId)
+		ShopNpcService.MarkPurchased(player, itemId, st.ExtraLives, st.ExtraLivesBoughtRun)
+		if itemId == "Vessel_Endurance" then
+			applyPlayerCharacterStats(player, false)
+		end
 		pushState(player, { BannerMessage = "Aumento adquirido: " .. augmentDef.Name })
 		return
 	end
@@ -1206,13 +1970,20 @@ buyShopItemRemote.OnServerEvent:Connect(function(player: Player, rawItemId: unkn
 		if st.RunGold < animeItem.ShopCostGold then
 			return
 		end
-		-- Evitar comprar dos veces el mismo ítem con habilidad activa (Dash)
-		if animeItem.StatModifiers and animeItem.StatModifiers.GrantsDash and table.find(st.EquippedItems, itemId) then
+		if animeItem.UniquePerRun and table.find(st.EquippedItems, itemId) then
 			return
 		end
 		st.RunGold -= animeItem.ShopCostGold
-		table.insert(st.EquippedItems, itemId)
+		if not animeItem.IsConsumable or animeItem.UniquePerRun then
+			table.insert(st.EquippedItems, itemId)
+		end
+
 		local mods = animeItem.StatModifiers
+		local charDef = Characters[st.CharacterId]
+		local usesMana = charDef ~= nil and AbilityMath.UsesMana(charDef)
+		local healPct = 0
+		local manaPct = 0
+
 		if mods then
 			if mods.DamageMult then
 				st.DamageMult += mods.DamageMult
@@ -1225,38 +1996,106 @@ buyShopItemRemote.OnServerEvent:Connect(function(player: Player, rawItemId: unkn
 			end
 			if mods.MaxHPBonus then
 				st.MaxHPBonus += mods.MaxHPBonus
-				applyPlayerCharacterStats(player, true)
-			else
-				applyPlayerCharacterStats(player, false)
+			end
+			if mods.PhysicalDamageMult then
+				st.PhysicalDamageMult += mods.PhysicalDamageMult
+			end
+			if mods.SpecialDamageMult then
+				st.SpecialDamageMult += mods.SpecialDamageMult
+			end
+			if mods.AttackSpeedBonus then
+				st.AttackSpeedBonus += mods.AttackSpeedBonus
+			end
+			if mods.MaxManaBonus and usesMana then
+				st.MaxManaBonus += mods.MaxManaBonus
+			end
+			if mods.ManaRegenBonus and usesMana then
+				st.ManaRegenBonus += mods.ManaRegenBonus
+			end
+			if mods.NoManaCooldownFallback and not usesMana then
+				st.CooldownMult = math.max(0.35, st.CooldownMult * (1 - mods.NoManaCooldownFallback))
+			end
+			if mods.PhysicalDefenseBonus then
+				st.PhysicalDefenseBonus += mods.PhysicalDefenseBonus
+			end
+			if mods.SpecialDefenseBonus then
+				st.SpecialDefenseBonus += mods.SpecialDefenseBonus
+			end
+			if mods.RoomShieldPercent then
+				st.RoomShieldPercent = math.min(0.60, st.RoomShieldPercent + mods.RoomShieldPercent)
+			end
+			if mods.DodgeChanceBonus then
+				st.DodgeChanceBonus = math.min(0.50, st.DodgeChanceBonus + mods.DodgeChanceBonus)
+			end
+			if mods.HealthRegenFlat then
+				st.HealthRegenFlat += mods.HealthRegenFlat
+			end
+			if mods.CritChance then
+				st.CritChance = math.min(0.75, st.CritChance + mods.CritChance)
+			end
+			if mods.CritDamageBonus then
+				st.CritDamageBonus += mods.CritDamageBonus
+			end
+			if mods.LifestealPercent then
+				st.LifestealPercent = math.min(0.35, st.LifestealPercent + mods.LifestealPercent)
+			end
+			if mods.ExplosiveProcChance then
+				st.ExplosiveProcChance = math.min(0.60, st.ExplosiveProcChance + mods.ExplosiveProcChance)
+			end
+			if mods.ExplosiveRadius then
+				st.ExplosiveRadius = math.max(st.ExplosiveRadius, mods.ExplosiveRadius)
+			end
+			if mods.ExplosiveDamageRatio then
+				st.ExplosiveDamageRatio = math.max(st.ExplosiveDamageRatio, mods.ExplosiveDamageRatio)
+			end
+			if mods.OnHitSlowPercent then
+				st.OnHitSlowPercent = math.max(st.OnHitSlowPercent, mods.OnHitSlowPercent)
+			end
+			if mods.OnHitSlowDuration then
+				st.OnHitSlowDuration = math.max(st.OnHitSlowDuration, mods.OnHitSlowDuration)
+			end
+			if mods.DashDistanceBonusMult then
+				st.DashDistanceBonusMult += mods.DashDistanceBonusMult
+			end
+			if mods.GoldRewardMult then
+				st.GoldRewardMult += mods.GoldRewardMult
+			end
+			if mods.XpRewardMult then
+				st.XpRewardMult += mods.XpRewardMult
+			end
+			if mods.ExtraLives then
+				st.ExtraLives = math.min(ShopNpcService.MAX_EXTRA_LIVES, st.ExtraLives + mods.ExtraLives)
+			end
+			if mods.NextRoomDamageBonus then
+				st.PendingRoomDamageBonus += mods.NextRoomDamageBonus
+			end
+			if mods.NextRoomAttackSpeedBonus then
+				st.PendingRoomAttackSpeedBonus += mods.NextRoomAttackSpeedBonus
+			end
+			if mods.InstantHealPercent then
+				healPct = mods.InstantHealPercent
+			end
+			if mods.InstantManaPercent then
+				manaPct = mods.InstantManaPercent
 			end
 		end
-		pushState(player, { BannerMessage = "Ítem equipado: " .. animeItem.Name })
-		return
-	end
 
-	-- 3. Mejoras generales de Config.ShopItems
-	local chosenItem = nil
-	for _, item in ipairs(Config.ShopItems) do
-		if item.Id == itemId then
-			chosenItem = item
-			break
+		ShopNpcService.MarkPurchased(player, itemId, st.ExtraLives, st.ExtraLivesBoughtRun)
+		applyPlayerCharacterStats(player, healPct >= 1.0)
+
+		if healPct > 0 and healPct < 1.0 then
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 then
+				hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * healPct)
+			end
 		end
-	end
-	if not chosenItem or st.RunGold < chosenItem.Cost then
+		if manaPct > 0 and heroState and usesMana then
+			HeroRuntime.RestoreMana(heroState, HeroRuntime.GetMaxMana(heroState) * manaPct)
+		end
+
+		pushState(player, { BannerMessage = "Comprado: " .. animeItem.Name })
 		return
 	end
-
-	st.RunGold -= chosenItem.Cost
-	if chosenItem.Type == "DamageMult" then
-		st.DamageMult += chosenItem.Value
-	elseif chosenItem.Type == "CooldownMult" then
-		st.CooldownMult = math.max(0.35, st.CooldownMult * (1 - chosenItem.Value))
-	elseif chosenItem.Type == "HealAndMaxHP" then
-		st.MaxHPBonus += chosenItem.Value
-		applyPlayerCharacterStats(player, true)
-	end
-
-	pushState(player, { BannerMessage = "Comprado: " .. chosenItem.Name })
 end)
 
 -- Recepción de intenciones de combate: Habilidades / Ataque Básico / ItemDash
@@ -1273,11 +2112,12 @@ castAbilityRemote.OnServerEvent:Connect(function(player: Player, rawSlot: unknow
 			return
 		end
 		local flatDir = Vector3.new(aimPoint.X - root.Position.X, 0, aimPoint.Z - root.Position.Z)
-		if CombatService.TryExecuteItemDash(player, st.EquippedItems, flatDir) then
+		local didDash, dashDist = CombatService.TryExecuteItemDash(player, st.EquippedItems, flatDir)
+		if didDash then
 			abilityEffectRemote:FireAllClients("Dash", {
 				Origin = root.Position,
 				Direction = flatDir.Unit,
-				Distance = 22,
+				Distance = dashDist,
 			})
 		end
 		return
@@ -1386,6 +2226,8 @@ for _, existingPlayer in ipairs(Players:GetPlayers()) do
 end
 
 Players.PlayerRemoving:Connect(function(player: Player)
+	pendingRiftPlayers[player] = nil
+	ShopNpcService.ClearPlayer(player)
 	if isInRun(player) then
 		endRunDefeat(player, true)
 	else

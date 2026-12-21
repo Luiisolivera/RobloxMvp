@@ -87,3 +87,61 @@ Todos los personajes pueden comprar objetos universales inspirados en distintos 
   1. **Soporte Multiplataforma completo:** Controles táctiles adaptativos para Móvil y soporte nativo de Gamepad para Consola.
   2. **Mazmorras Multi-Sala conectadas:** Generación procedural de grafos de habitaciones (salas de combate, sala de tesoro, altar de evento, tienda y sala del jefe) al estilo *Soul Knight*.
   3. **Nuevos Universos:** Expansión a universos adicionales (ej. *Naruto* con Zetsus / Ninjas del Sonido, *Shingeki no Kyojin*, *Bleach*, *One Piece*).
+
+---
+
+## 7. Modo Roguelike Oficial (9 Salas, Dominio, Vidas y Economía Regulada)
+
+Especificación de diseño y balance implementada en `src/shared/Configs/RoguelikeConfig.luau`.
+
+### 7.1 Estructura de la Run (9 Salas)
+- **Tiempos límite:** `2 minutos` (`120 s`) en salas de combate normales y `5 minutos` (`300 s`) en salas de Minijefes y Jefe Final.
+- **Presupuesto por oleadas:** Las cantidades `20 / 40 / 60 / 80 × Jugador` representan el total de enemigos de la sala, manteniendo un tope simultáneo activo (`20` enemigos máximo en pantalla) para preservar rendimiento y legibilidad en co-op.
+- **Regla anti-farm de economía:** Los refuerzos invocados por Minijefes (cada `-15% HP`) **no otorgan Oro ni Puntos de Dominio**. El Oro por sala proviene de un presupuesto regulado + bono por Dominio + bono por misión secundaria.
+
+| Sala | Tipo y Composición | Tiempo | Meta Puntos (S) | Oro Base | Bono Dominio *(C/B/A/S)* | Bono Misión | Total Oro posible |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **1** | Combate (`20×J`: 15 melee, 5 distancia) | `2:00` | `1,000` | `70` | `+0 / +15 / +30 / +50` | `+30` | `70 – 150` |
+| **2** | Combate (`40×J`: 20T, 10D, 5F, 5M) | `2:00` | `1,000` | `90` | `+0 / +20 / +40 / +60` | `+35` | `90 – 185` |
+| **3** | **Tienda 1** | `60 s` co-op | — | — | — | — | *Llegada: `160–305`* |
+| **4** | **Minijefe 1** (spawns cada `-15% HP`) | `5:00` | `2,000` | `120` | `+0 / +25 / +50 / +80` | — | `120 – 200` |
+| **5** | Combate (`60×J`: 30T, 15D, 8F, 7M + **1 Élite**) | `2:00` | `1,000` | `100` | `+0 / +20 / +40 / +65` | — | `100 – 165` |
+| **6** | Combate (`80×J`: 20T, 20D, 20F, 20M + **3 Élites**) | `2:00` | `1,000` | `120` | `+0 / +25 / +50 / +80` | — | `120 – 200` |
+| **7** | **Minijefe 2** (`-15% HP` spawns + Fase 2 al `50%` + Aura) | `5:00` | `2,000` | `150` | `+0 / +30 / +60 / +95` | — | `150 – 245` |
+| **8** | **Tienda 2** (Aumentos, Legendarios, efectos negativos) | `75 s` co-op | — | — | — | — | *Ganado S4–7: `490–810`* |
+| **9** | **Boss Final** (`100% / 50% / 25%` + Aura de Batalla) | `5:00` | `2,000` | — | **Fragmentos Dimensionales** | — | *Premio final* |
+
+*(Abreviaturas: `T` = Tanque Melee, `D` = DPS Melee, `F` = Distancia Físico, `M` = Distancia Mágico).*
+
+### 7.2 Las 4 Dificultades
+
+| Parámetro | Normal *(Grieta Estable)* | Difícil *(Fractura Activa)* | Caos *(Colapso)* | Dimensión Rota *(Pesadilla)* |
+| :--- | :---: | :---: | :---: | :---: |
+| **Vidas iniciales (Máx.)** | `3` (4) | `2` (3) | `2` (3) | `1` (2) |
+| **HP / Daño enemigos** | `1.0×` / `1.0×` | `1.30×` / `1.20×` | `1.65×` / `1.45×` | `2.10×` / `1.75×` |
+| **Prob. Misión Élite (S1–S2)** | `15%` | `30%` | `50%` | `75%` |
+| **Auras en Élites (S5 / S6)** | `0` / `1` | `1` / `1` | `1` / `2` | `2` / `2` |
+| **Prob. Efectos Negativos (T1 / T2)** | `0%` / `15%` | `25%` / `45%` | `45%` / `70%` | `65%` / `90%` |
+| **Prob. Legendario en Tienda 2** | `20%` | `40%` | `65%` | `100%` |
+| **Penalización al `0:00`** | Frenesí `+15%` | Frenesí `+25%`, sin A/S | Frenesí `+30%`, `-3% HP/s` | `-1 Vida` + `-5% HP/s` |
+| **Multiplicador de Fragmentos** | `1.0×` | `1.4×` | `1.9×` | `2.6×` |
+
+### 7.3 Dominio de Sala (Puntos y Recompensas)
+- **Umbrales de Dominio:** **C** (`< 50%`), **B** (`50%–79%`), **A** (`80%–99%`), **S** (`100%+`).
+- **Cálculo en Salas Normales (`1,000 pts`):** Limpiar sala (`+500`), tiempo sobrante (`+5 pts/s`), sin perder vidas (`+200`; `-150` por vida perdida), misión secundaria / racha (`+150`).
+- **Cálculo en Salas de Jefes (`2,000 pts`):** Derrotar jefe (`+1,000`), tiempo sobrante (`+4 pts/s`), sin perder vidas (`+400`; `-250` por vida perdida), ruptura rápida de fases (`+200`).
+- **Recompensas inmediatas:** Además del bono de Oro, **C** entrega 1 mejora común; **B** permite elegir 1 de 3 mejoras (Común/Rara); **A** 1 de 3 (Rara/Épica) + Fragmentos extra; **S** entrega un **Cofre de Dominio** (Aumento, ítem raro o descuento en tienda) + máximo de Fragmentos.
+
+### 7.4 Sistema de Vidas y Precios Regulados de Tienda
+- **Al llegar a 0 HP con vidas > 0:** Consume 1 vida, resta puntos al Dominio de la sala y revive tras `1.5 s` con `2.5 s` de invulnerabilidad + onda de empuje y `85%` de vida.
+- **Al llegar a 0 Vidas:** Fin de run en solitario; en co-op pasa a espectador hasta ser rescatado en Tienda o revivido con `1 Vida` al vencer un Minijefe.
+
+| Producto | Tienda 1 (Sala 3) | Tienda 2 (Sala 8) | Notas |
+| :--- | :---: | :---: | :--- |
+| **Ítem Común / Raro / Épico** | `60 / 80 / 120 Oro` | `65 / 85 / 125 Oro` | Versión corrupta (efecto negativo): `-25%` precio |
+| **Ítem Legendario** | — | `220 Oro` *(Corrupto: `155`)* | Exclusivo Tienda 2 |
+| **Aumento de Héroe** | `110 – 140 Oro` | `135 – 160 Oro` | Según catálogo de `Augments.luau` |
+| **Núcleo Vital (`+1 Vida`)** | `130 Oro` | `220 Oro` | Máx. 1 por jugador por tienda |
+| **Pacto de Sangre (`+1 Vida` corrupta)** | `75 Oro` | `120 Oro` | Aplica maldición (`-12% HP máx.` o `-10% Daño`) |
+| **Sello de Rescate (Co-op)** | `140 Oro` | `200 Oro` | Revive con `1 Vida` a un aliado en `0 Vidas` |
+| **Reroll de Tienda** | `35 Oro` | `60 Oro` | Máx. 2 por tienda |

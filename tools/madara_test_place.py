@@ -56,4 +56,4 @@ print("Inspección",f:GetAttribute("Selected"),#md:GetChildren(),md:GetExtentsSi
     elif obj.get('class')=='LocalScript' and obj.findtext('Properties/string[@name="Name"]')!='MadaraGallery':
         prop=obj.find('Properties/bool[@name="Disabled"]')
         if prop!=None:prop.text='true'
-tree.write(base/'art/Personajes/Madara/Fase3/MadaraStudio.rbxlx',encoding='utf-8')
+tree.write(base/'art/Bosses/Madara/Fase3/MadaraStudio.rbxlx',encoding='utf-8')
