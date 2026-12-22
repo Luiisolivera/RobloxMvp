@@ -2363,7 +2363,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 					then "Ir a la sala del minijefe  →"
 					elseif round >= antechambers
 					then (if currentUniverseId == "Naruto"
-						then "Entrar al Cráter de Pain  →"
+						then "Entrar a la Sala del Jefe  →"
 						else "Entrar a la Sala del JEFE FINAL  →")
 					elseif currentUniverseId == "Naruto"
 					then string.format("Cruzar puerta → Cámara %d  →", round + 1)
@@ -2405,10 +2405,17 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				progressFill.Size = UDim2.fromScale(1, 1)
 				progressText.Text = "Recompensa recibida"
 			elseif phase == "AwaitingMiniBoss" then
-				phaseLabel.Text = "RONDA 3 — Sala del minijefe"
+				local zoneTitle = if typeof(state.ZoneName) == "string" and state.ZoneName ~= ""
+					then (state.ZoneName :: string)
+					else string.format("RONDA %d — Sala del minijefe", round)
+				phaseLabel.Text = if currentUniverseId == "Naruto"
+					then zoneTitle
+					else "RONDA 3 — Sala del minijefe"
 				progressFill.BackgroundColor3 = T.AccentPrimary
 				progressFill.Size = UDim2.fromScale(0, 1)
-				progressText.Text = "Encuentro pendiente de diseño"
+				progressText.Text = if currentUniverseId == "Naruto"
+					then "Sala vacía — Portal sellado hasta derrotar al jefe/minijefe"
+					else "Encuentro pendiente de diseño"
 			elseif phase == "Boss" then
 				phaseLabel.Text = tostring(state.BossName or "JEFE")
 				local maxHp = math.max(1, state.BossMaxHealth or 1)

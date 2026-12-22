@@ -1,0 +1,42 @@
+{
+  "name": "GaaraStage_Preview",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": { "StreamingEnabled": false }
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": {
+        "$className": "Folder",
+        "Types": { "$path": "../../src/shared/Types.luau" }
+      },
+      "Assets": {
+        "$className": "Folder",
+        "NarutoPropMeshes": { "$path": "../../art/Naruto/NarutoPropMeshes.rbxmx" }
+      },
+      "GaaraPreviewAction": { "$className": "RemoteEvent" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Preview": { "$path": "Preview.server.luau" },
+      "Maps": {
+        "$className": "Folder",
+        "Gaara": {
+          "$className": "Folder",
+          "GaaraLayout": { "$path": "../../src/server/Maps/Gaara/GaaraLayout.luau" },
+          "GaaraProps": { "$path": "../../src/server/Maps/Gaara/GaaraProps.luau" },
+          "GaaraStage": { "$path": "../../src/server/Maps/Gaara/GaaraStage.luau" }
+        }
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "GaaraPreviewClient": { "$path": "Preview.client.luau" }
+      }
+    }
+  }
+}

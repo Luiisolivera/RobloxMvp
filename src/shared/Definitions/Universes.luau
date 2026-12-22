@@ -48,15 +48,15 @@ local Universes: { [Types.UniverseId]: Types.UniverseThemeDef } = {
 
 	Naruto = {
 		Id = "Naruto",
-		DisplayName = "Valle del Chakra (Naruto)",
-		Description = "Cámaras ninja con puertas selladas, eventos y el Cráter de Pain.",
+		DisplayName = "Arco Ninja (Naruto)",
+		Description = "9 mapas enlazados por portales: Zabuza → Kimimaro → Gaara → Deidara → Hidan/Kakuzu → Pain → Kabuto → Obito → Madara.",
 		FloorColor = Color3.fromRGB(58, 52, 42),
 		AccentNeonColor = Color3.fromRGB(255, 145, 35),
 		PillarColor = Color3.fromRGB(78, 68, 56),
 		FogColor = Color3.fromRGB(38, 28, 20),
-		TotalRounds = 14,
-		MiniBossRounds = { 8 },
-		FinalBossRound = 14,
+		TotalRounds = 5,
+		MiniBossRounds = {},
+		FinalBossRound = 5,
 	},
 }
 

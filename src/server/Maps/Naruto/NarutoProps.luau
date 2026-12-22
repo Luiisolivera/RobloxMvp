@@ -2963,12 +2963,31 @@ function NarutoProps.HokageMountain(cf: CFrame): Model?
 	return finalizeModel("HokageMountain", { mtn }, cf)
 end
 
--- Clona una plantilla 3D PBR desde ReplicatedStorage.Assets.NarutoPropMeshes (mapa de Acevedo)
+local MESH_VISUAL_FIX: { [string]: { ScaleMult: number, SinkRatio: number } } = {
+	["01_rift_portal_arch"] = { ScaleMult = 8.5, SinkRatio = 0.44 },
+	["12_ruined_stone_wall_straight"] = { ScaleMult = 3.2, SinkRatio = 0.35 },
+	["19_stone_arch_broken"] = { ScaleMult = 3.6, SinkRatio = 0.37 },
+	["20_broken_column"] = { ScaleMult = 3.4, SinkRatio = 0.36 },
+	["21_stylized_tree"] = { ScaleMult = 8.5, SinkRatio = 0.44 },
+	["25_stylized_rock"] = { ScaleMult = 3.0, SinkRatio = 0.34 },
+	["27_rubble_pile"] = { ScaleMult = 3.0, SinkRatio = 0.34 },
+	["35_crater_impact_rock_base"] = { ScaleMult = 3.6, SinkRatio = 0.36 },
+	["39_torii_gate"] = { ScaleMult = 4.6, SinkRatio = 0.40 },
+	["40_stone_shrine_statue"] = { ScaleMult = 4.2, SinkRatio = 0.38 },
+	["41_boss_runic_pedestal"] = { ScaleMult = 3.6, SinkRatio = 0.36 },
+	["43_stone_lantern_toro"] = { ScaleMult = 4.5, SinkRatio = 0.39 },
+	["44_broken_runic_monolith"] = { ScaleMult = 3.8, SinkRatio = 0.37 },
+	["47_stone_brazier"] = { ScaleMult = 3.6, SinkRatio = 0.36 },
+	["52_mossy_rock"] = { ScaleMult = 2.8, SinkRatio = 0.34 },
+}
+
+-- Clona una plantilla 3D PBR desde ReplicatedStorage.Assets.NarutoPropMeshes con compensación MESH_VISUAL_FIX
 function NarutoProps.PropMesh(
 	templateName: string,
 	targetCf: CFrame,
 	targetHeight: number,
-	targetMaxWidth: number?
+	targetMaxWidth: number?,
+	collidable: boolean?
 ): Model?
 	if not NarutoLayout.USE_BLENDER_LANDMARKS then
 		return nil
@@ -2980,28 +2999,32 @@ function NarutoProps.PropMesh(
 		return nil
 	end
 
+	local fix = MESH_VISUAL_FIX[templateName]
+	local visualMult = if fix then fix.ScaleMult else 1
+	local sinkRatio = if fix then fix.SinkRatio else 0
+
 	local clone = template:Clone()
 	for _, desc in ipairs(clone:GetDescendants()) do
 		if desc:IsA("BasePart") then
 			desc.Anchored = true
-			desc.CanCollide = false
+			desc.CanCollide = (collidable == true)
 			desc.CanTouch = false
 			desc.CanQuery = false
 		end
 	end
 
 	local _, bbSize = clone:GetBoundingBox()
-	local scale = targetHeight / math.max(1, bbSize.Y)
+	local scale = (targetHeight / math.max(1, bbSize.Y)) * visualMult
 	if targetMaxWidth then
 		local maxHoriz = math.max(bbSize.X, bbSize.Z)
-		if maxHoriz * scale > targetMaxWidth then
-			scale = targetMaxWidth / math.max(1, maxHoriz)
+		if (maxHoriz * scale) / visualMult > targetMaxWidth then
+			scale = (targetMaxWidth / math.max(1, maxHoriz)) * visualMult
 		end
 	end
 	clone:ScaleTo(scale)
 
 	local newBbCf, newBbSize = clone:GetBoundingBox()
-	clone.WorldPivot = CFrame.new(newBbCf.Position - Vector3.new(0, newBbSize.Y * 0.5, 0))
+	clone.WorldPivot = CFrame.new(newBbCf.Position - Vector3.new(0, newBbSize.Y * (0.5 - sinkRatio), 0))
 	clone:PivotTo(targetCf)
 	return clone
 end
@@ -3128,44 +3151,50 @@ function NarutoProps.ChamberSealGate(cf: CFrame, opts: SealGateOptions?): Model
 	end
 
 	-- 1. Pilares laterales con zócalo de piedra, herrajes y faroles/braceros
+	-- Si se usa el mesh 3D KonohaGateMesh, omitimos la estructura procedural interna para evitar doble puerta superpuesta.
 	for _, sx in ipairs({ -pillarX, pillarX }) do
-		local plinthLower = makePart("Part", Vector3.new(5.6, 2.2, 5.6), cf * CFrame.new(sx, 1.1, 0), {
-			Name = "GatePlinthLower",
-			Material = Enum.Material.Cobblestone,
-			Color = if theme.IsBoss then Palette.BlackSteel else Palette.StoneShadow,
-		})
-		local plinthUpper = makePart("Part", Vector3.new(4.8, 1.6, 4.8), cf * CFrame.new(sx, 3.0, 0), {
-			Name = "GatePlinthUpper",
-			Material = Enum.Material.Cobblestone,
-			Color = if theme.IsBoss then Color3.fromRGB(72, 66, 78) else Palette.StoneBright,
-		})
-		local pillar = makePart("Part", Vector3.new(3.8, doorH + 6, 3.8), cf * CFrame.new(sx, (doorH + 6) * 0.5, 0), {
-			Name = "GatePillar",
-			Material = if theme.IsTorii then Enum.Material.SmoothPlastic else Enum.Material.Wood,
-			Color = theme.Pillar,
-		})
-		table.insert(parts, plinthLower)
-		table.insert(parts, plinthUpper)
-		table.insert(parts, pillar)
-
-		for _, bandY in ipairs({ 5.0, doorH * 0.55, doorH - 1.5 }) do
-			local band = makePart("Part", Vector3.new(4.25, 0.65, 4.25), cf * CFrame.new(sx, bandY, 0), {
-				Name = "GateIronBand",
-				Material = Enum.Material.Metal,
-				Color = if theme.IsBoss then Palette.AkatsukiCrimson else Palette.BlackSteel,
+		if not mainGateMesh then
+			local plinthLower = makePart("Part", Vector3.new(5.6, 2.2, 5.6), cf * CFrame.new(sx, 1.1, 0), {
+				Name = "GatePlinthLower",
+				Material = Enum.Material.Cobblestone,
+				Color = if theme.IsBoss then Palette.BlackSteel else Palette.StoneShadow,
 			})
-			markDecorative(band, false)
-			table.insert(parts, band)
+			local plinthUpper = makePart("Part", Vector3.new(4.8, 1.6, 4.8), cf * CFrame.new(sx, 3.0, 0), {
+				Name = "GatePlinthUpper",
+				Material = Enum.Material.Cobblestone,
+				Color = if theme.IsBoss then Color3.fromRGB(72, 66, 78) else Palette.StoneBright,
+			})
+			local pillar = makePart("Part", Vector3.new(3.8, doorH + 6, 3.8), cf * CFrame.new(sx, (doorH + 6) * 0.5, 0), {
+				Name = "GatePillar",
+				Material = if theme.IsTorii then Enum.Material.SmoothPlastic else Enum.Material.Wood,
+				Color = theme.Pillar,
+			})
+			table.insert(parts, plinthLower)
+			table.insert(parts, plinthUpper)
+			table.insert(parts, pillar)
+
+			for _, bandY in ipairs({ 5.0, doorH * 0.55, doorH - 1.5 }) do
+				local band = makePart("Part", Vector3.new(4.25, 0.65, 4.25), cf * CFrame.new(sx, bandY, 0), {
+					Name = "GateIronBand",
+					Material = Enum.Material.Metal,
+					Color = if theme.IsBoss then Palette.AkatsukiCrimson else Palette.BlackSteel,
+				})
+				markDecorative(band, false)
+				table.insert(parts, band)
+			end
 		end
 
 		-- Farol frontal (hacia +Z local = mirando hacia la cámara que acaba de jugarse)
-		local arm = makePart("Part", Vector3.new(0.45, 0.45, 2.4), cf * CFrame.new(sx, doorH * 0.62, 2.6), {
+		local lanternColor = if locked then Palette.SealSealed else theme.Accent
+		local lanternX = if mainGateMesh then (if sx < 0 then -(halfOpen + 2.4) else (halfOpen + 2.4)) else sx
+		local lanternY = if mainGateMesh then 14.5 else (doorH * 0.62)
+		local lanternZ = if mainGateMesh then 4.6 else 3.4
+		local arm = makePart("Part", Vector3.new(0.45, 0.45, 2.4), cf * CFrame.new(lanternX, lanternY, lanternZ - 0.8), {
 			Name = "LanternArm",
 			Material = Enum.Material.Metal,
 			Color = Palette.BlackSteel,
 		})
-		local lanternColor = if locked then Palette.SealSealed else theme.Accent
-		local lantern = makePart("Part", Vector3.new(1.6, 2.1, 1.6), cf * CFrame.new(sx, doorH * 0.62 - 1.3, 3.4), {
+		local lantern = makePart("Part", Vector3.new(1.6, 2.1, 1.6), cf * CFrame.new(lanternX, lanternY - 1.3, lanternZ), {
 			Name = "SealLantern",
 			Material = Enum.Material.Neon,
 			Color = lanternColor,
@@ -3183,40 +3212,43 @@ function NarutoProps.ChamberSealGate(cf: CFrame, opts: SealGateOptions?): Model
 	end
 
 	-- 2. Dintel doble estilo Torii / Konoha con placa central e insignia del universo
-	local lowerBeam = makePart("Part", Vector3.new(openingW + 12, 2.6, 4.6), cf * CFrame.new(0, headerY, 0), {
-		Name = "GateLowerBeam",
-		Material = if theme.IsTorii then Enum.Material.SmoothPlastic else Enum.Material.Wood,
-		Color = theme.Pillar,
-	})
-	local headerPanel = makePart("Part", Vector3.new(openingW + 8, 2.2, 3.4), cf * CFrame.new(0, headerY + 2.2, 0), {
-		Name = "GateHeaderPanel",
-		Material = Enum.Material.SmoothPlastic,
-		Color = if theme.IsBoss then Color3.fromRGB(36, 32, 42) else Palette.StuccoLight,
-	})
-	local upperBeam = makePart("Part", Vector3.new(openingW + 18, 2.4, 5.2), cf * CFrame.new(0, headerY + 4.0, 0), {
-		Name = "GateUpperBeam",
-		Material = if theme.IsTorii then Enum.Material.SmoothPlastic else Enum.Material.Wood,
-		Color = theme.Roof,
-	})
-	local plaque = makePart("Part", Vector3.new(11.5, 2.8, 0.7), cf * CFrame.new(0, headerY + 1.4, 2.3), {
-		Name = "GatePlaque",
-		Material = Enum.Material.Wood,
-		Color = if theme.IsBoss then Palette.BlackSteel else Palette.WoodDark,
-	})
-	local crest = makePart("Part", Vector3.new(3.2, 3.2, 0.8), cf * CFrame.new(0, headerY + 4.2, 2.75), {
+	local crest = makePart("Part", Vector3.new(3.2, 3.2, 0.8), cf * CFrame.new(0, if mainGateMesh then (headerY + 19) else (headerY + 4.2), 2.75), {
 		Name = "GateCrestOrb",
 		Shape = Enum.PartType.Cylinder,
 		Material = Enum.Material.Neon,
 		Color = if locked then Palette.SealSealed else theme.Accent,
+		Transparency = if mainGateMesh then 1 else 0,
 	})
 	crest.CFrame = crest.CFrame * CFrame.Angles(0, math.rad(90), 0)
-	markDecorative(headerPanel, true)
-	markDecorative(plaque, false)
 	markDecorative(crest, false)
-	table.insert(parts, lowerBeam)
-	table.insert(parts, headerPanel)
-	table.insert(parts, upperBeam)
-	table.insert(parts, plaque)
+	if not mainGateMesh then
+		local lowerBeam = makePart("Part", Vector3.new(openingW + 12, 2.6, 4.6), cf * CFrame.new(0, headerY, 0), {
+			Name = "GateLowerBeam",
+			Material = if theme.IsTorii then Enum.Material.SmoothPlastic else Enum.Material.Wood,
+			Color = theme.Pillar,
+		})
+		local headerPanel = makePart("Part", Vector3.new(openingW + 8, 2.2, 3.4), cf * CFrame.new(0, headerY + 2.2, 0), {
+			Name = "GateHeaderPanel",
+			Material = Enum.Material.SmoothPlastic,
+			Color = if theme.IsBoss then Color3.fromRGB(36, 32, 42) else Palette.StuccoLight,
+		})
+		local upperBeam = makePart("Part", Vector3.new(openingW + 18, 2.4, 5.2), cf * CFrame.new(0, headerY + 4.0, 0), {
+			Name = "GateUpperBeam",
+			Material = if theme.IsTorii then Enum.Material.SmoothPlastic else Enum.Material.Wood,
+			Color = theme.Roof,
+		})
+		local plaque = makePart("Part", Vector3.new(11.5, 2.8, 0.7), cf * CFrame.new(0, headerY + 1.4, 2.3), {
+			Name = "GatePlaque",
+			Material = Enum.Material.Wood,
+			Color = if theme.IsBoss then Palette.BlackSteel else Palette.WoodDark,
+		})
+		markDecorative(headerPanel, true)
+		markDecorative(plaque, false)
+		table.insert(parts, lowerBeam)
+		table.insert(parts, headerPanel)
+		table.insert(parts, upperBeam)
+		table.insert(parts, plaque)
+	end
 	table.insert(parts, crest)
 
 	-- Tejadillo inclinado con puntas elevadas (estética japonesa de Konoha; se omite si ya está el mesh 3D)
@@ -3406,6 +3438,166 @@ function NarutoProps.ChamberSealGate(cf: CFrame, opts: SealGateOptions?): Model
 	model:SetAttribute("GateStyle", style)
 	model:SetAttribute("Locked", locked)
 	return model
+end
+
+export type PortalOptions = {
+	TargetLabel: string?,
+	SubLabel: string?,
+	Active: boolean?,
+	ArchHeight: number?,
+}
+
+-- Portal 3D de Hunyuan (01_rift_portal_arch) detrás de Boss Pain hacia la Cueva del Sabio (Kabuto).
+-- Flanqueado por varillas receptoras oscuras de Pain y sin usar 03_next_round_portal_pedestal.
+function NarutoProps.KabutoExitPortal(cf: CFrame, opts: PortalOptions?): Model
+	local active = (opts ~= nil and opts.Active == true)
+	local archH = (opts and opts.ArchHeight) or 38
+	local targetLabel = (opts and opts.TargetLabel) or "CUEVA DEL SABIO · KABUTO"
+	local subLabel = (opts and opts.SubLabel) or (if active then "PORTAL ACTIVO — Entra para avanzar" else "SELLADO — Derrota a Pain")
+
+	local parts: { Instance } = {}
+
+	-- Escalones limpios de piedra agrietada (sin 03_next_round_portal_pedestal)
+	table.insert(parts, makePart("Part", Vector3.new(44, 1.6, 17), cf * CFrame.new(0, 0.8, 0), {
+		Name = "PortalStepBaseLower",
+		Material = Enum.Material.Cobblestone,
+		Color = Palette.StoneShadow,
+	}))
+	table.insert(parts, makePart("Part", Vector3.new(36, 1.4, 13), cf * CFrame.new(0, 2.1, 0), {
+		Name = "PortalStepBaseUpper",
+		Material = Enum.Material.Concrete,
+		Color = Palette.StoneMid,
+	}))
+
+	local archMesh = NarutoProps.PropMesh("01_rift_portal_arch", cf * CFrame.new(0, 1.6, 0), archH, 44, false)
+	if archMesh then
+		archMesh.Name = "HunyuanPortalArch"
+		table.insert(parts, archMesh)
+	end
+
+	-- Varillas negras receptoras de chakra de Pain flanqueando el portal
+	for _, side in ipairs({ -1, 1 }) do
+		for rIdx, spec in ipairs({ { X = 23, H = 26, Tilt = 14 }, { X = 28, H = 19, Tilt = 22 } }) do
+			local rod = makePart("Part", Vector3.new(spec.H, 1.2, 1.2), cf * CFrame.new(side * spec.X, spec.H * 0.44, -2) * CFrame.Angles(0, 0, math.rad(90 + side * -spec.Tilt)), {
+				Name = "PainPortalRod_" .. tostring(rIdx) .. (if side == -1 then "L" else "R"),
+				Shape = Enum.PartType.Cylinder,
+				Material = Enum.Material.Metal,
+				Color = Palette.BlackSteel,
+			})
+			markDecorative(rod, true)
+			table.insert(parts, rod)
+		end
+	end
+
+	local coreCenter = cf * CFrame.new(0, archH * 0.43 + 1.4, 0)
+	local portalCore = makePart("Part", Vector3.new(1.6, 21.5, 21.5), coreCenter * CFrame.Angles(0, math.rad(90), 0), {
+		Name = "PortalCore",
+		Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Neon,
+		Color = if active then Palette.PortalDeep else Palette.PortalDormant,
+		Transparency = if active then 0.18 else 0.86,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+
+	local coreLight = Instance.new("PointLight")
+	coreLight.Name = "PortalLight"
+	coreLight.Color = Palette.PortalEmerald
+	coreLight.Brightness = if active then 5.0 else 0
+	coreLight.Range = 54
+	coreLight.Enabled = active
+	coreLight.Parent = portalCore
+
+	local vortexParticles = Instance.new("ParticleEmitter")
+	vortexParticles.Name = "PortalVortexParticles"
+	vortexParticles.Color = ColorSequence.new(Palette.PortalEmerald, Palette.RinneganViolet)
+	vortexParticles.LightEmission = 0.88
+	vortexParticles.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.8),
+		NumberSequenceKeypoint.new(0.5, 1.0),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	vortexParticles.Lifetime = NumberRange.new(0.8, 1.6)
+	vortexParticles.Rate = if active then 50 else 0
+	vortexParticles.Speed = NumberRange.new(4, 10)
+	vortexParticles.SpreadAngle = Vector2.new(180, 180)
+	vortexParticles.Parent = portalCore
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "KabutoPortalPrompt"
+	prompt.ActionText = "Cruzar Portal"
+	prompt.ObjectText = targetLabel
+	prompt.HoldDuration = 0.25
+	prompt.MaxActivationDistance = 20
+	prompt.Enabled = active
+	prompt.Parent = portalCore
+	table.insert(parts, portalCore)
+
+	local energyRing = makePart("Part", Vector3.new(2.2, 24.4, 24.4), coreCenter * CFrame.Angles(0, math.rad(90), 0), {
+		Name = "PortalEnergyRing",
+		Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Neon,
+		Color = Palette.RinneganViolet,
+		Transparency = if active then 0.45 else 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	table.insert(parts, energyRing)
+
+	table.insert(parts, makePart("Part", Vector3.new(22, 22, 6), coreCenter, {
+		Name = "KabutoPortalTrigger",
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = active,
+		CastShadow = false,
+	}))
+
+	local signAnchor = makePart("Part", Vector3.new(1, 1, 1), cf * CFrame.new(0, archH + 10.5, 0), {
+		Name = "PortalSignAnchor",
+		Transparency = 1,
+	})
+	markDecorative(signAnchor, false)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "PortalSignGui"
+	gui.Size = UDim2.new(0, 320, 0, 64)
+	gui.MaxDistance = 200
+	gui.AlwaysOnTop = false
+	gui.Parent = signAnchor
+
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Name = "Title"
+	titleLbl.Size = UDim2.new(1, 0, 0.56, 0)
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Font = Enum.Font.GothamBold
+	titleLbl.TextScaled = true
+	titleLbl.TextColor3 = if active then Palette.PortalEmerald else Color3.fromRGB(220, 214, 224)
+	titleLbl.TextStrokeTransparency = 0.2
+	titleLbl.Text = targetLabel
+	titleLbl.Parent = gui
+
+	local statusLbl = Instance.new("TextLabel")
+	statusLbl.Name = "Status"
+	statusLbl.Position = UDim2.fromScale(0, 0.56)
+	statusLbl.Size = UDim2.new(1, 0, 0.44, 0)
+	statusLbl.BackgroundTransparency = 1
+	statusLbl.Font = Enum.Font.GothamMedium
+	statusLbl.TextScaled = true
+	statusLbl.TextColor3 = if active then Palette.RinneganViolet else Color3.fromRGB(255, 146, 118)
+	statusLbl.TextStrokeTransparency = 0.2
+	statusLbl.Text = subLabel
+	statusLbl.Parent = gui
+	table.insert(parts, signAnchor)
+
+	local portalModel = finalizeModel("KabutoExitPortal", parts, cf)
+	portalModel:SetAttribute("Active", active)
+	portalModel:SetAttribute("TargetStage", "Kabuto")
+	portalModel:SetAttribute("PortalMeshName", "01_rift_portal_arch")
+	return portalModel
 end
 
 return NarutoProps

@@ -1,0 +1,19 @@
+{
+  "name": "MadaraStage_Preview",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": { "$className": "Workspace", "$properties": { "StreamingEnabled": false } },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": { "$className": "Folder", "Types": { "$path": "../../src/shared/Types.luau" } },
+      "Assets": { "$className": "Folder", "NarutoPropMeshes": { "$path": "../../art/Naruto/NarutoPropMeshes.rbxmx" } },
+      "MadaraPreviewAction": { "$className": "RemoteEvent" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Preview": { "$path": "Preview.server.luau" },
+      "Maps": { "$className": "Folder", "Madara": { "$className": "Folder", "MadaraLayout": { "$path": "../../src/server/Maps/Madara/MadaraLayout.luau" }, "MadaraProps": { "$path": "../../src/server/Maps/Madara/MadaraProps.luau" }, "MadaraStage": { "$path": "../../src/server/Maps/Madara/MadaraStage.luau" } } }
+    },
+    "StarterPlayer": { "$className": "StarterPlayer", "StarterPlayerScripts": { "$className": "StarterPlayerScripts", "MadaraPreviewClient": { "$path": "Preview.client.luau" } } }
+  }
+}

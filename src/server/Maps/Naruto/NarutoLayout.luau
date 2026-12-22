@@ -44,8 +44,9 @@ NarutoLayout.SEED = 2026
 -- Habilita los hitos y modelos 3D importados del mapa de Acevedo
 NarutoLayout.USE_BLENDER_LANDMARKS = true
 
--- Cantidad total de cámaras del recorrido estilo Hades I (Cámara 14 = Boss Pain)
-NarutoLayout.TOTAL_CHAMBERS = 14
+-- Cantidad total de cámaras del recorrido estándar (4 antecámaras + Cámara 5 = Boss Pain)
+NarutoLayout.TOTAL_CHAMBERS = 5
+NarutoLayout.BOSS_ARENA_RADIUS = 156
 
 -- Paleta de colores inspirada en Konoha, templos shinobi y la invasión de Pain
 NarutoLayout.Palette = {
@@ -99,24 +100,19 @@ NarutoLayout.Palette = {
 	RinneganViolet = Color3.fromRGB(168, 112, 255),
 	AkatsukiCrimson = Color3.fromRGB(215, 38, 56),
 	FountainCyan = Color3.fromRGB(78, 215, 240),
+	-- Portal de salida hacia la Cueva del Sabio Serpiente (Kabuto)
+	PortalEmerald = Color3.fromRGB(86, 242, 212),
+	PortalDeep = Color3.fromRGB(48, 36, 98),
+	PortalDormant = Color3.fromRGB(52, 48, 60),
 }
 
--- Orden de las 14 cámaras jugables (indexado 1..14 por número de cámara)
+-- Orden de las 5 cámaras jugables (4 antecámaras + Cámara 5 = Boss Pain)
 NarutoLayout.ChamberOrder = {
 	"Naruto_Z1",
 	"Naruto_Z2",
 	"Naruto_Z3",
 	"Naruto_Z4",
 	"Naruto_Z5",
-	"Naruto_Z6",
-	"Naruto_Z7",
-	"Naruto_Z8",
-	"Naruto_Z9",
-	"Naruto_Z10",
-	"Naruto_Z11",
-	"Naruto_Z12",
-	"Naruto_Z13",
-	"Naruto_Z14",
 }
 
 -- Orden secuencial completo de cámaras y pasillos de transición con puertas
@@ -125,16 +121,7 @@ NarutoLayout.ZoneOrder = {
 	"Naruto_Z2", "Naruto_C2",
 	"Naruto_Z3", "Naruto_C3",
 	"Naruto_Z4", "Naruto_C4",
-	"Naruto_Z5", "Naruto_C5",
-	"Naruto_Z6", "Naruto_C6",
-	"Naruto_Z7", "Naruto_C7",
-	"Naruto_Z8", "Naruto_C8",
-	"Naruto_Z9", "Naruto_C9",
-	"Naruto_Z10", "Naruto_C10",
-	"Naruto_Z11", "Naruto_C11",
-	"Naruto_Z12", "Naruto_C12",
-	"Naruto_Z13", "Naruto_C13",
-	"Naruto_Z14",
+	"Naruto_Z5",
 }
 
 local function makeChamber(
@@ -191,75 +178,42 @@ local function makeCorridor(index: number, displayName: string, halfWidth: numbe
 	}
 end
 
--- Estructura fiel a Hades I (14 cámaras):
---  1: Combate inicial + primera recompensa
---  2..13: Combates normales mezclados con eventos vacíos (Caronte x2, Sísifo, Fuente, Minijefe) y slot Thanatos (11)
---  14: Cráter del Jefe Final (Boss Pain)
+-- Estructura estándar de 5 cámaras (4 antecámaras amplias + Cámara 5 circular = Boss Pain)
 NarutoLayout.Zones = {
-	Naruto_Z1 = makeChamber(1, "Cámara 1 – Puerta de Konoha", "Combat", 65, 0, 110, "Z1", nil, 24, "Combat", nil, false, true),
-	Naruto_C1 = makeCorridor(1, "Pasillo – Entrada a la Aldea", 12, 110, 150),
+	Naruto_Z1 = makeChamber(1, "Cámara 1 – Puerta de Konoha", "Combat", 84, 0, 156, "Z1", nil, 28, "Combat", nil, false, true),
+	Naruto_C1 = makeCorridor(1, "Pasaje – Entrada a la Aldea", 17, 156, 208),
 
-	Naruto_Z2 = makeChamber(2, "Cámara 2 – Aldea Asediada", "Combat", 70, 150, 280, "Z2", 24, 24, "Combat"),
-	Naruto_C2 = makeCorridor(2, "Pasillo – Sendero del Patio", 12, 280, 320),
+	Naruto_Z2 = makeChamber(2, "Cámara 2 – Aldea Asediada", "Combat", 88, 208, 368, "Z2", 28, 28, "Combat"),
+	Naruto_C2 = makeCorridor(2, "Pasaje – Sendero del Hokage", 17, 368, 420),
 
-	Naruto_Z3 = makeChamber(3, "Cámara 3 – Patio Shinobi", "Combat", 65, 320, 436, "LightCombat", 24, 24, "Sisyphus"),
-	Naruto_C3 = makeCorridor(3, "Pasillo – Camino de Sísifo", 12, 436, 476),
+	Naruto_Z3 = makeChamber(3, "Cámara 3 – Plaza del Hokage", "Combat", 94, 420, 588, "Z3", 28, 28, "Combat"),
+	Naruto_C3 = makeCorridor(3, "Pasaje – Avenida Devastada", 17, 588, 640),
 
-	-- Evento vacío por ahora: Cámara de Sísifo (sin combate)
-	Naruto_Z4 = makeChamber(4, "Cámara 4 – Cámara de Sísifo (Vacía)", "Event", 48, 476, 568, "Event", 24, 24, "Combat", "Sisyphus"),
-	Naruto_C4 = makeCorridor(4, "Pasillo – Avenida del Hokage", 12, 568, 608),
+	Naruto_Z4 = makeChamber(4, "Cámara 4 – Campo Devastado", "Combat", 88, 640, 800, "Z4", 28, 32, "BossPain"),
+	Naruto_C4 = makeCorridor(4, "Pasaje – Borde del Cráter", 20, 800, 864),
 
-	Naruto_Z5 = makeChamber(5, "Cámara 5 – Avenida del Hokage", "Combat", 68, 608, 732, "LightCombat", 24, 24, "CharonShop"),
-	Naruto_C5 = makeCorridor(5, "Pasillo – Callejón del Mercader", 12, 732, 772),
-
-	-- Evento vacío por ahora: Tienda de Caronte (mitad de zona)
-	Naruto_Z6 = makeChamber(6, "Cámara 6 – Tienda de Caronte (Vacía)", "Event", 50, 772, 868, "Event", 24, 24, "Combat", "CharonShop"),
-	Naruto_C6 = makeCorridor(6, "Pasillo – Escalón de la Plaza", 12, 868, 908),
-
-	Naruto_Z7 = makeChamber(7, "Cámara 7 – Plaza del Hokage", "Combat", 75, 908, 1048, "Z3", 24, 24, "MiniBoss"),
-	Naruto_C7 = makeCorridor(7, "Pasillo – Umbral del Minijefe", 12, 1048, 1088),
-
-	-- Evento vacío por ahora: Cámara del Minijefe
-	Naruto_Z8 = makeChamber(8, "Cámara 8 – Minijefe (Vacía)", "Event", 58, 1088, 1200, "Event", 24, 24, "Fountain", "MiniBoss"),
-	Naruto_C8 = makeCorridor(8, "Pasillo – Jardín del Manantial", 12, 1200, 1240),
-
-	-- Evento vacío por ahora: Cámara con fuente de curación
-	Naruto_Z9 = makeChamber(9, "Cámara 9 – Fuente de Curación (Vacía)", "Event", 46, 1240, 1328, "Event", 24, 24, "Combat", "Fountain"),
-	Naruto_C9 = makeCorridor(9, "Pasillo – Puente sobre la Grieta", 12, 1328, 1368),
-
-	Naruto_Z10 = makeChamber(10, "Cámara 10 – Campo Devastado", "Combat", 75, 1368, 1508, "Z4", 24, 26, "Combat"),
-	Naruto_C10 = makeCorridor(10, "Pasillo – Brecha del Distrito", 13, 1508, 1552),
-
-	-- Combate normal que en Hades I admite el reto de Thanatos sin sumar cámara adicional
-	Naruto_Z11 = makeChamber(11, "Cámara 11 – Distrito en Ruinas", "Combat", 68, 1552, 1676, "LightCombat", 26, 26, "Combat", nil, true),
-	Naruto_C11 = makeCorridor(11, "Pasillo – Muralla Norte", 13, 1676, 1720),
-
-	Naruto_Z12 = makeChamber(12, "Cámara 12 – Muralla Quebrada", "Combat", 68, 1720, 1844, "LightCombat", 26, 26, "CharonShop"),
-	Naruto_C12 = makeCorridor(12, "Pasillo – Antesala del Jefe", 13, 1844, 1888),
-
-	-- Evento vacío por ahora: Tienda de Caronte previa al Boss Pain
-	Naruto_Z13 = makeChamber(13, "Cámara 13 – Tienda de Caronte (Vacía)", "Event", 50, 1888, 1984, "Event", 26, 26, "BossPain", "CharonShop"),
-	Naruto_C13 = makeCorridor(13, "Pasillo – Borde del Cráter", 13, 1984, 2040),
-
-	-- Cámara 14: Cráter del Jefe Final — Boss Pain
-	Naruto_Z14 = {
-		Id = "Naruto_Z14",
-		DisplayName = "Cráter de Pain",
+	-- Cámara 5: Cráter ampliado del Jefe Final — Boss Pain (312 Ø) con portal hacia Kabuto
+	Naruto_Z5 = {
+		Id = "Naruto_Z5",
+		DisplayName = "Cámara 5 – Cráter de Pain",
 		ZoneType = "Boss",
 		Shape = "Circle",
-		MinX = -95,
-		MaxX = 95,
-		MinF = 2040,
-		MaxF = 2230,
+		MinX = -NarutoLayout.BOSS_ARENA_RADIUS,
+		MaxX = NarutoLayout.BOSS_ARENA_RADIUS,
+		MinF = 864,
+		MaxF = 864 + NarutoLayout.BOSS_ARENA_RADIUS * 2, -- 1176
 		CenterX = 0,
-		CenterF = 2135,
-		Radius = 95,
-		EntryWidth = 26,
+		CenterF = 864 + NarutoLayout.BOSS_ARENA_RADIUS, -- 1020
+		Radius = NarutoLayout.BOSS_ARENA_RADIUS,
+		EntryWidth = 32,
 		ExitWidth = nil,
-		ChamberNumber = 14,
+		ChamberNumber = 5,
 		VisualPreset = "Z5",
 	},
 } :: { [string]: ZoneDef }
+
+NarutoLayout.BOSS_SPAWN_LOCAL = { X = 0, F = 1036 }
+NarutoLayout.EXIT_PORTAL_LOCAL = { X = 0, F = 1148 }
 
 export type ZoneLightingProfile = {
 	ClockTime: number,
@@ -332,28 +286,19 @@ local LIGHTING_PRESETS: { [string]: ZoneLightingProfile } = {
 NarutoLayout.ZoneLightingProfiles = {
 	Naruto_Z1 = LIGHTING_PRESETS.KonohaWarm,
 	Naruto_Z2 = LIGHTING_PRESETS.VillageBattle,
-	Naruto_Z3 = LIGHTING_PRESETS.VillageBattle,
-	Naruto_Z4 = LIGHTING_PRESETS.EventCalm,
-	Naruto_Z5 = LIGHTING_PRESETS.VillageBattle,
-	Naruto_Z6 = LIGHTING_PRESETS.EventCalm,
-	Naruto_Z7 = LIGHTING_PRESETS.PlazaOvercast,
-	Naruto_Z8 = LIGHTING_PRESETS.PlazaOvercast,
-	Naruto_Z9 = LIGHTING_PRESETS.EventCalm,
-	Naruto_Z10 = LIGHTING_PRESETS.DevastatedDusk,
-	Naruto_Z11 = LIGHTING_PRESETS.DevastatedDusk,
-	Naruto_Z12 = LIGHTING_PRESETS.DevastatedDusk,
-	Naruto_Z13 = LIGHTING_PRESETS.PainCrater,
-	Naruto_Z14 = LIGHTING_PRESETS.PainCrater,
+	Naruto_Z3 = LIGHTING_PRESETS.PlazaOvercast,
+	Naruto_Z4 = LIGHTING_PRESETS.DevastatedDusk,
+	Naruto_Z5 = LIGHTING_PRESETS.PainCrater,
 } :: { [string]: ZoneLightingProfile }
 
 -- Límites totales del Terrain que ocupa el escenario para limpieza segura por bloques
 NarutoLayout.TerrainBounds = {
-	MinX = -320,
-	MaxX = 280,
+	MinX = -340,
+	MaxX = 340,
 	MinY = -40,
 	MaxY = 120,
 	MinF = -180,
-	MaxF = 2360,
+	MaxF = 1360,
 }
 
 -- Convierte coordenadas locales (x derecha, y arriba, f avance) a posición mundial

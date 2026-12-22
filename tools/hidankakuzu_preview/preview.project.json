@@ -1,0 +1,19 @@
+{
+  "name": "HidanKakuzuStage_Preview",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": { "$className": "Workspace", "$properties": { "StreamingEnabled": false } },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": { "$className": "Folder", "Types": { "$path": "../../src/shared/Types.luau" } },
+      "Assets": { "$className": "Folder", "NarutoPropMeshes": { "$path": "../../art/Naruto/NarutoPropMeshes.rbxmx" } },
+      "HidanKakuzuPreviewAction": { "$className": "RemoteEvent" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Preview": { "$path": "Preview.server.luau" },
+      "Maps": { "$className": "Folder", "HidanKakuzu": { "$className": "Folder", "HidanKakuzuLayout": { "$path": "../../src/server/Maps/HidanKakuzu/HidanKakuzuLayout.luau" }, "HidanKakuzuProps": { "$path": "../../src/server/Maps/HidanKakuzu/HidanKakuzuProps.luau" }, "HidanKakuzuStage": { "$path": "../../src/server/Maps/HidanKakuzu/HidanKakuzuStage.luau" } } }
+    },
+    "StarterPlayer": { "$className": "StarterPlayer", "StarterPlayerScripts": { "$className": "StarterPlayerScripts", "HidanKakuzuPreviewClient": { "$path": "Preview.client.luau" } } }
+  }
+}

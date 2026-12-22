@@ -296,11 +296,11 @@ function NarutoStage.BuildTerrain(origin: Vector3?)
 	terrain:SetMaterialColor(Enum.Material.Rock, Palette.Rock)
 	terrain:SetMaterialColor(Enum.Material.Sand, Color3.fromRGB(215, 185, 135))
 
-	-- 1. Base continua de pasto a lo largo de las 14 cámaras (por franjas para no congelar)
+	-- 1. Base continua de pasto a lo largo de las 5 cámaras (por franjas para no congelar)
 	local baseChunk = 340
-	for fStart = -160, 2320, baseChunk do
-		local fEnd = math.min(2320, fStart + baseChunk)
-		fillTerrainBlock(orig, -260, 220, -24, 0, fStart, fEnd, Enum.Material.Grass)
+	for fStart = -160, 1340, baseChunk do
+		local fEnd = math.min(1340, fStart + baseChunk)
+		fillTerrainBlock(orig, -320, 320, -24, 0, fStart, fEnd, Enum.Material.Grass)
 		task.wait()
 	end
 
@@ -332,84 +332,77 @@ function NarutoStage.BuildTerrain(origin: Vector3?)
 
 	-- 3. Terrazas y detalles esculpidos reutilizados en sus cámaras correspondientes
 	local z1 = NarutoLayout.Zones.Naruto_Z1
-	fillTerrainBlock(orig, -65, -49, -4, 0, z1.MinF, z1.MinF + 28, Enum.Material.Grass)
-	fillTerrainBlock(orig, 49, 65, -4, 0, z1.MinF, z1.MinF + 28, Enum.Material.Grass)
-	fillTerrainBlock(orig, -125, -68, 0, 8, -15, z1.MaxF, Enum.Material.Grass)
-	fillTerrainBlock(orig, 68, 125, 0, 8, -15, z1.MaxF, Enum.Material.Grass)
-	fillTerrainBlock(orig, -72, -67, 0, 4, -10, z1.MaxF, Enum.Material.Rock)
-	fillTerrainBlock(orig, 67, 72, 0, 4, -10, z1.MaxF, Enum.Material.Rock)
+	fillTerrainBlock(orig, -150, -88, 0, 8, -20, z1.MaxF, Enum.Material.Grass)
+	fillTerrainBlock(orig, 88, 150, 0, 8, -20, z1.MaxF, Enum.Material.Grass)
+	fillTerrainBlock(orig, -92, -87, 0, 4, -15, z1.MaxF, Enum.Material.Rock)
+	fillTerrainBlock(orig, 87, 92, 0, 4, -15, z1.MaxF, Enum.Material.Rock)
 	task.wait()
 
 	local z2 = NarutoLayout.Zones.Naruto_Z2
-	fillTerrainBlock(orig, -70, -56, -4, 0, z2.MinF, z2.MinF + 28, Enum.Material.Grass)
-	fillTerrainBlock(orig, 56, 70, -4, 0, z2.MinF, z2.MinF + 28, Enum.Material.Grass)
-	terrain:FillBall(NarutoLayout.ToWorld(orig, -15, -2.5, z2.MinF + 35), 4.8, Enum.Material.Air)
+	fillTerrainBlock(orig, -88, -72, -4, 0, z2.MinF, z2.MinF + 28, Enum.Material.Grass)
+	fillTerrainBlock(orig, 72, 88, -4, 0, z2.MinF, z2.MinF + 28, Enum.Material.Grass)
+	terrain:FillBall(NarutoLayout.ToWorld(orig, -18, -2.5, z2.MinF + 38), 4.8, Enum.Material.Air)
 
-	-- 4. Abismo bajo el puente del Pasillo C9 (hacia Campo Devastado - Cámara 10)
-	local c9 = NarutoLayout.Zones.Naruto_C9
-	fillTerrainBlock(orig, -85, 85, -30, -20, c9.MinF - 2, c9.MaxF + 2, Enum.Material.Rock)
-	fillTerrainBlock(orig, -80, -13, -20, 0, c9.MinF + 2, c9.MaxF - 2, Enum.Material.Air)
-	fillTerrainBlock(orig, 13, 80, -20, 0, c9.MinF + 2, c9.MaxF - 2, Enum.Material.Air)
-	task.wait()
-
-	-- 5. Monte Hokage procedural en el flanco -X de Cámara 7 (Plaza del Hokage)
-	local z7 = NarutoLayout.Zones.Naruto_Z7
-	fillTerrainBlock(orig, -260, -180, 0, 34, z7.MinF - 40, z7.MaxF + 40, Enum.Material.Rock)
-	fillTerrainBlock(orig, -254, -190, 34, 66, z7.MinF - 20, z7.MaxF + 20, Enum.Material.Rock)
-	fillTerrainBlock(orig, -246, -198, 66, 92, z7.MinF, z7.MaxF, Enum.Material.Rock)
-	for i = 1, 4 do
-		local faceF = z7.MinF + 18 + (i - 1) * 34
-		terrain:FillBall(NarutoLayout.ToWorld(orig, -188, 54, faceF), 14, Enum.Material.Rock)
-		terrain:FillBall(NarutoLayout.ToWorld(orig, -176, 58, faceF), 7, Enum.Material.Rock)
-		terrain:FillBall(NarutoLayout.ToWorld(orig, -178, 68, faceF), 9, Enum.Material.Rock)
+	-- 4. Monte Hokage procedural solo si no se usa el landmark 3D HokageMountainMesh (evita doble montaña)
+	if not NarutoLayout.USE_BLENDER_LANDMARKS then
+		local z3 = NarutoLayout.Zones.Naruto_Z3
+		fillTerrainBlock(orig, -260, -180, 0, 34, z3.MinF - 40, z3.MaxF + 40, Enum.Material.Rock)
+		fillTerrainBlock(orig, -254, -190, 34, 66, z3.MinF - 20, z3.MaxF + 20, Enum.Material.Rock)
+		fillTerrainBlock(orig, -246, -198, 66, 92, z3.MinF, z3.MaxF, Enum.Material.Rock)
+		for i = 1, 4 do
+			local faceF = z3.MinF + 18 + (i - 1) * 34
+			terrain:FillBall(NarutoLayout.ToWorld(orig, -188, 54, faceF), 14, Enum.Material.Rock)
+			terrain:FillBall(NarutoLayout.ToWorld(orig, -176, 58, faceF), 7, Enum.Material.Rock)
+			terrain:FillBall(NarutoLayout.ToWorld(orig, -178, 68, faceF), 9, Enum.Material.Rock)
+		end
+		task.wait()
 	end
+
+	-- 5. Terrazas rocosas y zanjas de Campo Devastado (Cámara 4)
+	local z4 = NarutoLayout.Zones.Naruto_Z4
+	fillTerrainBlock(orig, -112, -88, 0, 8, z4.MinF, z4.MaxF, Enum.Material.Rock)
+	fillTerrainBlock(orig, 88, 112, 0, 8, z4.MinF, z4.MaxF, Enum.Material.Rock)
+	fillTerrainBlock(orig, -134, -112, 0, 16, z4.MinF, z4.MaxF, Enum.Material.Rock)
+	fillTerrainBlock(orig, 112, 134, 0, 16, z4.MinF, z4.MaxF, Enum.Material.Rock)
+	replaceTerrainMaterial(orig, -138, 138, 4, 8, z4.MinF - 4, z4.MaxF + 4, Enum.Material.Rock, Enum.Material.Ground)
+	replaceTerrainMaterial(orig, -138, 138, 12, 16, z4.MinF - 4, z4.MaxF + 4, Enum.Material.Rock, Enum.Material.Ground)
+	terrain:FillBlock(NarutoLayout.ToCFrame(orig, -32, -2, z4.MinF + 40, 18), Vector3.new(24, 4.5, 6), Enum.Material.Air)
+	terrain:FillBlock(NarutoLayout.ToCFrame(orig, 32, -1.8, z4.MinF + 92, -20), Vector3.new(22, 4.0, 5), Enum.Material.Air)
 	task.wait()
 
-	-- 6. Terrazas rocosas y zanjas de Campo Devastado (Cámara 10)
-	local z10 = NarutoLayout.Zones.Naruto_Z10
-	fillTerrainBlock(orig, -98, -75, 0, 8, z10.MinF, z10.MaxF, Enum.Material.Rock)
-	fillTerrainBlock(orig, 75, 98, 0, 8, z10.MinF, z10.MaxF, Enum.Material.Rock)
-	fillTerrainBlock(orig, -120, -98, 0, 16, z10.MinF, z10.MaxF, Enum.Material.Rock)
-	fillTerrainBlock(orig, 98, 120, 0, 16, z10.MinF, z10.MaxF, Enum.Material.Rock)
-	replaceTerrainMaterial(orig, -124, 124, 4, 8, z10.MinF - 4, z10.MaxF + 4, Enum.Material.Rock, Enum.Material.Ground)
-	replaceTerrainMaterial(orig, -124, 124, 12, 16, z10.MinF - 4, z10.MaxF + 4, Enum.Material.Rock, Enum.Material.Ground)
-	terrain:FillBlock(NarutoLayout.ToCFrame(orig, -30, -2, z10.MinF + 35, 18), Vector3.new(24, 4.5, 6), Enum.Material.Air)
-	terrain:FillBlock(NarutoLayout.ToCFrame(orig, 30, -1.8, z10.MinF + 72, -20), Vector3.new(22, 4.0, 5), Enum.Material.Air)
+	-- 6. Cañón del pasaje C4 hacia el Cráter de Pain (desplazado para no enterrar ExitSealGate de Z4)
+	local c4 = NarutoLayout.Zones.Naruto_C4
+	fillTerrainBlock(orig, -76, -28, 0, 20, c4.MinF + 14, c4.MaxF - 6, Enum.Material.Rock)
+	fillTerrainBlock(orig, 28, 76, 0, 18, c4.MinF + 14, c4.MaxF - 6, Enum.Material.Rock)
 	task.wait()
 
-	-- 7. Cañón del pasillo C13 hacia el Cráter de Pain (Cámara 14)
-	local c13 = NarutoLayout.Zones.Naruto_C13
-	fillTerrainBlock(orig, -55, -13, 0, 20, c13.MinF, c13.MaxF, Enum.Material.Rock)
-	fillTerrainBlock(orig, 13, 28, 0, 6, c13.MinF, c13.MaxF, Enum.Material.Rock)
-	fillTerrainBlock(orig, 28, 62, 0, 18, c13.MinF, c13.MaxF, Enum.Material.Rock)
+	-- 7. Cráter gigante ampliado de Boss Pain (Cámara 5, Radio 156) en tres terrazas talladas
+	local z5 = NarutoLayout.Zones.Naruto_Z5
+	local r5 = z5.Radius or NarutoLayout.BOSS_ARENA_RADIUS
+	fillTerrainBlock(orig, -280, 280, 0, 36, z5.MinF - 10, z5.MaxF + 85, Enum.Material.Rock)
 	task.wait()
 
-	-- 8. Cráter gigante de Boss Pain (Cámara 14) en tres terrazas talladas
-	local z14 = NarutoLayout.Zones.Naruto_Z14
-	fillTerrainBlock(orig, -200, 200, 0, 36, z14.MinF - 10, z14.MaxF + 45, Enum.Material.Rock)
-	task.wait()
-
-	local craterCenter = NarutoLayout.ToWorld(orig, 0, 0, z14.CenterF)
-	terrain:FillCylinder(CFrame.new(craterCenter + Vector3.new(0, 31, 0)), 20, 130, Enum.Material.Air)
-	terrain:FillCylinder(CFrame.new(craterCenter + Vector3.new(0, 25, 0)), 32, 112, Enum.Material.Air)
-	terrain:FillCylinder(CFrame.new(craterCenter + Vector3.new(0, 20, 0)), 42, 95, Enum.Material.Air)
+	local craterCenter = NarutoLayout.ToWorld(orig, 0, 0, z5.CenterF)
+	terrain:FillCylinder(CFrame.new(craterCenter + Vector3.new(0, 31, 0)), 20, r5 + 42, Enum.Material.Air)
+	terrain:FillCylinder(CFrame.new(craterCenter + Vector3.new(0, 25, 0)), 32, r5 + 20, Enum.Material.Air)
+	terrain:FillCylinder(CFrame.new(craterCenter + Vector3.new(0, 20, 0)), 42, r5 + 2, Enum.Material.Air)
 	task.wait()
 
 	-- Despejar ligeramente el borde cercano-derecho del cráter para vista isométrica limpia
-	fillTerrainBlock(orig, 15, 165, 8, 42, z14.MinF - 10, z14.MinF + 60, Enum.Material.Air)
+	fillTerrainBlock(orig, 15, 220, 8, 42, z5.MinF - 10, z5.MinF + 80, Enum.Material.Air)
 
-	replaceTerrainMaterial(orig, -200, 200, 6, 10, z14.MinF - 12, z14.MaxF + 48, Enum.Material.Rock, Enum.Material.Ground)
-	replaceTerrainMaterial(orig, -200, 200, 18, 22, z14.MinF - 12, z14.MaxF + 48, Enum.Material.Rock, Enum.Material.Ground)
-	replaceTerrainMaterial(orig, -200, 200, 32, 36, z14.MinF - 12, z14.MaxF + 48, Enum.Material.Rock, Enum.Material.Ground)
+	replaceTerrainMaterial(orig, -280, 280, 6, 10, z5.MinF - 12, z5.MaxF + 88, Enum.Material.Rock, Enum.Material.Ground)
+	replaceTerrainMaterial(orig, -280, 280, 18, 22, z5.MinF - 12, z5.MaxF + 88, Enum.Material.Rock, Enum.Material.Ground)
+	replaceTerrainMaterial(orig, -280, 280, 32, 36, z5.MinF - 12, z5.MaxF + 88, Enum.Material.Rock, Enum.Material.Ground)
 
-	-- Abrir entrada desde C13 hacia el cráter
-	fillTerrainBlock(orig, -13, 13, 0, 40, c13.MinF, z14.MinF + 12, Enum.Material.Air)
+	-- Abrir entrada desde C4 hacia el cráter
+	fillTerrainBlock(orig, -24, 24, 0, 40, c4.MinF, z5.MinF + 20, Enum.Material.Air)
 
 	-- Fisuras radiales talladas en el suelo del cráter de Pain
 	for i = 1, 6 do
 		local angDeg = (i - 1) * 60 + 15
-		local radCf = NarutoLayout.ToCFrame(orig, 0, -1.5, z14.CenterF, angDeg) * CFrame.new(42, 0, 0)
-		terrain:FillBlock(radCf, Vector3.new(54, 3.5, 4), Enum.Material.Air)
+		local radCf = NarutoLayout.ToCFrame(orig, 0, -1.5, z5.CenterF, angDeg) * CFrame.new(64, 0, 0)
+		terrain:FillBlock(radCf, Vector3.new(76, 3.5, 4), Enum.Material.Air)
 	end
 	task.wait()
 end
@@ -516,14 +509,15 @@ local function buildZoneMarkers(orig: Vector3, z: NarutoLayout.ZoneDef, markersF
 	end
 
 	if z.ZoneType == "Boss" then
-		local r = (z.Radius or 95) - 16
+		local r = (z.Radius or NarutoLayout.BOSS_ARENA_RADIUS) - 24
 		for i = 1, 6 do
 			local ang = (i - 1) * (math.pi * 2 / 6) + 0.35
-			local sx = z.CenterX + math.cos(ang) * (r * 0.85)
-			local sf = z.CenterF + math.sin(ang) * (r * 0.85)
+			local sx = z.CenterX + math.cos(ang) * (r * 0.78)
+			local sf = z.CenterF + math.sin(ang) * (r * 0.78)
 			makeMarker(orig, "EnemySpawn_" .. tostring(i), sx, 0, sf, z.Id, "NarutoEnemySpawn").Parent = markersFolder
 		end
-		makeMarker(orig, "BossSpawn", 0, 0, z.CenterF + 28, z.Id, "NarutoBossSpawn").Parent = markersFolder
+		local b = NarutoLayout.BOSS_SPAWN_LOCAL
+		makeMarker(orig, "BossSpawn", b.X, 0, b.F, z.Id, "NarutoBossSpawn").Parent = markersFolder
 		return
 	end
 
@@ -613,21 +607,16 @@ local function populateZoneGeometry(orig: Vector3, z: NarutoLayout.ZoneDef, stru
 		for stepF = z.MinF + 10, z.MaxF - 8, 20 do
 			NarutoProps.PathStoneCluster(NarutoLayout.ToCFrame(orig, 0, 0, stepF, stepF * 5), 4.6, 5, rng).Parent = propsFolder
 		end
-		if z.Id == "Naruto_C9" then
-			-- Puente sobre la grieta antes de Campo Devastado
-			NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, -14.5, 0, midF, 90), len - 6, 3.6, false).Parent = structuresFolder
-			NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, 14.5, 0, midF, 90), len - 6, 1.8, false).Parent = propsFolder
-			NarutoProps.BrokenPipes(NarutoLayout.ToCFrame(orig, -17, -3.5, midF, 12)).Parent = propsFolder
-		elseif z.Id == "Naruto_C13" then
+		if z.Id == "Naruto_C4" then
 			-- Cañón hacia el Cráter de Pain con varillas negras clavadas
-			NarutoProps.StonePavedStrip(NarutoLayout.ToCFrame(orig, 0, 0, z.MinF + 16, 0), 24).Parent = structuresFolder
-			NarutoProps.StonePavedStrip(NarutoLayout.ToCFrame(orig, 0, 0, z.MaxF - 14, 0), 24).Parent = structuresFolder
-			NarutoProps.SteelRod(NarutoLayout.ToCFrame(orig, -15, 3, midF - 6, 0), 20, 22).Parent = propsFolder
-			NarutoProps.SteelRod(NarutoLayout.ToCFrame(orig, 15, 3, midF + 8, 0), 18, -20).Parent = propsFolder
+			NarutoProps.StonePavedStrip(NarutoLayout.ToCFrame(orig, 0, 0, z.MinF + 16, 0), 34).Parent = structuresFolder
+			NarutoProps.StonePavedStrip(NarutoLayout.ToCFrame(orig, 0, 0, z.MaxF - 14, 0), 34).Parent = structuresFolder
+			NarutoProps.SteelRod(NarutoLayout.ToCFrame(orig, -22, 3, midF - 6, 0), 22, 22).Parent = propsFolder
+			NarutoProps.SteelRod(NarutoLayout.ToCFrame(orig, 22, 3, midF + 8, 0), 20, -20).Parent = propsFolder
 		else
-			NarutoProps.LampPost(NarutoLayout.ToCFrame(orig, -11, 0, midF, 0)).Parent = propsFolder
-			NarutoProps.Barrel(NarutoLayout.ToCFrame(orig, 10.2, 0, midF + 6, 20)).Parent = propsFolder
-			NarutoProps.CrateCluster(NarutoLayout.ToCFrame(orig, -10, 0, z.MinF + 12, 15), rng).Parent = propsFolder
+			NarutoProps.LampPost(NarutoLayout.ToCFrame(orig, -16, 0, midF, 0)).Parent = propsFolder
+			NarutoProps.Barrel(NarutoLayout.ToCFrame(orig, 15.2, 0, midF + 6, 20)).Parent = propsFolder
+			NarutoProps.CrateCluster(NarutoLayout.ToCFrame(orig, -15, 0, z.MinF + 12, 15), rng).Parent = propsFolder
 		end
 		return
 	end
@@ -652,7 +641,7 @@ local function populateZoneGeometry(orig: Vector3, z: NarutoLayout.ZoneDef, stru
 	end
 
 	if preset == "Z1" then
-		-- Cámara 1: Antesala / Puerta de Konoha (la puerta corrediza funcional está en f = 110)
+		-- Cámara 1: Puerta de Konoha (Fondo 1-Naruto.jpg, halfW = 84, f = 0..156)
 		makePart(Vector3.new(12, 1, 12), NarutoLayout.ToCFrame(orig, 0, 0.5, 14, 0), {
 			Name = "NarutoSpawnPad",
 			Material = Enum.Material.Slate,
@@ -671,124 +660,270 @@ local function populateZoneGeometry(orig: Vector3, z: NarutoLayout.ZoneDef, stru
 			spawnLoc.Parent = structuresFolder
 		end
 
-		NarutoProps.TerraceRetainingWall(NarutoLayout.ToCFrame(orig, -66.5, 0, 54, 0), 116, 8.8, -30, 14, rng).Parent = structuresFolder
-		NarutoProps.TerraceRetainingWall(NarutoLayout.ToCFrame(orig, 66.5, 0, 54, 0), 116, 8.8, -30, 14, rng).Parent = structuresFolder
-		NarutoProps.StoneStairs(NarutoLayout.ToCFrame(orig, -60, 0, 84, 90), 10, 8, 7).Parent = structuresFolder
-		NarutoProps.StoneStairs(NarutoLayout.ToCFrame(orig, 60, 0, 84, -90), 10, 8, 7).Parent = structuresFolder
+		-- Muros de contención alineados al borde real de las terrazas (±86) con hueco limpio en f = 102
+		NarutoProps.TerraceRetainingWall(NarutoLayout.ToCFrame(orig, -86.0, 0, 78, 0), 152, 8.8, -24, 14, rng).Parent = structuresFolder
+		NarutoProps.TerraceRetainingWall(NarutoLayout.ToCFrame(orig, 86.0, 0, 78, 0), 152, 8.8, -24, 14, rng).Parent = structuresFolder
+		NarutoProps.StoneStairs(NarutoLayout.ToCFrame(orig, -84.5, 0, 102, 90), 10, 8, 7).Parent = structuresFolder
+		NarutoProps.StoneStairs(NarutoLayout.ToCFrame(orig, 84.5, 0, 102, -90), 10, 8, 7).Parent = structuresFolder
 
-		NarutoProps.Watchtower(NarutoLayout.ToCFrame(orig, -34, 0, 56, 14)).Parent = structuresFolder
-		NarutoProps.Watchtower(NarutoLayout.ToCFrame(orig, 34, 0, 52, -16)).Parent = structuresFolder
+		NarutoProps.Watchtower(NarutoLayout.ToCFrame(orig, -48, 0, 74, 14)).Parent = structuresFolder
+		NarutoProps.Watchtower(NarutoLayout.ToCFrame(orig, 48, 0, 72, -16)).Parent = structuresFolder
 
-		NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, -51, 0, 15, 0), 18, 4.5, true).Parent = propsFolder
-		NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, 51, 0, 15, 90), 18, 4.2, true).Parent = propsFolder
-		NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, -46, 0, 97, -90), 20, 6.5, true).Parent = propsFolder
-		NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, 46, 0, 97, 180), 20, 6.0, true).Parent = propsFolder
+		NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, -62, 0, 22, 0), 18, 4.5, true).Parent = propsFolder
+		NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, 62, 0, 22, 90), 18, 4.2, true).Parent = propsFolder
+		NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, -52, 0, 134, -90), 20, 6.5, true).Parent = propsFolder
+		NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, 52, 0, 134, 180), 20, 6.0, true).Parent = propsFolder
 
-		NarutoProps.Log(NarutoLayout.ToCFrame(orig, -26, 0, 29, 24), 14).Parent = propsFolder
-		NarutoProps.Log(NarutoLayout.ToCFrame(orig, 27, 0, 72, -26), 14).Parent = propsFolder
-		NarutoProps.Cart(NarutoLayout.ToCFrame(orig, -26, 0, 75, 128)).Parent = propsFolder
-		NarutoProps.Cart(NarutoLayout.ToCFrame(orig, 25, 0, 29, -38)).Parent = propsFolder
-		NarutoProps.CrateCluster(NarutoLayout.ToCFrame(orig, -40, 0, 48, 22), rng).Parent = propsFolder
-		NarutoProps.CrateCluster(NarutoLayout.ToCFrame(orig, 40, 0, 44, -18), rng).Parent = propsFolder
+		NarutoProps.Log(NarutoLayout.ToCFrame(orig, -34, 0, 38, 24), 14).Parent = propsFolder
+		NarutoProps.Log(NarutoLayout.ToCFrame(orig, 36, 0, 96, -26), 14).Parent = propsFolder
+		NarutoProps.Cart(NarutoLayout.ToCFrame(orig, -36, 0, 100, 128)).Parent = propsFolder
+		NarutoProps.Cart(NarutoLayout.ToCFrame(orig, 34, 0, 38, -38)).Parent = propsFolder
+		NarutoProps.CrateCluster(NarutoLayout.ToCFrame(orig, -56, 0, 62, 22), rng).Parent = propsFolder
+		NarutoProps.CrateCluster(NarutoLayout.ToCFrame(orig, 56, 0, 58, -18), rng).Parent = propsFolder
 
-		for _, pf in ipairs({ 24, 42, 64, 86, 102 }) do
+		for _, pf in ipairs({ 26, 48, 72, 96, 120, 142 }) do
 			NarutoProps.PathStoneCluster(NarutoLayout.ToCFrame(orig, 0, 0, pf, pf * 7), 5.5, 6, rng).Parent = propsFolder
 		end
 
-		local leftTrees = { { -80, -18, 1.3 }, { -98, 10, 1.4 }, { -82, 42, 1.15 }, { -102, 72, 1.35 }, { -84, 96, 1.2 } }
+		-- Bosque denso apoyado exclusivamente sobre ambas terrazas (|x| >= 96, y = 8)
+		local leftTrees = {
+			{ -98, -10, 1.3 }, { -118, 12, 1.4 }, { -102, 34, 1.15 }, { -134, 24, 1.35 },
+			{ -122, 68, 1.3 }, { -100, 122, 1.25 }, { -126, 108, 1.4 }, { -114, 146, 1.2 },
+		}
 		for idx, ts in ipairs(leftTrees) do
 			NarutoProps.Tree(NarutoLayout.ToCFrame(orig, ts[1], 8, ts[2], idx * 43), ts[3], rng).Parent = propsFolder
 		end
-		local rightTrees = { { 88, 16, 1.05 }, { 104, 46, 1.2 }, { 92, 78, 1.1 } }
+		local rightTrees = {
+			{ 98, -6, 1.25 }, { 118, 16, 1.35 }, { 102, 38, 1.15 }, { 134, 28, 1.3 },
+			{ 122, 72, 1.3 }, { 100, 120, 1.2 }, { 126, 110, 1.35 }, { 114, 146, 1.2 },
+		}
 		for idx, ts in ipairs(rightTrees) do
 			NarutoProps.Tree(NarutoLayout.ToCFrame(orig, ts[1], 8, ts[2], idx * 51), ts[3], rng).Parent = propsFolder
 		end
-		-- Props 3D destacados del mapa de Acevedo en la entrada de Konoha
-		local lanternL = NarutoProps.PropMesh("43_stone_lantern_toro", NarutoLayout.ToCFrame(orig, -16, 0, 22, 0), 8.5)
+		for _, bf in ipairs({ 8, 46, 86, 126 }) do
+			NarutoProps.Bush(NarutoLayout.ToCFrame(orig, -93, 8, bf, bf), 1.0, rng).Parent = propsFolder
+			NarutoProps.Bush(NarutoLayout.ToCFrame(orig, 93, 8, bf, bf + 30), 1.0, rng).Parent = propsFolder
+		end
+
+		local heroTreeL = NarutoProps.PropMesh("21_stylized_tree", NarutoLayout.ToCFrame(orig, -104, 8, 54, 18), 22)
+		if heroTreeL then heroTreeL.Parent = propsFolder end
+		local heroTreeR = NarutoProps.PropMesh("21_stylized_tree", NarutoLayout.ToCFrame(orig, 104, 8, 66, -24), 22)
+		if heroTreeR then heroTreeR.Parent = propsFolder end
+
+		local lanternL = NarutoProps.PropMesh("43_stone_lantern_toro", NarutoLayout.ToCFrame(orig, -20, 0, 20, 0), 8.5)
 		if lanternL then lanternL.Parent = propsFolder end
-		local lanternR = NarutoProps.PropMesh("43_stone_lantern_toro", NarutoLayout.ToCFrame(orig, 16, 0, 22, 0), 8.5)
+		local lanternR = NarutoProps.PropMesh("43_stone_lantern_toro", NarutoLayout.ToCFrame(orig, 20, 0, 20, 0), 8.5)
 		if lanternR then lanternR.Parent = propsFolder end
-		local heroTree = NarutoProps.PropMesh("21_stylized_tree", NarutoLayout.ToCFrame(orig, -56, 0, 38, 18), 22)
-		if heroTree then heroTree.Parent = propsFolder end
-		local archBack = NarutoProps.PropMesh("01_rift_portal_arch", NarutoLayout.ToCFrame(orig, 0, 0, 2, 0), 18)
-		if archBack then archBack.Parent = structuresFolder end
-		NarutoProps.DriftingLeaves(NarutoLayout.ToCFrame(orig, 0, 16, 56, 0), Vector3.new(60, 8, 55)).Parent = propsFolder
+
+		-- Aldea lejana con humo detrás de la muralla para dar horizonte vivo desde Z1
+		NarutoProps.DistantVillageCluster(NarutoLayout.ToCFrame(orig, -150, 0, 220, 10), rng).Parent = propsFolder
+		NarutoProps.DistantVillageCluster(NarutoLayout.ToCFrame(orig, 150, 0, 220, -10), rng).Parent = propsFolder
+		NarutoProps.SmokePlume(NarutoLayout.ToCFrame(orig, -146, 22, 218, 0), 1.2).Parent = propsFolder
+		NarutoProps.SmokePlume(NarutoLayout.ToCFrame(orig, 154, 22, 218, 0), 1.2).Parent = propsFolder
+		NarutoProps.DriftingLeaves(NarutoLayout.ToCFrame(orig, 0, 16, 74, 0), Vector3.new(90, 8, 80)).Parent = propsFolder
 
 	elseif preset == "Z2" then
-		-- Cámara 2: Aldea Asediada
-		NarutoProps.RoundTowerHouse(NarutoLayout.ToCFrame(orig, -86, 0, z.MinF + 32, 0)).Parent = structuresFolder
-		NarutoProps.House(NarutoLayout.ToCFrame(orig, -88, 0, midF + 18, 90), { Width = 24, Depth = 16, Floors = 2, RoofColor = Palette.RoofRed, WaterTank = true, Damaged = true }).Parent = structuresFolder
-		NarutoProps.House(NarutoLayout.ToCFrame(orig, 94, 0, midF - 14, -90), { Width = 22, Depth = 14, Floors = 1, RoofColor = Palette.RoofBlue }).Parent = structuresFolder
-		NarutoProps.StonePlazaCircle(NarutoLayout.ToCFrame(orig, 0, 0, midF, 0), 18).Parent = structuresFolder
-		NarutoProps.RustedTank(NarutoLayout.ToCFrame(orig, -34, 0, midF - 18, 25)).Parent = propsFolder
-		NarutoProps.MarketStall(NarutoLayout.ToCFrame(orig, -24, 0, midF + 28, -18)).Parent = propsFolder
-		NarutoProps.TimberPile(NarutoLayout.ToCFrame(orig, 24, 0, midF + 30, 32)).Parent = propsFolder
-		NarutoProps.CollapsedBuildingCorner(NarutoLayout.ToCFrame(orig, 52, 0, midF + 12, 0)).Parent = structuresFolder
-		NarutoProps.Cart(NarutoLayout.ToCFrame(orig, 26, 0, midF - 30, -50)).Parent = propsFolder
-		NarutoProps.Campfire(NarutoLayout.ToCFrame(orig, -42, 0, z.MinF + 26, 0)).Parent = propsFolder
-		NarutoProps.Campfire(NarutoLayout.ToCFrame(orig, 40, 0, z.MinF + 38, 0)).Parent = propsFolder
-		NarutoProps.BattleSmokePlume(NarutoLayout.ToCFrame(orig, -60, 22, z.MaxF + 10, 0), 1.1).Parent = propsFolder
-		NarutoProps.DriftingLeaves(NarutoLayout.ToCFrame(orig, 0, 16, midF, 0), Vector3.new(55, 8, 45)).Parent = propsFolder
+		-- Cámara 2: Aldea Asediada (Fondo 2-Naruto.jpg, halfW = 88, f = 208..368)
+		-- Calle completa de Konoha a ambos flancos (|x| >= 106)
+		NarutoProps.RoundTowerHouse(NarutoLayout.ToCFrame(orig, -106, 0, z.MinF + 34, 0)).Parent = structuresFolder
+		NarutoProps.House(NarutoLayout.ToCFrame(orig, -106, 0, midF - 4, 90), { Width = 24, Depth = 16, Floors = 2, RoofColor = Palette.RoofRed, WaterTank = true, Damaged = true }).Parent = structuresFolder
+		NarutoProps.House(NarutoLayout.ToCFrame(orig, -106, 0, z.MaxF - 36, 90), { Width = 22, Depth = 15, Floors = 2, RoofColor = Palette.RoofOrange }).Parent = structuresFolder
+
+		NarutoProps.House(NarutoLayout.ToCFrame(orig, 106, 0, z.MinF + 38, -90), { Width = 24, Depth = 16, Floors = 2, RoofColor = Palette.RoofBlue }).Parent = structuresFolder
+		NarutoProps.House(NarutoLayout.ToCFrame(orig, 106, 0, midF + 2, -90), { Width = 24, Depth = 16, Floors = 2, RoofColor = Palette.RoofRed, WaterTank = true, Damaged = true }).Parent = structuresFolder
+		NarutoProps.House(NarutoLayout.ToCFrame(orig, 106, 0, z.MaxF - 34, -90), { Width = 22, Depth = 14, Floors = 1, RoofColor = Palette.RoofOrange }).Parent = structuresFolder
+
+		-- Segunda fila y arboleda perimetral
+		NarutoProps.DistantVillageCluster(NarutoLayout.ToCFrame(orig, -164, 0, midF, 90), rng).Parent = propsFolder
+		NarutoProps.DistantVillageCluster(NarutoLayout.ToCFrame(orig, 164, 0, midF, -90), rng).Parent = propsFolder
+		for _, side in ipairs({ -1, 1 }) do
+			for _, lf in ipairs({ z.MinF + 22, midF + 28, z.MaxF - 14 }) do
+				NarutoProps.Tree(NarutoLayout.ToCFrame(orig, side * 134, 0, lf, lf), 1.25, rng).Parent = propsFolder
+			end
+			NarutoProps.Bush(NarutoLayout.ToCFrame(orig, side * 92, 0, midF - 24, 0), 1.1, rng).Parent = propsFolder
+			NarutoProps.LampPost(NarutoLayout.ToCFrame(orig, side * 82, 0, z.MinF + 48, 0)).Parent = propsFolder
+			NarutoProps.LampPost(NarutoLayout.ToCFrame(orig, side * 82, 0, z.MaxF - 46, 0)).Parent = propsFolder
+		end
+
+		-- Interior despejado con escombros y muros bajos de esquina
+		NarutoProps.StonePlazaCircle(NarutoLayout.ToCFrame(orig, 0, 0, midF, 0), 22).Parent = structuresFolder
+		NarutoProps.CollapsedBuildingCorner(NarutoLayout.ToCFrame(orig, 64, 0, midF + 14, 0)).Parent = structuresFolder
+		NarutoProps.RustedTank(NarutoLayout.ToCFrame(orig, -44, 0, midF - 22, 25)).Parent = propsFolder
+		NarutoProps.MarketStall(NarutoLayout.ToCFrame(orig, -36, 0, midF + 34, -18)).Parent = propsFolder
+		NarutoProps.TimberPile(NarutoLayout.ToCFrame(orig, 34, 0, midF + 34, 32)).Parent = propsFolder
+		NarutoProps.Cart(NarutoLayout.ToCFrame(orig, 36, 0, midF - 34, -50)).Parent = propsFolder
+		NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, -64, 0, z.MinF + 18, 0), 18, 4.2, true).Parent = propsFolder
+		NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, 64, 0, z.MinF + 18, 90), 18, 4.0, true).Parent = propsFolder
+		NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, -64, 0, z.MaxF - 20, -90), 18, 4.6, true).Parent = propsFolder
+		NarutoProps.RuinedStoneWall(NarutoLayout.ToCFrame(orig, 64, 0, z.MaxF - 20, 180), 18, 4.4, true).Parent = propsFolder
+		NarutoProps.Campfire(NarutoLayout.ToCFrame(orig, -56, 0, z.MinF + 34, 0)).Parent = propsFolder
+		NarutoProps.Campfire(NarutoLayout.ToCFrame(orig, 56, 0, z.MinF + 40, 0)).Parent = propsFolder
+		NarutoProps.BattleSmokePlume(NarutoLayout.ToCFrame(orig, -110, 26, z.MaxF + 10, 0), 1.2).Parent = propsFolder
+		NarutoProps.BattleSmokePlume(NarutoLayout.ToCFrame(orig, 118, 26, midF + 20, 0), 1.1).Parent = propsFolder
+		NarutoProps.DriftingLeaves(NarutoLayout.ToCFrame(orig, 0, 16, midF, 0), Vector3.new(80, 8, 70)).Parent = propsFolder
 
 	elseif preset == "Z3" then
-		-- Cámara 7: Plaza del Hokage (Torre del Hokage y Monte Hokage 3D del mapa de Acevedo)
-		NarutoProps.StonePlazaCircle(NarutoLayout.ToCFrame(orig, 0, 0, midF, 0), 48).Parent = structuresFolder
-		NarutoProps.HokageTower(NarutoLayout.ToCFrame(orig, -92, 0, z.MaxF - 24, 0)).Parent = structuresFolder
-		local hokageMtn = NarutoProps.HokageMountain(NarutoLayout.ToCFrame(orig, -220, -2, midF, 0))
+		-- Cámara 3: Plaza del Hokage (Fondo 3-Naruto.jpg, halfW = 94, f = 420..588)
+		NarutoProps.StonePlazaCircle(NarutoLayout.ToCFrame(orig, 0, 0, midF, 0), 46).Parent = structuresFolder
+
+		-- Torre del Hokage y Monte Hokage 3D separados de ExitSealGate y sin colina voxel superpuesta
+		NarutoProps.HokageTower(NarutoLayout.ToCFrame(orig, -140, 0, midF + 4, 14)).Parent = structuresFolder
+		local hokageMtn = NarutoProps.HokageMountain(NarutoLayout.ToCFrame(orig, -255, -2, midF + 40, 22))
 		if hokageMtn then hokageMtn.Parent = structuresFolder end
-		local torii7 = NarutoProps.PropMesh("39_torii_gate", NarutoLayout.ToCFrame(orig, 0, 0, z.MinF + 22, 0), 22)
-		if torii7 then torii7.Parent = structuresFolder end
-		NarutoProps.RaisedPlatform(NarutoLayout.ToCFrame(orig, -82, 0, midF - 10, 0), Vector3.new(16, 8, 24)).Parent = structuresFolder
-		NarutoProps.StoneStairs(NarutoLayout.ToCFrame(orig, -70, 0, midF - 22, 90), 10, 8, 6).Parent = structuresFolder
-		NarutoProps.FallenUprootedTree(NarutoLayout.ToCFrame(orig, -26, 0, midF + 32, -35)).Parent = propsFolder
-		NarutoProps.CollapsedRoof(NarutoLayout.ToCFrame(orig, 26, 0, midF + 34, 18)).Parent = propsFolder
-		NarutoProps.BrokenColumn(NarutoLayout.ToCFrame(orig, 14, 0, midF - 26, 20)).Parent = propsFolder
-		NarutoProps.GroundCracks(NarutoLayout.ToCFrame(orig, -16, 0, midF - 32, 0), 9, rng).Parent = propsFolder
-		NarutoProps.Campfire(NarutoLayout.ToCFrame(orig, -46, 0, z.MinF + 18, 0)).Parent = propsFolder
-		NarutoProps.Campfire(NarutoLayout.ToCFrame(orig, 46, 0, z.MinF + 20, 0)).Parent = propsFolder
-		NarutoProps.DustAshVolume(NarutoLayout.ToCFrame(orig, 0, 14, midF, 0), Vector3.new(70, 10, 65), false).Parent = propsFolder
+
+		local torii3 = NarutoProps.PropMesh("39_torii_gate", NarutoLayout.ToCFrame(orig, 0, 0, z.MinF + 22, 0), 20)
+		if torii3 then torii3.Parent = structuresFolder end
+
+		-- Plataformas elevadas y escalinatas simétricas en ambos lados (sin penetración)
+		NarutoProps.RaisedPlatform(NarutoLayout.ToCFrame(orig, -86, 0, midF - 6, 0), Vector3.new(18, 8, 28)).Parent = structuresFolder
+		NarutoProps.StoneStairs(NarutoLayout.ToCFrame(orig, -71.4, 0, midF - 6, 90), 12, 8, 6).Parent = structuresFolder
+		NarutoProps.RaisedPlatform(NarutoLayout.ToCFrame(orig, 86, 0, midF - 6, 0), Vector3.new(18, 8, 28)).Parent = structuresFolder
+		NarutoProps.StoneStairs(NarutoLayout.ToCFrame(orig, 71.4, 0, midF - 6, -90), 12, 8, 6).Parent = structuresFolder
+
+		-- Casas y vegetación flanqueando ambos lados detrás de las plataformas
+		NarutoProps.House(NarutoLayout.ToCFrame(orig, -118, 0, z.MinF + 26, 90), { Width = 22, Depth = 15, Floors = 2, RoofColor = Palette.RoofRed, Damaged = true }).Parent = structuresFolder
+		NarutoProps.House(NarutoLayout.ToCFrame(orig, -118, 0, z.MaxF - 22, 90), { Width = 22, Depth = 14, Floors = 2, RoofColor = Palette.RoofOrange }).Parent = structuresFolder
+		NarutoProps.House(NarutoLayout.ToCFrame(orig, 118, 0, midF - 46, -90), { Width = 22, Depth = 15, Floors = 2, RoofColor = Palette.RoofBlue, Damaged = true }).Parent = structuresFolder
+		NarutoProps.House(NarutoLayout.ToCFrame(orig, 118, 0, midF + 44, -90), { Width = 22, Depth = 15, Floors = 2, RoofColor = Palette.RoofRed, Damaged = true }).Parent = structuresFolder
+		NarutoProps.DistantVillageCluster(NarutoLayout.ToCFrame(orig, 178, 0, midF, -90), rng).Parent = propsFolder
+		for _, side in ipairs({ -1, 1 }) do
+			for _, lf in ipairs({ z.MinF + 26, midF + 4, z.MaxF - 20 }) do
+				NarutoProps.Tree(NarutoLayout.ToCFrame(orig, side * 148, 0, lf, lf + side * 20), 1.3, rng).Parent = propsFolder
+			end
+		end
+
+		-- Arcos de piedra dañados hacia la salida y detalles icónicos de Fondo 3-Naruto.jpg
+		NarutoProps.StoneArch(NarutoLayout.ToCFrame(orig, -46, 0, z.MaxF - 24, 0), true).Parent = structuresFolder
+		NarutoProps.StoneArch(NarutoLayout.ToCFrame(orig, 46, 0, z.MaxF - 24, 0), true).Parent = structuresFolder
+		NarutoProps.RustedTank(NarutoLayout.ToCFrame(orig, -34, 0, midF - 20, 22)).Parent = propsFolder
+		NarutoProps.FallenUprootedTree(NarutoLayout.ToCFrame(orig, -32, 0, midF + 34, -35)).Parent = propsFolder
+		NarutoProps.CollapsedRoof(NarutoLayout.ToCFrame(orig, 34, 0, midF + 32, 18)).Parent = propsFolder
+		NarutoProps.BrokenColumn(NarutoLayout.ToCFrame(orig, 18, 0, midF - 30, 20)).Parent = propsFolder
+		NarutoProps.PawPrint(NarutoLayout.ToCFrame(orig, 26, 0, midF - 2, 18)).Parent = propsFolder
+		NarutoProps.PawPrint(NarutoLayout.ToCFrame(orig, 34, 0, midF - 22, 12)).Parent = propsFolder
+		NarutoProps.Cart(NarutoLayout.ToCFrame(orig, 28, 0, midF - 48, -32)).Parent = propsFolder
+		NarutoProps.GroundCracks(NarutoLayout.ToCFrame(orig, -18, 0, midF - 34, 0), 10, rng).Parent = propsFolder
+		NarutoProps.Campfire(NarutoLayout.ToCFrame(orig, -56, 0, z.MinF + 22, 0)).Parent = propsFolder
+		NarutoProps.Campfire(NarutoLayout.ToCFrame(orig, 56, 0, z.MinF + 22, 0)).Parent = propsFolder
+		NarutoProps.BattleSmokePlume(NarutoLayout.ToCFrame(orig, 108, 28, z.MaxF + 14, 0), 1.25).Parent = propsFolder
+		NarutoProps.DustAshVolume(NarutoLayout.ToCFrame(orig, 0, 14, midF, 0), Vector3.new(90, 10, 80), false).Parent = propsFolder
 
 	elseif preset == "Z4" then
-		-- Cámara 10: Campo Devastado
-		NarutoProps.ConcreteSkeleton(NarutoLayout.ToCFrame(orig, -38, 0, midF + 16, 14)).Parent = structuresFolder
-		NarutoProps.BrickWallRuin(NarutoLayout.ToCFrame(orig, 46, 0, midF + 16, -20)).Parent = structuresFolder
-		NarutoProps.StonePavedStrip(NarutoLayout.ToCFrame(orig, 0, 0, z.MinF + 24, 0), 30).Parent = structuresFolder
+		-- Cámara 4: Campo Devastado (Fondo 4-Naruto.jpg, halfW = 88, f = 640..800)
+		NarutoProps.StoneStairs(NarutoLayout.ToCFrame(orig, -82.4, 0, midF - 24, 90), 12, 8, 6).Parent = structuresFolder
+		NarutoProps.StoneStairs(NarutoLayout.ToCFrame(orig, 82.4, 0, midF - 24, -90), 12, 8, 6).Parent = structuresFolder
+
+		NarutoProps.ConcreteSkeleton(NarutoLayout.ToCFrame(orig, -54, 0, midF + 28, 14)).Parent = structuresFolder
+		NarutoProps.FallenUprootedTree(NarutoLayout.ToCFrame(orig, -24, 0, midF - 12, 20)).Parent = propsFolder
+		NarutoProps.BrokenPipes(NarutoLayout.ToCFrame(orig, -34, -0.8, z.MinF + 40, 18)).Parent = propsFolder
+		NarutoProps.CollapsedRoof(NarutoLayout.ToCFrame(orig, 38, 0, midF + 10, -14)).Parent = propsFolder
+		NarutoProps.BrickWallRuin(NarutoLayout.ToCFrame(orig, 58, 0, midF + 42, -20)).Parent = propsFolder
+
+		NarutoProps.StonePavedStrip(NarutoLayout.ToCFrame(orig, 0, 0, z.MinF + 22, 0), 30).Parent = structuresFolder
 		NarutoProps.StonePavedStrip(NarutoLayout.ToCFrame(orig, 0, 0, midF, 0), 30).Parent = structuresFolder
 		NarutoProps.StonePavedStrip(NarutoLayout.ToCFrame(orig, 0, 0, z.MaxF - 24, 0), 30).Parent = structuresFolder
-		NarutoProps.FallenUprootedTree(NarutoLayout.ToCFrame(orig, -22, 0, midF + 6, 20)).Parent = propsFolder
-		NarutoProps.RockSlab(NarutoLayout.ToCFrame(orig, -50, 0, z.MinF + 22, 25), 1.0).Parent = propsFolder
-		NarutoProps.RockSlab(NarutoLayout.ToCFrame(orig, 50, 0, z.MinF + 22, -30), 1.0).Parent = propsFolder
-		for _, off in ipairs({ { -64, -26, 20 }, { -66, 30, -18 }, { 64, -20, -22 }, { 62, 32, 16 } }) do
-			NarutoProps.SteelRod(NarutoLayout.ToCFrame(orig, off[1], 0, midF + off[2], 0), 22, off[3]).Parent = propsFolder
+
+		NarutoProps.RockSlab(NarutoLayout.ToCFrame(orig, -62, 0, z.MinF + 22, 25), 1.0).Parent = propsFolder
+		NarutoProps.RockSlab(NarutoLayout.ToCFrame(orig, 62, 0, z.MinF + 22, -30), 1.0).Parent = propsFolder
+		for _, side in ipairs({ -1, 1 }) do
+			NarutoProps.RubblePile(NarutoLayout.ToCFrame(orig, side * 100, 8, midF - 18, side * 24), 1.2, rng).Parent = propsFolder
+			NarutoProps.RubblePile(NarutoLayout.ToCFrame(orig, side * 102, 8, midF + 38, side * -18), 1.25, rng).Parent = propsFolder
+			NarutoProps.Bush(NarutoLayout.ToCFrame(orig, side * 104, 8, z.MinF + 24, 0), 1.1, rng).Parent = propsFolder
 		end
-		NarutoProps.DustAshVolume(NarutoLayout.ToCFrame(orig, 0, 14, midF, 0), Vector3.new(70, 10, 70), true).Parent = propsFolder
+		for _, off in ipairs({
+			{ -76, -54, 20 }, { -76, 36, -18 }, { 76, -54, -22 },
+			{ 76, 38, 16 }, { -98, 4, 24 }, { 98, -6, -24 },
+		}) do
+			local rodY = if math.abs(off[1]) > 90 then 8 else 0
+			NarutoProps.SteelRod(NarutoLayout.ToCFrame(orig, off[1], rodY, midF + off[2], 0), 22, off[3]).Parent = propsFolder
+		end
+		NarutoProps.SmokePlume(NarutoLayout.ToCFrame(orig, -118, 16, z.MaxF + 12, 0), 1.2).Parent = propsFolder
+		NarutoProps.SmokePlume(NarutoLayout.ToCFrame(orig, 118, 16, z.MaxF + 12, 0), 1.2).Parent = propsFolder
+		NarutoProps.DustAshVolume(NarutoLayout.ToCFrame(orig, 0, 14, midF, 0), Vector3.new(88, 10, 82), true).Parent = propsFolder
 
 	elseif preset == "Z5" then
-		-- Cámara 14: Cráter de Boss Pain
-		NarutoProps.StonePavedStrip(NarutoLayout.ToCFrame(orig, 0, 0, z.MinF + 8, 0), 26).Parent = structuresFolder
-		local painPedestal = NarutoProps.PropMesh("41_boss_runic_pedestal", NarutoLayout.ToCFrame(orig, 0, 0, midF + 28, 0), 6)
+		-- Cámara 5: Cráter ampliado de Boss Pain (Fondo 5-Naruto.jpg, 312 Ø) con portal 3D Hunyuan hacia Kabuto
+		NarutoProps.StonePavedStrip(NarutoLayout.ToCFrame(orig, 0, 0, z.MinF + 12, 0), 28).Parent = structuresFolder
+		local b = NarutoLayout.BOSS_SPAWN_LOCAL
+		local bossDais = makePart(
+			Vector3.new(0.8, 22, 22),
+			NarutoLayout.ToCFrame(orig, b.X, 0.4, b.F, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			{
+				Name = "BossDais",
+				Shape = Enum.PartType.Cylinder,
+				Material = Enum.Material.Cobblestone,
+				Color = Palette.StoneShadow,
+			}
+		)
+		bossDais.Parent = structuresFolder
+
+		local painPedestal = NarutoProps.PropMesh("41_boss_runic_pedestal", NarutoLayout.ToCFrame(orig, b.X, 0.6, b.F, 0), 9.5, nil, false)
 		if painPedestal then painPedestal.Parent = structuresFolder end
-		local monolithL = NarutoProps.PropMesh("44_broken_runic_monolith", NarutoLayout.ToCFrame(orig, -34, 0, midF - 24, 15), 16)
+		local monolithL = NarutoProps.PropMesh("44_broken_runic_monolith", NarutoLayout.ToCFrame(orig, -54, 0, midF - 38, 15), 16, nil, true)
 		if monolithL then monolithL.Parent = propsFolder end
-		local brazierL = NarutoProps.PropMesh("47_stone_brazier", NarutoLayout.ToCFrame(orig, -18, 0, z.MinF + 20, 0), 6.5)
+		local monolithR = NarutoProps.PropMesh("44_broken_runic_monolith", NarutoLayout.ToCFrame(orig, 56, 0, midF - 34, -18), 16, nil, true)
+		if monolithR then monolithR.Parent = propsFolder end
+		local brazierL = NarutoProps.PropMesh("47_stone_brazier", NarutoLayout.ToCFrame(orig, -22, 0, z.MinF + 26, 0), 7.0)
 		if brazierL then brazierL.Parent = propsFolder end
-		local brazierR = NarutoProps.PropMesh("47_stone_brazier", NarutoLayout.ToCFrame(orig, 18, 0, z.MinF + 20, 0), 6.5)
+		local brazierR = NarutoProps.PropMesh("47_stone_brazier", NarutoLayout.ToCFrame(orig, 22, 0, z.MinF + 26, 0), 7.0)
 		if brazierR then brazierR.Parent = propsFolder end
-		NarutoProps.RuinedHouse(NarutoLayout.ToCFrame(orig, -52, 0, z.MinF + 45, 25)).Parent = structuresFolder
-		NarutoProps.ConcreteSkeleton(NarutoLayout.ToCFrame(orig, 36, 0, z.MaxF - 22, -20)).Parent = structuresFolder
-		NarutoProps.BrickWallRuin(NarutoLayout.ToCFrame(orig, 52, 0, midF - 18, -40)).Parent = structuresFolder
-		NarutoProps.SteelRodCluster(NarutoLayout.ToCFrame(orig, -58, 0, midF + 56, 20), 6, rng).Parent = propsFolder
-		NarutoProps.SteelRodCluster(NarutoLayout.ToCFrame(orig, 62, 0, midF + 50, -20), 6, rng).Parent = propsFolder
-		NarutoProps.GroundCracks(NarutoLayout.ToCFrame(orig, 0, 0, midF, 0), 42, rng).Parent = propsFolder
-		for _, sp in ipairs({
-			{ -62, 10, 40 }, { 72, -4, -35 }, { -38, 82, 12 }, { 32, -75, -15 }, { -78, 5, 26 }, { 78, 28, -24 },
-		}) do
-			NarutoProps.RockSlab(NarutoLayout.ToCFrame(orig, sp[1], 0, midF + sp[2], sp[3]), 1.1).Parent = propsFolder
+
+		NarutoProps.RuinedHouse(NarutoLayout.ToCFrame(orig, -96, 0, z.MinF + 76, 25)).Parent = structuresFolder
+		NarutoProps.ConcreteSkeleton(NarutoLayout.ToCFrame(orig, 62, 0, midF + 88, -20)).Parent = structuresFolder
+		NarutoProps.BrickWallRuin(NarutoLayout.ToCFrame(orig, 98, 0, midF - 48, -40)).Parent = structuresFolder
+		NarutoProps.CollapsedRoof(NarutoLayout.ToCFrame(orig, -86, 0, midF + 18, 22)).Parent = propsFolder
+
+		for _, rc in ipairs({ { -108, 32, 20 }, { 108, 30, -20 }, { -82, 96, 14 }, { 106, 84, -16 } }) do
+			NarutoProps.SteelRodCluster(NarutoLayout.ToCFrame(orig, rc[1], 0, midF + rc[2], rc[3]), 6, rng).Parent = propsFolder
 		end
-		NarutoProps.BattleSmokePlume(NarutoLayout.ToCFrame(orig, -86, 36, z.MaxF + 10, 0), 1.35).Parent = propsFolder
-		NarutoProps.BattleSmokePlume(NarutoLayout.ToCFrame(orig, 82, 36, z.MaxF + 10, 0), 1.35).Parent = propsFolder
-		NarutoProps.DustAshVolume(NarutoLayout.ToCFrame(orig, -25, 15, midF - 5, 0), Vector3.new(55, 10, 55), true).Parent = propsFolder
-		NarutoProps.DustAshVolume(NarutoLayout.ToCFrame(orig, 25, 15, midF + 15, 0), Vector3.new(55, 10, 55), true).Parent = propsFolder
+		NarutoProps.GroundCracks(NarutoLayout.ToCFrame(orig, 0, 0, midF, 0), 62, rng).Parent = propsFolder
+		for _, sp in ipairs({
+			{ -104, -56, 36 }, { 124, 10, -35 }, { -46, 108, 12 }, { 48, -108, -15 }, { -126, 2, 26 }, { 122, -88, -24 },
+		}) do
+			NarutoProps.RockSlab(NarutoLayout.ToCFrame(orig, sp[1], 0, midF + sp[2], sp[3]), 1.2).Parent = propsFolder
+		end
+		for _, rb in ipairs({ { -64, -76 }, { 64, -74 }, { -72, 62 }, { 70, -18 } }) do
+			NarutoProps.RubblePile(NarutoLayout.ToCFrame(orig, rb[1], 0, midF + rb[2], rb[1]), 1.35, rng).Parent = propsFolder
+		end
+
+		-- Borde superior del cráter vestido (y = 36, r = 196..220) + aldea en el horizonte trasero
+		local rimRadius = 208
+		for i = 1, 14 do
+			local ang = ((i - 0.5) / 14) * math.pi * 2
+			local rx = math.sin(ang) * rimRadius
+			local rf = midF - math.cos(ang) * rimRadius
+			if not (rf < midF and math.abs(rx) < 42) then
+				NarutoProps.Rock(NarutoLayout.ToCFrame(orig, rx, 36, rf, math.deg(ang)), 1.6, rng).Parent = propsFolder
+				if i % 2 == 0 then
+					NarutoProps.Bush(NarutoLayout.ToCFrame(orig, math.sin(ang) * 198, 36, midF - math.cos(ang) * 198, math.deg(ang)), 1.35, rng).Parent = propsFolder
+				end
+				if i % 3 == 0 then
+					NarutoProps.Tree(NarutoLayout.ToCFrame(orig, math.sin(ang) * 222, 36, midF - math.cos(ang) * 222, i * 37), 1.35, rng).Parent = propsFolder
+				end
+			end
+		end
+		for _, sm in ipairs({ { -152, 1140 }, { 152, 1140 }, { -172, 956 }, { 172, 956 } }) do
+			NarutoProps.BattleSmokePlume(NarutoLayout.ToCFrame(orig, sm[1], 36, sm[2], 0), 1.5).Parent = propsFolder
+		end
+		for _, dv in ipairs({ { -140, 1245, 18 }, { 0, 1265, 0 }, { 140, 1245, -18 } }) do
+			NarutoProps.DistantVillageCluster(NarutoLayout.ToCFrame(orig, dv[1], 36, dv[2], dv[3]), rng).Parent = propsFolder
+			NarutoProps.SmokePlume(NarutoLayout.ToCFrame(orig, dv[1] + 8, 56, dv[2] - 4, 0), 1.35).Parent = propsFolder
+		end
+
+		NarutoProps.DustAshVolume(NarutoLayout.ToCFrame(orig, -42, 15, midF - 8, 0), Vector3.new(75, 10, 75), true).Parent = propsFolder
+		NarutoProps.DustAshVolume(NarutoLayout.ToCFrame(orig, 42, 15, midF + 18, 0), Vector3.new(75, 10, 75), true).Parent = propsFolder
+
+		-- Portal 3D de Hunyuan (01_rift_portal_arch) detrás de Pain hacia la Cueva del Sabio Serpiente (Kabuto)
+		local p = NarutoLayout.EXIT_PORTAL_LOCAL
+		NarutoProps.KabutoExitPortal(
+			NarutoLayout.ToCFrame(orig, p.X, 0, p.F, 0),
+			{
+				Active = false,
+				ArchHeight = 38,
+				TargetLabel = "CUEVA DEL SABIO · KABUTO",
+				SubLabel = "SELLADO — Derrota a Pain",
+			}
+		).Parent = structuresFolder
 
 	else
 		-- "LightCombat": Cámaras 3, 5, 11 (Thanatos) y 12 — variadas y ligeras en cantidad de piezas
@@ -927,11 +1062,18 @@ function NarutoStage.GetZoneEntryPosition(zoneId: string, origin: Vector3?): Vec
 	return NarutoLayout.ToWorld(orig, 0, NarutoLayout.GROUND_Y + 3, entryF)
 end
 
--- Posición mundial del umbral/portal de salida de la cámara (nil en la Cámara 14 del Boss Pain)
+-- Posición mundial del umbral/portal de salida de la cámara (en Cámara 14 apunta al portal hacia Kabuto)
 function NarutoStage.GetZoneExitPosition(zoneId: string, origin: Vector3?): Vector3?
 	local orig = origin or NarutoLayout.DEFAULT_ORIGIN
 	local z = NarutoLayout.Zones[zoneId]
-	if not z or not z.ExitWidth then
+	if not z then
+		return nil
+	end
+	if z.ZoneType == "Boss" then
+		local p = NarutoLayout.EXIT_PORTAL_LOCAL
+		return NarutoLayout.ToWorld(orig, p.X, NarutoLayout.GROUND_Y + 5, p.F)
+	end
+	if not z.ExitWidth then
 		return nil
 	end
 	return NarutoLayout.ToWorld(orig, 0, NarutoLayout.GROUND_Y + 4, z.MaxF - 2)
@@ -992,6 +1134,126 @@ function NarutoStage.GetZoneExitTrigger(stage: Model, zoneId: string): BasePart?
 		return trig
 	end
 	return nil
+end
+
+-- Devuelve el portal 3D Hunyuan situado detrás de Boss Pain (Cámara 5)
+function NarutoStage.GetExitPortal(stage: Model): Model?
+	local zoneModel = stage:FindFirstChild("Naruto_Z5")
+	local structures = if zoneModel then zoneModel:FindFirstChild("Structures") else nil
+	local portal = if structures then structures:FindFirstChild("KabutoExitPortal") else nil
+	if portal and portal:IsA("Model") then
+		return portal
+	end
+	return nil
+end
+
+function NarutoStage.GetExitPortalTrigger(stage: Model): BasePart?
+	local portal = NarutoStage.GetExitPortal(stage)
+	local trig = if portal then portal:FindFirstChild("KabutoPortalTrigger") else nil
+	if trig and trig:IsA("BasePart") then
+		return trig
+	end
+	return nil
+end
+
+function NarutoStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?)
+	local portal = NarutoStage.GetExitPortal(stage)
+	if not portal then
+		return
+	end
+	portal:SetAttribute("Active", active)
+
+	local core = portal:FindFirstChild("PortalCore")
+	if core and core:IsA("BasePart") then
+		local targetColor = if active then Palette.PortalDeep else Palette.PortalDormant
+		local targetTransparency = if active then 0.18 else 0.86
+		if instant then
+			core.Color = targetColor
+			core.Transparency = targetTransparency
+		else
+			TweenService:Create(
+				core,
+				TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Color = targetColor, Transparency = targetTransparency }
+			):Play()
+		end
+
+		local light = core:FindFirstChild("PortalLight")
+		if light and light:IsA("PointLight") then
+			light.Enabled = active
+			light.Brightness = if active then 5.0 else 0
+		end
+
+		local particles = core:FindFirstChild("PortalVortexParticles")
+		if particles and particles:IsA("ParticleEmitter") then
+			particles.Rate = if active then 50 else 0
+			if active then
+				particles:Emit(32)
+			end
+		end
+
+		local prompt = core:FindFirstChild("KabutoPortalPrompt")
+		if prompt and prompt:IsA("ProximityPrompt") then
+			prompt.Enabled = active
+		end
+	end
+
+	local ring = portal:FindFirstChild("PortalEnergyRing")
+	if ring and ring:IsA("BasePart") then
+		local targetT = if active then 0.45 else 1
+		if instant then
+			ring.Transparency = targetT
+		else
+			TweenService:Create(
+				ring,
+				TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Transparency = targetT }
+			):Play()
+		end
+	end
+
+	local trigger = portal:FindFirstChild("KabutoPortalTrigger")
+	if trigger and trigger:IsA("BasePart") then
+		trigger.CanTouch = active
+	end
+
+	local signAnchor = portal:FindFirstChild("PortalSignAnchor")
+	local gui = if signAnchor then signAnchor:FindFirstChild("PortalSignGui") else nil
+	if gui then
+		local titleLbl = gui:FindFirstChild("Title")
+		local statusLbl = gui:FindFirstChild("Status")
+		if titleLbl and titleLbl:IsA("TextLabel") then
+			titleLbl.TextColor3 = if active then Palette.PortalEmerald else Color3.fromRGB(220, 214, 224)
+		end
+		if statusLbl and statusLbl:IsA("TextLabel") then
+			statusLbl.Text = if active then "PORTAL ACTIVO — Entra para avanzar" else "SELLADO — Derrota a Pain"
+			statusLbl.TextColor3 = if active then Palette.RinneganViolet else Color3.fromRGB(255, 146, 118)
+		end
+	end
+end
+
+function NarutoStage.BindPortalToBoss(stage: Model, bossModel: Model, onEnterPortal: ((player: Player) -> ())?)
+	NarutoStage.SetExitPortalActive(stage, false, true)
+
+	local hum = bossModel:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.Died:Once(function()
+			NarutoStage.SetExitPortalActive(stage, true, false)
+		end)
+	end
+
+	if onEnterPortal then
+		local portal = NarutoStage.GetExitPortal(stage)
+		local core = if portal then portal:FindFirstChild("PortalCore") else nil
+		local prompt = if core then core:FindFirstChild("KabutoPortalPrompt") else nil
+		if prompt and prompt:IsA("ProximityPrompt") then
+			prompt.Triggered:Connect(function(player: Player)
+				if portal and portal:GetAttribute("Active") == true then
+					onEnterPortal(player)
+				end
+			end)
+		end
+	end
 end
 
 -- Anima y sincroniza la apertura/cierre de las hojas corredizas de una puerta ninja con sello Fuinjutsu

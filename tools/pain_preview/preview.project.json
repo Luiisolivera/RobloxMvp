@@ -1,0 +1,23 @@
+{
+  "name": "PainStage_Preview",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": { "$className": "Workspace", "$properties": { "StreamingEnabled": false } },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": { "$className": "Folder", "Types": { "$path": "../../src/shared/Types.luau" } },
+      "Assets": {
+        "$className": "Folder",
+        "NarutoLandmarks": { "$path": "../../art/Naruto/NarutoLandmarks.rbxmx" },
+        "NarutoPropMeshes": { "$path": "../../art/Naruto/NarutoPropMeshes.rbxmx" }
+      },
+      "PainPreviewAction": { "$className": "RemoteEvent" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Preview": { "$path": "Preview.server.luau" },
+      "Maps": { "$className": "Folder", "Naruto": { "$className": "Folder", "NarutoLayout": { "$path": "../../src/server/Maps/Naruto/NarutoLayout.luau" }, "NarutoProps": { "$path": "../../src/server/Maps/Naruto/NarutoProps.luau" }, "NarutoStage": { "$path": "../../src/server/Maps/Naruto/NarutoStage.luau" } } }
+    },
+    "StarterPlayer": { "$className": "StarterPlayer", "StarterPlayerScripts": { "$className": "StarterPlayerScripts", "PainPreviewClient": { "$path": "Preview.client.luau" } } }
+  }
+}

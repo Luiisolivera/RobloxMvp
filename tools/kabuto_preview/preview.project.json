@@ -1,0 +1,19 @@
+{
+  "name": "KabutoStage_Preview",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": { "$className": "Workspace", "$properties": { "StreamingEnabled": false } },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": { "$className": "Folder", "Types": { "$path": "../../src/shared/Types.luau" } },
+      "Assets": { "$className": "Folder", "NarutoPropMeshes": { "$path": "../../art/Naruto/NarutoPropMeshes.rbxmx" } },
+      "KabutoPreviewAction": { "$className": "RemoteEvent" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Preview": { "$path": "Preview.server.luau" },
+      "Maps": { "$className": "Folder", "Kabuto": { "$className": "Folder", "KabutoLayout": { "$path": "../../src/server/Maps/Kabuto/KabutoLayout.luau" }, "KabutoProps": { "$path": "../../src/server/Maps/Kabuto/KabutoProps.luau" }, "KabutoStage": { "$path": "../../src/server/Maps/Kabuto/KabutoStage.luau" } } }
+    },
+    "StarterPlayer": { "$className": "StarterPlayer", "StarterPlayerScripts": { "$className": "StarterPlayerScripts", "KabutoPreviewClient": { "$path": "Preview.client.luau" } } }
+  }
+}
