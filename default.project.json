@@ -63,6 +63,93 @@
         },
         "Fana": {
           "$path": "art/Bosses/Fana/FanaMeshData.rbxmx"
+        },
+        "Vanica": {
+          "$path": "art/Bosses/Vanica/VanicaMeshData.rbxmx"
+        },
+        "Pain": {
+          "$path": "art/Bosses/Pain/PainMeshData.rbxmx"
+        },
+        "Licht": {
+          "$path": "art/Bosses/Licht/LichtMeshData.rbxmx"
+        },
+        "Zenon": {
+          "$path": "art/Bosses/Zenon/ZenonMeshData.rbxmx"
+        },
+        "Obito": {
+          "$path": "art/Bosses/Obito/ObitoMeshData.rbxmx"
+        },
+        "Zabuza": {
+          "$path": "art/Bosses/Zabuza/ZabuzaMeshData.rbxmx"
+        },
+        "Kimimaro": {
+          "$path": "art/Bosses/Kimimaro/KimimaroMeshData.rbxmx"
+        },
+        "Kakuzu": {
+          "$path": "art/Bosses/Kakuzu/KakuzuMeshData.rbxmx"
+        },
+        "Hidan": {
+          "$path": "art/Bosses/Hidan/HidanMeshData.rbxmx"
+        },
+        "Eso": {
+          "$path": "art/Bosses/Eso/EsoMeshData.rbxmx"
+        },
+        "HornedFighter": {
+          "$path": "art/Bosses/HornedFighter/HornedFighterMeshData.rbxmx"
+        },
+        "Kechizu": {
+          "$path": "art/Bosses/Kechizu/KechizuMeshData.rbxmx"
+        },
+        "Choso": {
+          "$path": "art/Bosses/Choso/ChosoMeshData.rbxmx"
+        },
+        "Uraume": {
+          "$path": "art/Bosses/Uraume/UraumeMeshData.rbxmx"
+        },
+        "Kabuto": {
+          "$path": "art/Bosses/Kabuto/KabutoMeshData.rbxmx"
+        },
+        "Deidara": {
+          "$path": "art/Bosses/Deidara/DeidaraMeshData.rbxmx"
+        },
+        "DemonioBlancoR15": {
+          "$path": "art/Bosses/DemonioBlanco/R15/DemonioBlancoR15MeshData.rbxmx"
+        },
+        "SukunaR15": {
+          "$path": "art/Bosses/Sukuna/R15/SukunaR15MeshData.rbxmx"
+        },
+        "PainR15": {
+          "$path": "art/Bosses/Pain/R15/PainR15MeshData.rbxmx"
+        },
+        "MadaraR15": {
+          "$path": "art/Bosses/Madara/R15/MadaraR15MeshData.rbxmx"
+        },
+        "FanaR15": {
+          "$path": "art/Bosses/Fana/R15/FanaR15MeshData.rbxmx"
+        },
+        "VanicaR15": {
+          "$path": "art/Bosses/Vanica/R15/VanicaR15MeshData.rbxmx"
+        },
+        "LichtR15": {
+          "$path": "art/Bosses/Licht/R15/LichtR15MeshData.rbxmx"
+        },
+        "ZenonR15": {
+          "$path": "art/Bosses/Zenon/R15/ZenonR15MeshData.rbxmx"
+        },
+        "ZabuzaR15": {
+          "$path": "art/Bosses/Zabuza/R15/ZabuzaR15MeshData.rbxmx"
+        },
+        "KimimaroR15": {
+          "$path": "art/Bosses/Kimimaro/R15/KimimaroR15MeshData.rbxmx"
+        },
+        "KakuzuR15": {
+          "$path": "art/Bosses/Kakuzu/R15/KakuzuR15MeshData.rbxmx"
+        },
+        "HidanR15": {
+          "$path": "art/Bosses/Hidan/R15/HidanR15MeshData.rbxmx"
+        },
+        "DeidaraR15": {
+          "$path": "art/Bosses/Deidara/R15/DeidaraR15MeshData.rbxmx"
         }
       }
     },
@@ -74,9 +161,6 @@
       },
       "VettoRig": {
         "$path": "art/Bosses/Vetto/VettoRig.rbxmx"
-      },
-      "PainAsset": {
-        "$path": "art/Bosses/Pain/Pain.rbxmx"
       },
       "JogoAsset": {
         "$path": "art/Bosses/Jogo/JogoAsset.rbxmx"

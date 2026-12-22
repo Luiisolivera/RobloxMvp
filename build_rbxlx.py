@@ -1,15 +1,17 @@
-"""Empaqueta recursivamente todos los scripts Luau de src/ en un archivo SalvandoDimensiones_Offline.rbxlx para pruebas locales rápidas sin Rojo.
+"""Empaqueta recursivamente todos los scripts Luau de src/ en un archivo SalvandoDimensiones_Offline.rbxlx para pruebas locales rÃ¡pidas sin Rojo.
 
 IMPORTANTE: El Place maestro colaborativo con los modelos 3D (como ReplicatedStorage.Assets.CommonEnemy)
 vive en Roblox Cloud (placeId: 71010396569731). Para trabajar sin borrar modelos 3D usa Rojo (default.project.json)
 o el MCP de Roblox_Studio en Antigravity, NO sobrescribas el Place en la nube con este .rbxlx offline.
 """
 
+from itertools import count
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent
 SHARED_STRINGS: dict[str, str] = {}
+INSTANCE_IDS = count(1)
 
 
 def cdata(text: str) -> str:
@@ -25,7 +27,7 @@ def script_class_and_name(file_path: Path) -> tuple[str, str]:
             return "LocalScript", name[: -len(".client" + ext)]
         if name.endswith(ext):
             return "ModuleScript", name[: -len(ext)]
-    raise ValueError(f"Extensión no soportada: {file_path}")
+    raise ValueError(f"ExtensiÃ³n no soportada: {file_path}")
 
 
 INIT_SCRIPT_CANDIDATES = (
@@ -79,7 +81,7 @@ def render_init_dir(dir_path: Path, init_path: Path, cls: str, indent: int) -> s
 def render_module_dir(dir_path: Path, indent: int = 6) -> str:
     init_info = find_init_script(dir_path)
     if init_info is None:
-        raise ValueError(f"No se encontró script init en {dir_path}")
+        raise ValueError(f"No se encontrÃ³ script init en {dir_path}")
     init_path, cls = init_info
     return render_init_dir(dir_path, init_path, cls, indent)
 
@@ -87,7 +89,7 @@ def render_module_dir(dir_path: Path, indent: int = 6) -> str:
 def render_rbxmx_item(rbxmx_path: Path, target_name: str, indent: int = 4) -> str:
     root = ET.parse(rbxmx_path).getroot()
     # Las referencias SharedString dependen de la tabla situada al final del
-    # archivo de origen. Los valores vacíos corresponden a propiedades
+    # archivo de origen. Los valores vacÃ­os corresponden a propiedades
     # predeterminadas y se omiten para que Studio no busque un hash sin datos.
     local_strings = {
         entry.get("md5"): "".join((entry.text or "").split())
@@ -95,14 +97,30 @@ def render_rbxmx_item(rbxmx_path: Path, target_name: str, indent: int = 4) -> st
     }
     item = root.find("Item")
     if item is None:
-        raise ValueError(f"No se encontró elemento <Item> raíz en {rbxmx_path}")
+        raise ValueError(f"No se encontrÃ³ elemento <Item> raÃ­z en {rbxmx_path}")
+    # Studio resuelve los referents en todo el lugar, mientras cada .rbxmx
+    # exportado puede volver a usar RBX1, RBX2, etc.
+    referents: dict[str, str] = {}
+    for descendant in item.iter("Item"):
+        original = descendant.get("referent")
+        if original is None:
+            continue
+        if original in referents:
+            raise ValueError(f"Referent duplicado en {rbxmx_path}: {original}")
+        unique = f"RBX{next(INSTANCE_IDS):032X}"
+        referents[original] = unique
+        descendant.set("referent", unique)
+    for reference in item.iter("Ref"):
+        original = (reference.text or "").strip()
+        if original and original not in {"null", "nil"}:
+            reference.text = referents.get(original, "null")
     for properties in item.iter("Properties"):
         for prop in list(properties):
             if prop.tag != "SharedString":
                 continue
             digest = (prop.text or "").strip()
             if digest not in local_strings:
-                raise ValueError(f"SharedString sin definición en {rbxmx_path}: {digest}")
+                raise ValueError(f"SharedString sin definiciÃ³n en {rbxmx_path}: {digest}")
             value = local_strings[digest]
             if not value:
                 properties.remove(prop)
@@ -192,6 +210,8 @@ def render_directory(dir_path: Path, indent: int = 6, exclude_names: set[str] | 
 
 
 def build() -> None:
+    global INSTANCE_IDS
+    INSTANCE_IDS = count(1)
     SHARED_STRINGS.clear()
     shared_xml = render_directory(ROOT / "src" / "shared", 6)
     server_xml = render_directory(ROOT / "src" / "server", 6)
@@ -208,7 +228,7 @@ def build() -> None:
     assets_bosses_xml = render_asset_directory(
         ROOT / "art" / "Bosses",
         8,
-        {"BossReloj", "Vetto", "Pain", "Jogo", "DemonioBlanco", "Sukuna", "Madara", "Fana"},
+        {"BossReloj", "Vetto", "Pain", "Jogo", "DemonioBlanco", "Sukuna", "Madara", "Fana", "Vanica", "Licht", "Zenon", "Obito", "Zabuza", "Kimimaro", "Deidara", "Kakuzu", "Hidan", "Kabuto", "Eso", "Kechizu", "HornedFighter", "Choso", "Uraume"},
     )
     reposo_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "ReposoBossReloj.rbxmx", "ReposoBossReloj", 4)
     ataques_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "BossReloj" / "AtaquesBossReloj.rbxmx", "AtaquesBossReloj", 4)
@@ -239,7 +259,29 @@ def build() -> None:
             render_rbxmx_item(ROOT / "art" / "Bosses" / "Sukuna" / "SukunaMeshData.rbxmx", "Sukuna", 6),
             render_rbxmx_item(ROOT / "art" / "Bosses" / "Madara" / "MadaraMeshData.rbxmx", "Madara", 6),
             render_rbxmx_item(ROOT / "art" / "Bosses" / "Fana" / "FanaMeshData.rbxmx", "Fana", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Vanica" / "VanicaMeshData.rbxmx", "Vanica", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Pain" / "PainMeshData.rbxmx", "Pain", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Licht" / "LichtMeshData.rbxmx", "Licht", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Zenon" / "ZenonMeshData.rbxmx", "Zenon", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Obito" / "ObitoMeshData.rbxmx", "Obito", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Zabuza" / "ZabuzaMeshData.rbxmx", "Zabuza", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Kimimaro" / "KimimaroMeshData.rbxmx", "Kimimaro", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Kakuzu" / "KakuzuMeshData.rbxmx", "Kakuzu", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Hidan" / "HidanMeshData.rbxmx", "Hidan", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Eso" / "EsoMeshData.rbxmx", "Eso", 6),
+            render_rbxmx_item(ROOT / "art/Bosses/HornedFighter/HornedFighterMeshData.rbxmx", "HornedFighter", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Kechizu" / "KechizuMeshData.rbxmx", "Kechizu", 6),
+            render_rbxmx_item(ROOT / "art/Bosses/Choso/ChosoMeshData.rbxmx", "Choso", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Uraume" / "UraumeMeshData.rbxmx", "Uraume", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Kabuto" / "KabutoMeshData.rbxmx", "Kabuto", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Deidara" / "DeidaraMeshData.rbxmx", "Deidara", 6),
         ]
+    )
+    r15_names = ("DemonioBlanco", "Sukuna", "Pain", "Madara", "Fana", "Vanica",
+                 "Licht", "Zenon", "Zabuza", "Kimimaro", "Kakuzu", "Hidan", "Deidara")
+    gallery_items_xml += "\n" + "\n".join(
+        render_rbxmx_item(ROOT / "art/Bosses" / name / "R15" / (name + "R15MeshData.rbxmx"), name + "R15", 6)
+        for name in r15_names
     )
     gallery_xml = (
         '    <Item class="Folder">\n'
@@ -251,7 +293,6 @@ def build() -> None:
     )
     sukuna_preview_xml = render_rbxmx_item(ROOT / "art/Bosses/Sukuna/V2/SukunaPreview.rbxmx", "SukunaPreview", 4)
     vetto_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Vetto" / "VettoRig.rbxmx", "VettoRig", 4)
-    pain_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Pain" / "Pain.rbxmx", "PainAsset", 4)
     jogo_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Jogo" / "JogoAsset.rbxmx", "JogoAsset", 4)
 
     rbxlx = f"""<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
@@ -299,7 +340,6 @@ def build() -> None:
     </Properties>
 {boss_reloj_asset_xml}
 {vetto_xml}
-{pain_xml}
 {jogo_xml}
 {sukuna_preview_xml}
   </Item>

@@ -59,6 +59,10 @@ local abilityEffectRemote = Instance.new("RemoteEvent")
 abilityEffectRemote.Name = "AbilityEffect"
 abilityEffectRemote.Parent = remotes
 
+local enemyAttackVFXRemote = Instance.new("UnreliableRemoteEvent")
+enemyAttackVFXRemote.Name = "EnemyAttackVFX"
+enemyAttackVFXRemote.Parent = remotes
+
 local buyShopItemRemote = Instance.new("RemoteEvent")
 buyShopItemRemote.Name = "BuyShopItem"
 buyShopItemRemote.Parent = remotes

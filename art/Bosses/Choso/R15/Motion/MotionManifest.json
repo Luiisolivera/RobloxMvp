@@ -1,0 +1,150 @@
+{
+  "character": "ChosoR15",
+  "sourceBlend": "art/Bosses/Choso/R15/ChosoR15.blend",
+  "sourceSha256": "702665114fdf2ac3f5fa9b05817f92f84fa5590bee312a492a405178239b12ce",
+  "outputBlend": "art/Bosses/Choso/R15/Motion/ChosoR15Motion.blend",
+  "profile": {
+    "name": "shinobi_agile",
+    "speedScale": 1.15,
+    "leanBias": 0.0,
+    "crouchBias": 0.0,
+    "armSpread": 0.0,
+    "aggression": 1.1,
+    "guardAsym": 0.4
+  },
+  "fps": 30,
+  "bones": 17,
+  "rigName": "ChosoR15",
+  "height": 9.0007,
+  "footMeshesUsed": [
+    "LeftFoot_Geo",
+    "RightFoot_Geo"
+  ],
+  "fbxExport": {
+    "enabled": true,
+    "axisForward": "-Z",
+    "axisUp": "Y",
+    "applyScaleOptions": "FBX_SCALE_UNITS"
+  },
+  "parents": {
+    "Root": null,
+    "HumanoidRootNode": "Root",
+    "LowerTorso": "HumanoidRootNode",
+    "UpperTorso": "LowerTorso",
+    "Head": "UpperTorso",
+    "LeftUpperArm": "UpperTorso",
+    "LeftLowerArm": "LeftUpperArm",
+    "LeftHand": "LeftLowerArm",
+    "RightUpperArm": "UpperTorso",
+    "RightLowerArm": "RightUpperArm",
+    "RightHand": "RightLowerArm",
+    "LeftUpperLeg": "LowerTorso",
+    "LeftLowerLeg": "LeftUpperLeg",
+    "LeftFoot": "LeftLowerLeg",
+    "RightUpperLeg": "LowerTorso",
+    "RightLowerLeg": "RightUpperLeg",
+    "RightFoot": "RightLowerLeg"
+  },
+  "clips": {
+    "Walk_Agile": {
+      "category": "Locomotion",
+      "priority": "Movement",
+      "looped": true,
+      "frames": 41,
+      "durationSeconds": 1.3333,
+      "events": [
+        {
+          "frame": 1,
+          "name": "StepL"
+        },
+        {
+          "frame": 21,
+          "name": "StepR"
+        }
+      ],
+      "sampleFrame": 11,
+      "description": "Caminata masculina ágil, erguida y serena para personajes no pesados (estilo shinobi/Madara).",
+      "loopError": 0.0,
+      "footZRange": [
+        -0.0,
+        0.0
+      ],
+      "file": "Animaciones/Walk_Agile.fbx"
+    },
+    "Run_Ninja": {
+      "category": "Locomotion",
+      "priority": "Movement",
+      "looped": true,
+      "frames": 25,
+      "durationSeconds": 0.8,
+      "events": [
+        {
+          "frame": 1,
+          "name": "StepL"
+        },
+        {
+          "frame": 13,
+          "name": "StepR"
+        }
+      ],
+      "sampleFrame": 10,
+      "description": "Carrera ninja estilo Naruto con inclinación frontal aerodinámica, ambos brazos proyectados hacia atrás y zancada aérea ágil.",
+      "loopError": 0.0,
+      "footZRange": [
+        -0.0,
+        0.61205
+      ],
+      "file": "Animaciones/Run_Ninja.fbx"
+    },
+    "PiercingBlood": {
+      "category": "Attack",
+      "priority": "Action",
+      "looped": false,
+      "frames": 40,
+      "durationSeconds": 1.3,
+      "events": [
+        {
+          "frame": 13,
+          "name": "Convergence"
+        },
+        {
+          "frame": 21,
+          "name": "Impact"
+        }
+      ],
+      "sampleFrame": 20,
+      "description": "Comprime sangre entre las palmas y dispara.",
+      "loopError": null,
+      "footZRange": [
+        -0.0,
+        0.0
+      ],
+      "file": "Animaciones/PiercingBlood.fbx"
+    },
+    "Supernova": {
+      "category": "Attack",
+      "priority": "Action",
+      "looped": false,
+      "frames": 40,
+      "durationSeconds": 1.3,
+      "events": [
+        {
+          "frame": 13,
+          "name": "Convergence"
+        },
+        {
+          "frame": 21,
+          "name": "Impact"
+        }
+      ],
+      "sampleFrame": 20,
+      "description": "Abre los brazos y detona los núcleos.",
+      "loopError": null,
+      "footZRange": [
+        -0.0,
+        0.0
+      ],
+      "file": "Animaciones/Supernova.fbx"
+    }
+  }
+}

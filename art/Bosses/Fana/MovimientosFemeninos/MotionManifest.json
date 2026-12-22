@@ -1,0 +1,100 @@
+{
+  "character": "Fana",
+  "sourceBlend": "art/Bosses/Fana/Fana.blend",
+  "sourceSha256": "d64f0b397becfb4c1b034e8b0dd6da2dd9a3bdecf8ae6df6757312063ccfe642",
+  "outputBlend": "art/Bosses/Fana/MovimientosFemeninos/Fana_MovimientosFemeninos.blend",
+  "profile": {
+    "name": "female_graceful",
+    "speedScale": 1.05,
+    "leanBias": 0.0,
+    "crouchBias": 0.0,
+    "armSpread": 0.0,
+    "aggression": 1.0,
+    "guardAsym": 0.5
+  },
+  "fps": 30,
+  "bones": 17,
+  "rigName": "Fana",
+  "height": 1.68,
+  "footMeshesUsed": [
+    "Body_Legs",
+    "Accessory_Boots"
+  ],
+  "fbxExport": {
+    "enabled": true,
+    "axisForward": "-Z",
+    "axisUp": "Y",
+    "applyScaleOptions": "FBX_SCALE_ALL"
+  },
+  "parents": {
+    "Root": null,
+    "Spine": "Root",
+    "Head": "Spine",
+    "Mane": "Spine",
+    "UpperArm.L": "Spine",
+    "Forearm.L": "UpperArm.L",
+    "Hand.L": "Forearm.L",
+    "UpperArm.R": "Spine",
+    "Forearm.R": "UpperArm.R",
+    "Hand.R": "Forearm.R",
+    "Mantle": "Root",
+    "Thigh.L": "Root",
+    "Shin.L": "Thigh.L",
+    "Foot.L": "Shin.L",
+    "Thigh.R": "Root",
+    "Shin.R": "Thigh.R",
+    "Foot.R": "Shin.R"
+  },
+  "clips": {
+    "Walk_Female": {
+      "category": "Locomotion",
+      "priority": "Movement",
+      "looped": true,
+      "frames": 41,
+      "durationSeconds": 1.3333,
+      "events": [
+        {
+          "frame": 1,
+          "name": "StepL"
+        },
+        {
+          "frame": 21,
+          "name": "StepR"
+        }
+      ],
+      "sampleFrame": 11,
+      "description": "Caminata femenina erguida y fluida con balanceo natural de cadera, braceo suave e inercia de cabello y túnica.",
+      "loopError": 0.0,
+      "footZRange": [
+        -0.0,
+        0.0
+      ],
+      "file": "Animaciones/Walk_Female.fbx"
+    },
+    "Run_Female": {
+      "category": "Locomotion",
+      "priority": "Movement",
+      "looped": true,
+      "frames": 25,
+      "durationSeconds": 0.8,
+      "events": [
+        {
+          "frame": 1,
+          "name": "StepL"
+        },
+        {
+          "frame": 13,
+          "name": "StepR"
+        }
+      ],
+      "sampleFrame": 10,
+      "description": "Carrera femenina ágil con inclinación atlética, compresión elástica y zancada aérea estilizada.",
+      "loopError": 0.0,
+      "footZRange": [
+        -0.0,
+        0.10416
+      ],
+      "file": "Animaciones/Run_Female.fbx"
+    }
+  }
+}

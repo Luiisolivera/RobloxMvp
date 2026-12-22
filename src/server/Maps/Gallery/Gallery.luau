@@ -2,7 +2,11 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local config = require(ReplicatedStorage.Shared.Configs.GalleryConfig)
+local attackProfiles = require(ReplicatedStorage.Shared.Configs.EnemyAttackVFXConfig)
 local GalleryMeshes = require(script.Parent.GalleryMeshes)
+local R15Builder = require(script.Parent.R15Builder)
+local R15Playback = require(script.Parent.R15Playback)
+local ObitoBuilder = require(script.Parent.Parent.Parent.Enemies.Obito.ObitoBuilder)
 local VettoPlayback = require(script.Parent.GalleryVetto)
 local Gallery = {}
 
@@ -62,7 +66,23 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 	local playback: any = nil
 	local motionLabel: TextLabel? = nil
 	local motionControls: {BasePart} = {}
-	local function showNative(index: number)
+	local attackPrompt: ProximityPrompt? = nil
+	local function setAttackPreview(id: string?)
+		local current = attackPrompt
+		if not current then return end
+		local profile = if id then attackProfiles[id] else nil
+		current.ObjectText = if profile then profile.Name else ""
+		current.Enabled = profile ~= nil
+	end
+	local function resizeDisplay(model: Model, height: number?): number
+		local _, size = model:GetBoundingBox()
+		if not height or size.Y <= 0 then return 1 end
+		local factor = height / size.Y
+		model:ScaleTo(model:GetScale() * factor)
+		return factor
+	end
+	local function showNative(index: number, forceNative: boolean?)
+		setAttackPreview(nil)
 		if playback then playback.Destroy(); playback = nil end
 		if motionLabel then motionLabel.Text = "" end
 		if nativeDisplay then
@@ -74,20 +94,63 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 			nativeDisplay = nil
 		end
 		local entry = config.Characters[index]
+        if R15Builder.Supports(entry.Id) and not forceNative then
+            task.defer(function()
+                local model = R15Builder.Create(entry.Id)
+                if folder:GetAttribute("Selected") ~= index then
+                    if model then model:Destroy() end
+                    return
+                end
+                if not model then
+                    warn("[Galería] No se pudo crear R15 de " .. entry.Id)
+                    showNative(index, true)
+                    return
+                end
+                resizeDisplay(model, entry.Height)
+                local bounds, size = model:GetBoundingBox()
+                local target = c + Vector3.new(0, 2.12 + size.Y / 2, -5)
+                model:PivotTo(model:GetPivot() + (target - bounds.Position))
+                model.Parent = folder
+                nativeDisplay = model
+                setAttackPreview(entry.Id)
+                playback = R15Playback.Start(model, function(name)
+                    if motionLabel then motionLabel.Text = name end
+                end)
+            end)
+            return
+        end
 		local asset = if entry.Native then ServerStorage:FindFirstChild(entry.Native) else nil
-		if not asset or not asset:IsA("Model") then
-			-- Fallback automático a mallas comprimidas en ReplicatedStorage.GalleryModels
+		if not asset or not asset:IsA("Model") or (entry.PreferMesh and not forceNative) then
+			-- Las mallas comprimidas pueden ser la variante preferida o el respaldo.
 			task.defer(function()
-				local model = GalleryMeshes.Get(entry.Id)
+				local model = if entry.Id == "Obito" then ObitoBuilder.Display() else GalleryMeshes.Get(entry.Id)
 				if folder:GetAttribute("Selected") ~= index then
+					if model and entry.Id == "Obito" then model:Destroy() end
 					return
 				end
 				if model then
+					-- La malla reconstruida conserva su escala al volver a seleccionarla.
+					if not model:GetAttribute("GallerySized") then
+						local originalBounds = model:GetBoundingBox()
+						local factor = resizeDisplay(model, entry.Height)
+						model:SetAttribute("GalleryVisualScale", factor)
+						model:SetAttribute("GallerySourceCenter", originalBounds.Position)
+						if entry.Height then
+							local bounds = model:GetBoundingBox()
+							local target = c + Vector3.new(0, 2.12 + entry.Height / 2, -5)
+							model:PivotTo(model:GetPivot() + (target - bounds.Position))
+							model:SetAttribute("GalleryTargetCenter", target)
+						end
+						model:SetAttribute("GallerySized", true)
+					end
 					model.Parent = folder
 					nativeDisplay = model
+					setAttackPreview(entry.Id)
 					if motionLabel then
 						motionLabel.Text = ""
 					end
+				elseif entry.PreferMesh and asset and asset:IsA("Model") then
+					showNative(index, true)
 				else
 					local err = GalleryMeshes.GetLastError(entry.Id) or ""
 					if motionLabel then
@@ -120,14 +183,14 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 				child:Destroy()
 			end
 		end
-		local _, size = model:GetBoundingBox()
-		if size.Y > 0 then model:ScaleTo(model:GetScale() * (if entry.Id == "Vetto" then 6 else 12) / size.Y) end
+		resizeDisplay(model, entry.Height or 12)
 		local bounds, scaled = model:GetBoundingBox()
 		local target = c + Vector3.new(0, 2.12 + scaled.Y / 2, -5)
 		local pivot = model:GetPivot()
 		model:PivotTo(CFrame.new(target) * CFrame.Angles(0, math.pi, 0) * CFrame.new(-bounds.Position) * pivot)
 		model.Parent = folder
 		nativeDisplay = model
+		setAttackPreview(entry.Id)
 		if entry.Id == "Vetto" then
 			playback = VettoPlayback.Start(model, function(name)
 				if motionLabel then motionLabel.Text = name end
@@ -157,6 +220,8 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 	local inspect = prompt(pedestal, "Inspeccionar", "Personaje")
 	inspect.Name = "InspectGallery"
 	inspect.MaxActivationDistance = 18
+	-- El aro decorativo cubre el centro del pedestal.
+	inspect.RequiresLineOfSight = false
 	inspect:SetAttribute("Focus", c + Vector3.new(0, 8.12, -5))
 	local labelPart = part(folder, "Cartel", Vector3.new(1, 1, 1), c + Vector3.new(0, 16, -5), dark, Enum.Material.SmoothPlastic)
 	labelPart.Transparency = 1
@@ -184,11 +249,55 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 	motion.Text = ""
 	motion.Parent = gui
 	motionLabel = motion
+	local demoControl = part(folder, "AttackPreview", Vector3.new(1, 1, 1), c + Vector3.new(0, 1.5, 8), dark, Enum.Material.Metal)
+	demoControl.Transparency = 1
+	demoControl.CanCollide = false
+	demoControl.CanQuery = false
+	demoControl.CanTouch = false
+	local preview = prompt(demoControl, "Probar ataque", "")
+	preview.KeyboardKeyCode = Enum.KeyCode.F
+	preview.GamepadKeyCode = Enum.KeyCode.ButtonY
+	preview.RequiresLineOfSight = false
+	preview.Enabled = false
+	attackPrompt = preview
+	local lastPreview = setmetatable({} :: { [Player]: number }, { __mode = "k" })
+	local nextFire = setmetatable({} :: { [Player]: boolean }, { __mode = "k" })
+	preview.Triggered:Connect(function(player)
+		local display = nativeDisplay
+		local entry = config.Characters[folder:GetAttribute("Selected") :: number]
+		if not preview.Enabled or not display or display.Parent ~= folder or not attackProfiles[entry.Id] then return end
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then return end
+		if (root.Position - demoControl.Position).Magnitude > preview.MaxActivationDistance + 1 then return end
+		local now = os.clock()
+		if now - (lastPreview[player] or -math.huge) < 2 then return end
+		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+		local remote = remotes and remotes:FindFirstChild("EnemyAttackVFX")
+		if remote and remote:IsA("UnreliableRemoteEvent") then
+			lastPreview[player] = now
+			local origin = c + Vector3.new(0, 2.12 + (entry.Height or 12) * 0.54, -5)
+			local target = origin + Vector3.new(0, -0.7, 6.3)
+			if entry.Id == "Eso" then
+				remote:FireClient(player, entry.Id, display:GetPivot(), target, true, true, false, display)
+				return
+			end
+			if entry.Id == "Obito" or entry.Id == "Kechizu" or entry.Id == "HornedFighter" or entry.Id == "Choso" then
+				local fire = nextFire[player] == true
+				nextFire[player] = not fire
+				remote:FireClient(player, entry.Id, display:GetPivot(), target, true, true, fire, display)
+				return
+			end
+			remote:FireClient(player, entry.Id, CFrame.lookAlong(origin, Vector3.zAxis), target, true, true)
+		end
+	end)
 	local function refresh()
 		local entry = config.Characters[folder:GetAttribute("Selected") :: number]
+		inspect:SetAttribute("Focus", c + Vector3.new(0, 2.12 + (entry.Height or 12) / 2, -5))
 		label.Text = entry.Name
 		for _, control in motionControls do
-			local visible = entry.Id == "Vetto"
+			local visible = entry.Id == "Vetto" or R15Builder.Supports(entry.Id)
 			control.Transparency = if visible then 0 else 1
 			control.CanCollide = visible
 			local q = control:FindFirstChildOfClass("ProximityPrompt")
@@ -214,7 +323,7 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 		local control = part(folder, "Movimiento", Vector3.new(3, 2, 3), c + Vector3.new(direction * 8, 1, 9), dark, Enum.Material.Metal)
 		table.insert(motionControls, control)
 		sign(control, if direction == 1 then "Movimiento +" else "Movimiento -", 3)
-		local q = prompt(control, if direction == 1 then "Siguiente" else "Anterior", "Movimiento de Vetto")
+		local q = prompt(control, if direction == 1 then "Siguiente" else "Anterior", "Movimiento del personaje")
 		q.Triggered:Connect(function()
 			if playback then
 				if direction == 1 then playback.Next() else playback.Previous() end

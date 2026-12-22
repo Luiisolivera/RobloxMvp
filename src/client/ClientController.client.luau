@@ -35,6 +35,10 @@ local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local castAbilityRemote = remotes:WaitForChild("CastAbility") :: RemoteEvent
 local levelUpAbilityRemote = remotes:WaitForChild("LevelUpAbility") :: RemoteEvent
 local abilityEffectRemote = remotes:WaitForChild("AbilityEffect") :: RemoteEvent
+do
+	local enemyAttackVFXRemote = remotes:WaitForChild("EnemyAttackVFX") :: UnreliableRemoteEvent
+	enemyAttackVFXRemote.OnClientEvent:Connect(VFXController.PlayEnemyAttack)
+end
 local buyShopItemRemote = remotes:WaitForChild("BuyShopItem") :: RemoteEvent
 local rerollShopRemote = remotes:WaitForChild("RerollShop") :: RemoteEvent
 local nextRoundRemote = remotes:WaitForChild("NextRound") :: RemoteEvent

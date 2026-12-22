@@ -32,4 +32,5 @@ Al comenzar cada personaje nuevo, recuerda al usuario que disponemos de la skill
 
 Leer `docs/agent-guides/README.md` y las guías correspondientes antes de trabajar con personajes, VFX o Tripo.
 
+- **Biblioteca de movimientos base (17 clips — pesados, femeninos y varón ágil / carrera ninja Naruto):** consultar `docs/Biblioteca_Movimientos_Base.md` y `tools/motion_library_catalog.json`; aplicarlos a cualquier `.blend` con `tools/apply_motion_to_character.py` (`--preset female`, `agile_male`/`ninja`, `heavy_13` o `all_17`).
 - Todo archivo `.luau` en `src/` debe comenzar con `--!strict`. Ejecuta `python build_rbxlx.py` y confirma código 0 antes de cada commit.

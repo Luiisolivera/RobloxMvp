@@ -213,6 +213,60 @@ local BaseLibrary: { [string]: BaseClipDef } = {
 		Description = "Derrota con peso: cae de rodillas y se desploma hacia delante.",
 		FileName = "Death_Collapse.fbx",
 	},
+	-- Locomoción exclusiva femenina (preset: female / perfil: FemaleGraceful).
+	Walk_Female = {
+		Category = "Locomotion",
+		Priority = Enum.AnimationPriority.Movement,
+		Looped = true,
+		Frames = 41,
+		DurationSeconds = 1.3333,
+		Markers = {
+			{ Frame = 1, Name = "StepL" },
+			{ Frame = 21, Name = "StepR" },
+		},
+		Description = "Caminata femenina erguida y fluida con balanceo natural de cadera, braceo suave e inercia de cabello y túnica.",
+		FileName = "Walk_Female.fbx",
+	},
+	Run_Female = {
+		Category = "Locomotion",
+		Priority = Enum.AnimationPriority.Movement,
+		Looped = true,
+		Frames = 25,
+		DurationSeconds = 0.8,
+		Markers = {
+			{ Frame = 1, Name = "StepL" },
+			{ Frame = 13, Name = "StepR" },
+		},
+		Description = "Carrera femenina ágil con inclinación atlética, compresión elástica y zancada aérea estilizada.",
+		FileName = "Run_Female.fbx",
+	},
+	-- Locomoción masculina ágil / ninja (preset: agile_male / perfil: ShinobiAgile).
+	Walk_Agile = {
+		Category = "Locomotion",
+		Priority = Enum.AnimationPriority.Movement,
+		Looped = true,
+		Frames = 41,
+		DurationSeconds = 1.3333,
+		Markers = {
+			{ Frame = 1, Name = "StepL" },
+			{ Frame = 21, Name = "StepR" },
+		},
+		Description = "Caminata masculina ágil, erguida y serena para personajes no pesados (estilo shinobi/Madara).",
+		FileName = "Walk_Agile.fbx",
+	},
+	Run_Ninja = {
+		Category = "Locomotion",
+		Priority = Enum.AnimationPriority.Movement,
+		Looped = true,
+		Frames = 25,
+		DurationSeconds = 0.8,
+		Markers = {
+			{ Frame = 1, Name = "StepL" },
+			{ Frame = 13, Name = "StepR" },
+		},
+		Description = "Carrera ninja estilo Naruto con inclinación frontal aerodinámica, ambos brazos proyectados hacia atrás y zancada aérea ágil.",
+		FileName = "Run_Ninja.fbx",
+	},
 }
 
 -- Catálogo de ataques firma exclusivos (Paso 2).
@@ -305,10 +359,116 @@ local Profiles: { [string]: ArchetypeProfileDef } = {
 		ArmSpread = -3.0,
 		Aggression = 1.25,
 	},
+	FemaleGraceful = {
+		Name = "female_graceful",
+		SpeedScale = 1.05,
+		LeanBias = 0.0,
+		CrouchBias = 0.0,
+		ArmSpread = 0.0,
+		Aggression = 1.0,
+	},
+	ShinobiAgile = {
+		Name = "shinobi_agile",
+		SpeedScale = 1.15,
+		LeanBias = 0.0,
+		CrouchBias = 0.0,
+		ArmSpread = 0.0,
+		Aggression = 1.1,
+	},
 }
 
 -- Vinculación por personaje. Los AnimationIds se rellenan tras subir los FBX en Roblox Studio.
 local Characters: { [string]: CharacterBaseBinding } = {
+	Choso = {
+		ModelSource = "art/Bosses/Choso/R15/ChosoR15.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = { "RightHand", "LeftHand" },
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = { PiercingBlood = "", Supernova = "" },
+	},
+	Uraume = {
+		ModelSource = "art/Bosses/Uraume/R15/UraumeR15.fbx",
+		Profile = "FemaleGraceful",
+		RigBones = 17,
+		FxAnchors = { "RightHand", "LeftHand" },
+		-- IDs pendientes de publicar en Roblox Studio (FBX listos en art/Bosses/Uraume/R15/Motion/Animaciones/).
+		AnimationIds = { Walk_Female = "", Run_Female = "" },
+		SignatureAttacks = {},
+	},
+	Kechizu = {
+		ModelSource = "art/Bosses/Kechizu/R15/KechizuR15.fbx",
+		Profile = "BeastBrawler",
+		RigBones = 17,
+		FxAnchors = { "UpperTorso", "RightHand" },
+		AnimationIds = { Walk_Stalk = "", Run_Predator = "" },
+		SignatureAttacks = { RotBite = "", RakingClaw = "" },
+	},
+	Eso = {
+		ModelSource = "art/Bosses/Eso/R15/EsoR15.fbx",
+		Profile = "BeastBrawler",
+		RigBones = 17,
+		FxAnchors = {},
+		-- La galería reproduce las pistas empaquetadas sin IDs publicados.
+		AnimationIds = { Walk_Stalk = "", Run_Predator = "" },
+		SignatureAttacks = { WingKing = "" },
+	},
+	Zabuza = {
+		ModelSource = "art/Bosses/Zabuza/Zabuza.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = {},
+	},
+	Kimimaro = {
+		ModelSource = "art/Bosses/Kimimaro/Kimimaro.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = {},
+	},
+	Hidan = {
+		ModelSource = "art/Bosses/Hidan/Hidan.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = {},
+	},
+	Kakuzu = {
+		ModelSource = "art/Bosses/Kakuzu/Kakuzu.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = {},
+	},
+	Obito = {
+		ModelSource = "art/Bosses/Obito/R15/ObitoR15.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = { "FX_Eye" },
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = { Attack_Kamui = "", Attack_Katon = "" },
+	},
+	Kabuto = {
+		ModelSource = "art/Bosses/Kabuto/R15/KabutoR15.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = {},
+	},
+	Deidara = {
+		ModelSource = "art/Bosses/Deidara/Deidara.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = {},
+	},
 	Vetto = {
 		ModelSource = "art/Bosses/Vetto/MovimientosBase/Vetto_MovimientosBase.fbx",
 		Profile = "BeastBrawler",
@@ -335,6 +495,30 @@ local Characters: { [string]: CharacterBaseBinding } = {
 			Attack_CurseGrip = "",
 			Attack_MythicalBeast = "",
 		},
+	},
+	Fana = {
+		ModelSource = "art/Bosses/Fana/Fana.fbx",
+		Profile = "FemaleGraceful",
+		RigBones = 17,
+		FxAnchors = {},
+		-- IDs pendientes de publicar en Roblox Studio (FBX listos en art/Bosses/Fana/MovimientosFemeninos/Animaciones/).
+		AnimationIds = {
+			Walk_Female = "",
+			Run_Female = "",
+		},
+		SignatureAttacks = {},
+	},
+	Madara = {
+		ModelSource = "art/Bosses/Madara/Madara.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		-- IDs pendientes de publicar en Roblox Studio (FBX listos en art/Bosses/Madara/MovimientosAgiles/Animaciones/).
+		AnimationIds = {
+			Walk_Agile = "",
+			Run_Ninja = "",
+		},
+		SignatureAttacks = {},
 	},
 }
 

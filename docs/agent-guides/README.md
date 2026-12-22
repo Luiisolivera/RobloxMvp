@@ -7,6 +7,7 @@ Esta guía aplica a Codex y Antigravity en SalvandoDimensiones.
 - Para VFX leer docs/agent-guides/roblox-vfx/SKILL.md, LESSONS.md y las referencias pertinentes.
 - Para Tripo leer docs/agent-guides/tripo-studio-mcp/SKILL.md y sus referencias según la tarea.
 - Para interfaces leer .agents/skills/roblox-ui/SKILL.md.
+- Para reutilizar animaciones base (13 pesados, `Walk_Female`/`Run_Female` y `Walk_Agile`/`Run_Ninja` estilo Naruto) consultar `docs/Biblioteca_Movimientos_Base.md` y `tools/motion_library_catalog.json`, y aplicarlas con `tools/apply_motion_to_character.py`.
 - Las rutas de las guías son relativas al repositorio. Las herramientas MCP dependen de la sesión. Comprobar sus esquemas antes de usarlas.
 
 ## Personajes y efectos

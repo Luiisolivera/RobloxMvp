@@ -61,6 +61,24 @@ ARCHETYPE_PROFILES: Dict[str, ArchetypeProfile] = {
         aggression=1.25,
         guard_asym=1.2,
     ),
+    "female_graceful": ArchetypeProfile(
+        name="female_graceful",
+        speed_scale=1.05,
+        lean_bias=0.0,
+        crouch_bias=0.0,
+        arm_spread=0.0,
+        aggression=1.0,
+        guard_asym=0.5,
+    ),
+    "shinobi_agile": ArchetypeProfile(
+        name="shinobi_agile",
+        speed_scale=1.15,
+        lean_bias=0.0,
+        crouch_bias=0.0,
+        arm_spread=0.0,
+        aggression=1.1,
+        guard_asym=0.4,
+    ),
 }
 
 
@@ -211,7 +229,54 @@ CLIP_SPECS: Tuple[ClipSpec, ...] = (
     ),
 )
 
-CLIP_MAP: Dict[str, ClipSpec] = {spec.name: spec for spec in CLIP_SPECS}
+FEMALE_CLIP_SPECS: Tuple[ClipSpec, ...] = (
+    ClipSpec(
+        name="Walk_Female",
+        category="Locomotion",
+        priority="Movement",
+        frames=40,
+        looped=True,
+        events=((1, "StepL"), (21, "StepR")),
+        description="Caminata femenina erguida y fluida con balanceo natural de cadera, braceo suave e inercia de cabello y túnica.",
+        sample_frame=11,
+    ),
+    ClipSpec(
+        name="Run_Female",
+        category="Locomotion",
+        priority="Movement",
+        frames=24,
+        looped=True,
+        events=((1, "StepL"), (13, "StepR")),
+        description="Carrera femenina ágil con inclinación atlética, compresión elástica y zancada aérea estilizada.",
+        sample_frame=10,
+    ),
+)
+
+AGILE_MALE_CLIP_SPECS: Tuple[ClipSpec, ...] = (
+    ClipSpec(
+        name="Walk_Agile",
+        category="Locomotion",
+        priority="Movement",
+        frames=40,
+        looped=True,
+        events=((1, "StepL"), (21, "StepR")),
+        description="Caminata masculina ágil, erguida y serena para personajes no pesados (estilo shinobi/Madara).",
+        sample_frame=11,
+    ),
+    ClipSpec(
+        name="Run_Ninja",
+        category="Locomotion",
+        priority="Movement",
+        frames=24,
+        looped=True,
+        events=((1, "StepL"), (13, "StepR")),
+        description="Carrera ninja estilo Naruto con inclinación frontal aerodinámica, ambos brazos proyectados hacia atrás y zancada aérea ágil.",
+        sample_frame=10,
+    ),
+)
+
+ALL_CLIP_SPECS: Tuple[ClipSpec, ...] = CLIP_SPECS + FEMALE_CLIP_SPECS + AGILE_MALE_CLIP_SPECS
+CLIP_MAP: Dict[str, ClipSpec] = {spec.name: spec for spec in ALL_CLIP_SPECS}
 
 
 def clamp(v: float, lo: float = 0.0, hi: float = 1.0) -> float:
@@ -419,6 +484,408 @@ def sample_keys(
                 p = smoothstep(u)
             return to_dict([x + (y - x) * p for x, y in zip(a, b)])
     return to_dict(keys[-1][1])
+
+
+def sample_periodic_keys(
+    keys: List[Tuple[float, List[float]]],
+    f: float,
+    period: float,
+) -> Dict[str, float]:
+    """Interpolación Catmull-Rom periódica C1 con cierre exacto en `period`."""
+    n = len(keys)
+    t = f % period
+    # Buscar segmento [t1, t2] que contiene a t (con wrap en period)
+    idx = n - 1
+    for i in range(n):
+        t0 = keys[i][0]
+        t1 = keys[i + 1][0] if i + 1 < n else period
+        if t0 <= t < t1 or (i == n - 1 and t >= t0):
+            idx = i
+            break
+    i0 = (idx - 1) % n
+    i1 = idx
+    i2 = (idx + 1) % n
+    i3 = (idx + 2) % n
+
+    t1 = keys[i1][0]
+    t2 = keys[i2][0] if i2 > i1 else keys[i2][0] + period
+    if t < t1:
+        t += period
+    span = max(1e-6, t2 - t1)
+    u = clamp((t - t1) / span)
+    u2 = u * u
+    u3 = u2 * u
+
+    p0 = keys[i0][1]
+    p1 = keys[i1][1]
+    p2 = keys[i2][1]
+    p3 = keys[i3][1]
+
+    out: List[float] = []
+    for a, b, c, d in zip(p0, p1, p2, p3):
+        val = 0.5 * (
+            (2.0 * b)
+            + (-a + c) * u
+            + (2.0 * a - 5.0 * b + 4.0 * c - d) * u2
+            + (-a + 3.0 * b - 3.0 * c + d) * u3
+        )
+        out.append(val)
+    return to_dict(out)
+
+
+def _mirror_pose_dict(d: Dict[str, float]) -> Dict[str, float]:
+    """Espeja una pose izquierda/derecha manteniendo postura frontal."""
+    m = dict(d)
+    for key in ("pelvis_y", "pelvis_z", "yaw", "roll", "head_y", "head_r", "sway"):
+        m[key] = -d[key]
+    pairs = (
+        ("tl_x", "tr_x"),
+        ("tl_y", "tr_y"),
+        ("tl_z", "tr_z"),
+        ("kl", "kr"),
+        ("fl_x", "fr_x"),
+        ("fl_z", "fr_z"),
+        ("dl", "dr"),
+        ("sl", "sr"),
+        ("el", "er"),
+        ("twl", "twr"),
+        ("fll", "flr"),
+    )
+    for lk, rk in pairs:
+        m[lk] = d[rk]
+        m[rk] = d[lk]
+    # Invertir signos de ejes laterales (Y y Z) al intercambiar lados
+    for key in ("tl_y", "tr_y", "tl_z", "tr_z", "fl_z", "fr_z", "twl", "twr", "fll", "flr"):
+        m[key] = -m[key]
+    return m
+
+
+def _build_female_cycles(profile: ArchetypeProfile) -> Dict[str, List[Tuple[float, List[float]]]]:
+    """Keyframes periódicos para Walk_Female (40f) y Run_Female (24f).
+
+    Referencia visual: art/Gallery/MotionReferences/Fana_Caminata_Carrera.png.
+    Ejes: X(-a) pierna adelante / brazo adelante via swing>0; X(+a) rodilla flex / pie punta abajo.
+    """
+    base = {
+        **make_neutral_pose(profile),
+        "pelvis_x": 0.0,
+        "pelvis_y": 0.0,
+        "pelvis_z": 0.0,
+        "lean": 5.0,
+        "yaw": 0.0,
+        "roll": 0.0,
+        "head_p": -4.0,
+        "head_y": 0.0,
+        "head_r": 0.0,
+        "tl_y": 2.5,
+        "tr_y": -2.5,
+        "tl_z": 0.0,
+        "tr_z": 0.0,
+        "fl_z": 0.0,
+        "fr_z": 0.0,
+        "dl": 68.0,
+        "dr": 68.0,
+        "sl": 0.0,
+        "sr": 0.0,
+        "el": 22.0,
+        "er": 22.0,
+        "twl": 0.0,
+        "twr": 0.0,
+        "fll": 0.0,
+        "flr": 0.0,
+        "sway": 0.0,
+        "slide": 0.0,
+        "lift": 0.0,
+        "mane_x": 6.0,
+        "tabard_x": 8.0,
+        "drape_flare": 3.0,
+    }
+
+    def pd(**kw: float) -> Dict[str, float]:
+        d = dict(base)
+        d.update(kw)
+        return d
+
+    def vec(d: Dict[str, float]) -> List[float]:
+        return [d[k] for k in POSE_FIELDS]
+
+    # Walk_Female (40f): postura erguida, balanceo suave de cadera, braceo elegante
+    walk_half = [
+        # f=0: Contacto izquierdo (talón adelante, pierna derecha empujando atrás)
+        (0.0, pd(
+            pelvis_y=-8.0, pelvis_z=-1.5, lean=5.5, yaw=7.5, roll=1.5,
+            head_p=-4.5, head_y=-4.5, head_r=-1.0,
+            tl_x=-29.0, kl=6.0, fl_x=11.0,
+            tr_x=21.0, kr=14.0, fr_x=-15.0,
+            dl=64.0, sl=-24.0, el=18.0,
+            dr=64.0, sr=26.0, er=28.0,
+            sway=0.0, lift=0.0, mane_x=8.5, tabard_x=14.0,
+        )),
+        # f=5: Down / absorción izquierda
+        (5.0, pd(
+            pelvis_y=-4.5, pelvis_z=-3.8, lean=6.5, yaw=4.0, roll=3.0,
+            head_p=-5.5, head_y=-2.5, head_r=-2.0,
+            tl_x=-18.0, kl=18.0, fl_x=-1.0,
+            tr_x=14.0, kr=36.0, fr_x=-16.0,
+            dl=65.0, sl=-14.0, el=20.0,
+            dr=65.0, sr=16.0, er=24.0,
+            sway=0.11, lift=0.0, mane_x=10.5, tabard_x=16.0,
+        )),
+        # f=10: Pasaje izquierdo (apoyo firme, pierna derecha recogida con gracia)
+        (10.0, pd(
+            pelvis_y=0.0, pelvis_z=-4.8, lean=4.5, yaw=0.0, roll=3.8,
+            head_p=-3.5, head_y=0.0, head_r=-2.5,
+            tl_x=-4.0, kl=8.0, fl_x=-4.0,
+            tr_x=-14.0, kr=52.0, fr_x=-14.0,
+            dl=64.0, sl=3.0, el=20.0,
+            dr=64.0, sr=-3.0, er=20.0,
+            sway=0.17, lift=0.0, mane_x=7.5, tabard_x=12.0,
+        )),
+        # f=15: Impulso / Up hacia contacto opuesto
+        (15.0, pd(
+            pelvis_y=5.0, pelvis_z=-1.5, lean=5.0, yaw=-4.5, roll=1.5,
+            head_p=-4.0, head_y=3.0, head_r=-1.0,
+            tl_x=12.0, kl=12.0, fl_x=-10.0,
+            tr_x=-29.0, kr=20.0, fr_x=5.0,
+            dl=64.0, sl=18.0, el=26.0,
+            dr=64.0, sr=-16.0, er=18.0,
+            sway=0.09, lift=0.0, mane_x=8.5, tabard_x=13.0,
+        )),
+    ]
+    walk_keys: List[Tuple[float, List[float]]] = [(t, vec(d)) for t, d in walk_half]
+    for t, d in walk_half:
+        walk_keys.append((t + 20.0, vec(_mirror_pose_dict(d))))
+
+    # Run_Female (24f): Contacto -> Compresión -> Impulso -> Zancada aérea (fiel a Fana_Caminata_Carrera.png)
+    run_half = [
+        # f=0: Contacto izquierdo
+        (0.0, pd(
+            pelvis_y=-11.0, pelvis_z=-2.0, lean=25.0, yaw=12.0, roll=2.5,
+            head_p=-18.0, head_y=-7.0, head_r=-2.0,
+            tl_x=-38.0, kl=24.0, fl_x=8.0,
+            tr_x=34.0, kr=36.0, fr_x=-26.0,
+            dl=58.0, sl=-44.0, el=58.0,
+            dr=58.0, sr=46.0, er=92.0,
+            sway=0.04, lift=0.0, mane_x=28.0, tabard_x=36.0, drape_flare=9.0,
+        )),
+        # f=3: Compresión izquierda (absorción elástica baja, túnica elevada atrás)
+        (3.0, pd(
+            pelvis_y=-5.5, pelvis_z=-3.5, lean=28.0, yaw=6.0, roll=3.2,
+            head_p=-21.0, head_y=-3.5, head_r=-2.2,
+            tl_x=-26.0, kl=48.0, fl_x=-20.0,
+            tr_x=14.0, kr=72.0, fr_x=-24.0,
+            dl=60.0, sl=-14.0, el=78.0,
+            dr=60.0, sr=18.0, er=92.0,
+            sway=0.10, lift=0.0, mane_x=24.0, tabard_x=42.0, drape_flare=10.0,
+        )),
+        # f=6: Impulso / despegue
+        (6.0, pd(
+            pelvis_y=3.5, pelvis_z=0.5, lean=27.0, yaw=-4.0, roll=-1.0,
+            head_p=-20.0, head_y=2.5, head_r=0.5,
+            tl_x=20.0, kl=16.0, fl_x=-8.0,
+            tr_x=-40.0, kr=62.0, fr_x=-6.0,
+            dl=58.0, sl=28.0, el=88.0,
+            dr=58.0, sr=-22.0, er=66.0,
+            sway=0.03, lift=0.24, mane_x=32.0, tabard_x=38.0, drape_flare=11.0,
+        )),
+        # f=9: Zancada aérea (máximo vuelo, pierna delantera proyectada y trasera extendida)
+        (9.0, pd(
+            pelvis_y=11.0, pelvis_z=2.5, lean=26.0, yaw=-12.0, roll=-2.5,
+            head_p=-19.0, head_y=7.0, head_r=2.0,
+            tl_x=42.0, kl=36.0, fl_x=-14.0,
+            tr_x=-52.0, kr=30.0, fr_x=14.0,
+            dl=58.0, sl=48.0, el=90.0,
+            dr=58.0, sr=-46.0, er=58.0,
+            sway=-0.04, lift=0.62, mane_x=38.0, tabard_x=40.0, drape_flare=13.0,
+        )),
+    ]
+    run_keys: List[Tuple[float, List[float]]] = [(t, vec(d)) for t, d in run_half]
+    for t, d in run_half:
+        run_keys.append((t + 12.0, vec(_mirror_pose_dict(d))))
+
+    return {
+        "Walk_Female": walk_keys,
+        "Run_Female": run_keys,
+    }
+
+
+def _build_agile_male_cycles(profile: ArchetypeProfile) -> Dict[str, List[Tuple[float, List[float]]]]:
+    """Keyframes periódicos para varones ágiles no pesados: Walk_Agile (40f) y Run_Ninja (24f).
+
+    Referencia visual: art/Gallery/MotionReferences/Madara_Caminata_Carrera.png y carrera ninja estilo Naruto.
+    Ejes: X(-a) pierna adelante / brazo adelante via swing>0; X(+a) rodilla flex / pie punta abajo.
+    """
+    base = {
+        **make_neutral_pose(profile),
+        "pelvis_x": 0.0,
+        "pelvis_y": 0.0,
+        "pelvis_z": 0.0,
+        "lean": 7.0,
+        "yaw": 0.0,
+        "roll": 0.0,
+        "head_p": -4.5,
+        "head_y": 0.0,
+        "head_r": 0.0,
+        "tl_y": -1.5,
+        "tr_y": 1.5,
+        "tl_z": 0.0,
+        "tr_z": 0.0,
+        "fl_z": 0.0,
+        "fr_z": 0.0,
+        "dl": 64.0,
+        "dr": 64.0,
+        "sl": 0.0,
+        "sr": 0.0,
+        "el": 20.0,
+        "er": 20.0,
+        "twl": 0.0,
+        "twr": 0.0,
+        "fll": 0.0,
+        "flr": 0.0,
+        "sway": 0.0,
+        "slide": 0.0,
+        "lift": 0.0,
+        "mane_x": 8.0,
+        "tabard_x": 12.0,
+        "drape_flare": 3.0,
+    }
+
+    def pd(**kw: float) -> Dict[str, float]:
+        d = dict(base)
+        d.update(kw)
+        return d
+
+    def vec(d: Dict[str, float]) -> List[float]:
+        return [d[k] for k in POSE_FIELDS]
+
+    # Walk_Agile (40f): caminata erguida, serena y firme (estilo Madara/shinobi)
+    walk_half = [
+        # f=0: Contacto izquierdo
+        (0.0, pd(
+            pelvis_y=-6.0, pelvis_z=-0.8, lean=7.0, yaw=7.0, roll=0.8,
+            head_p=-4.5, head_y=-4.0, head_r=-0.6,
+            tl_x=-26.0, kl=8.0, fl_x=10.0,
+            tr_x=20.0, kr=14.0, fr_x=-14.0,
+            dl=64.0, sl=-22.0, el=18.0,
+            dr=64.0, sr=24.0, er=24.0,
+            sway=0.0, lift=0.0, mane_x=8.0, tabard_x=12.0,
+        )),
+        # f=5: Down / absorción izquierda
+        (5.0, pd(
+            pelvis_y=-3.5, pelvis_z=-1.4, lean=8.0, yaw=4.0, roll=1.2,
+            head_p=-5.0, head_y=-2.2, head_r=-0.8,
+            tl_x=-18.0, kl=18.0, fl_x=0.0,
+            tr_x=14.0, kr=34.0, fr_x=-15.0,
+            dl=64.0, sl=-13.0, el=20.0,
+            dr=64.0, sr=14.0, er=22.0,
+            sway=0.06, lift=0.0, mane_x=9.5, tabard_x=14.0,
+        )),
+        # f=10: Pasaje izquierdo
+        (10.0, pd(
+            pelvis_y=0.0, pelvis_z=-1.5, lean=6.0, yaw=0.0, roll=1.3,
+            head_p=-4.0, head_y=0.0, head_r=-1.0,
+            tl_x=-4.0, kl=9.0, fl_x=-5.0,
+            tr_x=-12.0, kr=48.0, fr_x=-14.0,
+            dl=64.0, sl=2.0, el=19.0,
+            dr=64.0, sr=-2.0, er=19.0,
+            sway=0.10, lift=0.0, mane_x=7.0, tabard_x=10.0,
+        )),
+        # f=15: Impulso / Up hacia contacto opuesto
+        (15.0, pd(
+            pelvis_y=3.8, pelvis_z=-0.8, lean=6.5, yaw=-4.2, roll=0.8,
+            head_p=-4.2, head_y=2.5, head_r=-0.5,
+            tl_x=12.0, kl=12.0, fl_x=-9.0,
+            tr_x=-27.0, kr=20.0, fr_x=5.0,
+            dl=64.0, sl=16.0, el=22.0,
+            dr=64.0, sr=-15.0, er=18.0,
+            sway=0.05, lift=0.0, mane_x=8.5, tabard_x=11.5,
+        )),
+    ]
+    walk_keys: List[Tuple[float, List[float]]] = [(t, vec(d)) for t, d in walk_half]
+    for t, d in walk_half:
+        walk_keys.append((t + 20.0, vec(_mirror_pose_dict(d))))
+
+    # Run_Ninja (24f): carrera ninja estilo Naruto (torso muy inclinado + ambos brazos atrás)
+    run_half = [
+        # f=0: Contacto izquierdo
+        (0.0, pd(
+            pelvis_y=-12.0, pelvis_z=-1.0, lean=42.0, yaw=8.0, roll=1.5,
+            head_p=-36.0, head_y=-4.0, head_r=-1.0,
+            tl_y=-2.0, tr_y=2.0,
+            tl_x=-38.0, kl=24.0, fl_x=8.0,
+            tr_x=34.0, kr=38.0, fr_x=-26.0,
+            dl=52.0, sl=-56.0, el=10.0,
+            dr=52.0, sr=-50.0, er=12.0,
+            sway=0.03, lift=0.0, mane_x=42.0, tabard_x=48.0, drape_flare=8.0,
+        )),
+        # f=3: Compresión izquierda
+        (3.0, pd(
+            pelvis_y=-6.0, pelvis_z=-1.8, lean=45.0, yaw=4.0, roll=2.0,
+            head_p=-39.0, head_y=-2.0, head_r=-1.2,
+            tl_y=-2.0, tr_y=2.0,
+            tl_x=-26.0, kl=52.0, fl_x=-22.0,
+            tr_x=14.0, kr=78.0, fr_x=-24.0,
+            dl=50.0, sl=-60.0, el=12.0,
+            dr=50.0, sr=-54.0, er=12.0,
+            sway=0.07, lift=0.0, mane_x=38.0, tabard_x=54.0, drape_flare=9.0,
+        )),
+        # f=6: Impulso / despegue
+        (6.0, pd(
+            pelvis_y=4.0, pelvis_z=0.5, lean=43.0, yaw=-3.0, roll=-0.8,
+            head_p=-37.0, head_y=1.5, head_r=0.5,
+            tl_y=-2.0, tr_y=2.0,
+            tl_x=22.0, kl=18.0, fl_x=-10.0,
+            tr_x=-42.0, kr=64.0, fr_x=-6.0,
+            dl=52.0, sl=-52.0, el=10.0,
+            dr=52.0, sr=-58.0, er=10.0,
+            sway=0.02, lift=0.28, mane_x=46.0, tabard_x=51.0, drape_flare=10.0,
+        )),
+        # f=9: Zancada aérea ninja
+        (9.0, pd(
+            pelvis_y=12.0, pelvis_z=1.5, lean=42.0, yaw=-8.0, roll=-1.5,
+            head_p=-36.0, head_y=4.0, head_r=1.0,
+            tl_y=-2.0, tr_y=2.0,
+            tl_x=44.0, kl=38.0, fl_x=-14.0,
+            tr_x=-52.0, kr=32.0, fr_x=14.0,
+            dl=52.0, sl=-50.0, el=8.0,
+            dr=52.0, sr=-58.0, er=10.0,
+            sway=-0.03, lift=0.68, mane_x=50.0, tabard_x=54.0, drape_flare=11.0,
+        )),
+    ]
+    run_keys: List[Tuple[float, List[float]]] = [(t, vec(d)) for t, d in run_half]
+    for t, d in run_half:
+        run_keys.append((t + 12.0, vec(_mirror_pose_dict(d))))
+
+    return {
+        "Walk_Agile": walk_keys,
+        "Run_Ninja": run_keys,
+    }
+
+
+def map_pose_to_rig(
+    rot_map: Dict[str, Quaternion],
+    pos: Vector,
+    rig_bone_names: set[str] | List[str] | Tuple[str, ...],
+    rig_height: float = 10.0,
+) -> Tuple[Dict[str, Quaternion], Vector, str]:
+    """Adapta las rotaciones del sampler al rig destino (22h tipo Vetto o 17h tipo Fana)."""
+    names = set(rig_bone_names)
+    if "Pelvis" in names:
+        mapped = {k: v for k, v in rot_map.items() if k in names}
+        return mapped, pos.copy(), "Pelvis"
+
+    remap = {
+        "Pelvis": "Root",
+        "Torso": "Spine",
+        "Tabard": "Mantle",
+    }
+    mapped: Dict[str, Quaternion] = {}
+    for k, v in rot_map.items():
+        dst = remap.get(k, k)
+        if dst in names:
+            mapped[dst] = v
+    scale = rig_height / 10.0
+    return mapped, pos * scale, "Root"
 
 
 def _build_guides(profile: ArchetypeProfile) -> Dict[str, List[Tuple[float, List[float], str]]]:
@@ -815,6 +1282,8 @@ def build_sampler(profile_name: str = "beast_brawler") -> Callable[[str, float],
     profile = ARCHETYPE_PROFILES[profile_name]
     rest = make_rest_pose(profile)
     guides = _build_guides(profile)
+    female_cycles = _build_female_cycles(profile)
+    agile_male_cycles = _build_agile_male_cycles(profile)
     agg = profile.aggression
 
     def sample(name: str, f: float) -> Tuple[Dict[str, Quaternion], Vector]:
@@ -944,6 +1413,20 @@ def build_sampler(profile_name: str = "beast_brawler") -> Callable[[str, float],
             d["tabard_x"] = -14.0
             d["drape_flare"] = 6.0 + 3.0 * abs(s)
             lag = 3.0 * sin(2.0 * phase - 0.5)
+
+        elif name in ("Walk_Female", "Run_Female"):
+            ks = female_cycles[name]
+            d = sample_periodic_keys(ks, f, float(spec.frames))
+            d["lift"] = max(0.0, d["lift"])
+            prev = sample_periodic_keys(ks, f - 2.0, float(spec.frames))
+            lag = (prev["lean"] - d["lean"]) * 0.40
+
+        elif name in ("Walk_Agile", "Run_Ninja"):
+            ks = agile_male_cycles[name]
+            d = sample_periodic_keys(ks, f, float(spec.frames))
+            d["lift"] = max(0.0, d["lift"])
+            prev = sample_periodic_keys(ks, f - 2.0, float(spec.frames))
+            lag = (prev["lean"] - d["lean"]) * 0.35
 
         else:
             ks = guides[name]

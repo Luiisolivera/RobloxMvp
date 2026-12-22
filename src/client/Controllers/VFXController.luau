@@ -21,8 +21,11 @@ local FoxNinjaVFX = require(HeroVFX:WaitForChild("NAR_FoxNinja"))
 local AntiMagicVFX = require(HeroVFX:WaitForChild("BC_AntiMagic"))
 local MidRankDemonVFX = require(EnemyVFX:WaitForChild("MidRankDemonVFX"))
 local VettoVFX = require(EnemyVFX:WaitForChild("VettoVFX"))
+local EnemyAttackVFX = require(EnemyVFX:WaitForChild("EnemyAttackVFX"))
 
 local VFXController = {}
+
+VFXController.PlayEnemyAttack = EnemyAttackVFX.Play
 
 local basicProjectiles: { [number]: BasePart } = {}
 

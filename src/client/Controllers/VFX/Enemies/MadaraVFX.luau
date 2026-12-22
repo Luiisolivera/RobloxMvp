@@ -21,6 +21,10 @@ end
 
 function MadaraVFX.Attach(anchor: BasePart, center: Vector3, source: Instance): () -> ()
 	local resources: {Instance} = {}
+	local model = anchor.Parent
+	local scale = if model then (model:GetAttribute("GalleryVisualScale") :: number?) or 1 else 1
+	local sourceCenter = if model then (model:GetAttribute("GallerySourceCenter") :: Vector3?) else nil
+	local targetCenter = if model then (model:GetAttribute("GalleryTargetCenter") :: Vector3?) else nil
 	local closed = false
 	local function cleanup()
 		if closed then return end
@@ -36,10 +40,15 @@ function MadaraVFX.Attach(anchor: BasePart, center: Vector3, source: Instance): 
 			table.insert(resources, image)
 		end
 		local function layer(id: string, pos: Vector3, size: number, rate: number, life: number, speed: number, color: Color3, glow: number): ParticleEmitter
+			local position = center + pos
+			if sourceCenter and targetCenter then
+				position = targetCenter + (position - sourceCenter) * scale
+			end
+			size *= scale
 			local at = Instance.new("Attachment")
 			table.insert(resources, at)
 			at.Name = "Madara_" .. id
-			at.Position = anchor.CFrame:PointToObjectSpace(center + pos)
+			at.Position = anchor.CFrame:PointToObjectSpace(position)
 			at.Parent = anchor
 			local p = Instance.new("ParticleEmitter")
 			p.Name = id
@@ -72,7 +81,7 @@ function MadaraVFX.Attach(anchor: BasePart, center: Vector3, source: Instance): 
 				sprite.ImageColor3 = color
 				sprite.Parent = panel
 				if id == "Aparicion" then
-					TweenService:Create(panel,TweenInfo.new(0.48),{Size = UDim2.fromScale(16,16)}):Play()
+					TweenService:Create(panel,TweenInfo.new(0.48),{Size = UDim2.fromScale(16*scale,16*scale)}):Play()
 					TweenService:Create(sprite,TweenInfo.new(0.48),{ImageTransparency = 1}):Play()
 				else
 					local cycle = TweenInfo.new(life*0.55,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true)
@@ -87,7 +96,7 @@ function MadaraVFX.Attach(anchor: BasePart, center: Vector3, source: Instance): 
 		end
 		local red = Color3.fromRGB(255, 12, 44)
 		local flash = layer("Aparicion", Vector3.new(0, 5.8, -2.2), 1, 0, 0.42, 0, red, 0.8)
-		flash.Size = NumberSequence.new(1, 15)
+		flash.Size = NumberSequence.new(scale, 15*scale)
 		flash:SetAttribute("EmitCount", 1)
 		flash:Emit(1)
 		for _, s in {-1, 1} do
