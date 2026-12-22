@@ -405,9 +405,13 @@ function MinimapController.Mount(parent: GuiObject): MinimapHandle
 			outerStroke.Color = COLORS.ExitPortal
 		else
 			if currentActiveZone and currentActiveZone.Name ~= "" then
-				zoneLabel.Text = string.format("S%d/%d · %s", currentRound, antechambers, currentActiveZone.Name)
+				zoneLabel.Text = if currentTotalRounds > 9
+					then currentActiveZone.Name
+					else string.format("S%d/%d · %s", currentRound, antechambers, currentActiveZone.Name)
 			else
-				zoneLabel.Text = string.format("SALA %d/%d", currentRound, antechambers)
+				zoneLabel.Text = if currentTotalRounds > 9
+					then string.format("CÁMARA %d", currentRound)
+					else string.format("SALA %d/%d", currentRound, antechambers)
 			end
 			outerStroke.Color = COLORS.ArenaBoundary
 		end

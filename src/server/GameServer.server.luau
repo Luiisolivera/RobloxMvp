@@ -118,7 +118,9 @@ local function isInRun(player: Player): boolean
 end
 
 local function getTotalRounds(): number
-	if activeUniverse.Id == "BlackClover" then return activeUniverse.TotalRounds end
+	if activeUniverse.Id == "BlackClover" or activeUniverse.Id == "Naruto" then
+		return activeUniverse.TotalRounds
+	end
 	return if Config.DungeonPrototype.Enabled then Config.DungeonPrototype.MinibossRound else activeUniverse.TotalRounds
 end
 
@@ -139,6 +141,7 @@ local runState = {
 	BossMaxHealth = 0,
 	BossName = "",
 	IsFinalBoss = false,
+	PowerPicked = false,
 }
 
 local function getOrCreateState(player: Player): PlayerState
@@ -217,6 +220,7 @@ local function pushState(player: Player, extra: { [string]: any }?)
 		BossHealth = runState.BossHealth,
 		BossMaxHealth = runState.BossMaxHealth,
 		BossName = runState.BossName,
+		PowerPicked = runState.PowerPicked,
 		Hero = HeroRuntime.Snapshot(player),
 	}
 	if extra then
@@ -306,6 +310,7 @@ local narutoStageModel: Model? = nil
 local narutoNextPortalPart: Part? = nil
 local narutoNextPrompt: ProximityPrompt? = nil
 local buildingNarutoStage = false
+local lastChamberAdvanceTime = 0
 
 local handleNextRoundRequest: (player: Player) -> ()
 
@@ -323,12 +328,36 @@ local function ensureNarutoStage(): Model
 	end
 
 	buildingNarutoStage = true
-	broadcastState({ BannerMessage = "Construyendo Valle del Chakra (Naruto)..." })
+	broadcastState({ BannerMessage = "Construyendo Valle del Chakra..." })
 	local built = NarutoStage.Build({
 		Origin = NarutoLayout.DEFAULT_ORIGIN,
 		ApplyLighting = false,
 		CreateSpawnLocation = false,
+		UseBlenderLandmarks = true,
 	})
+
+	-- Conectar el avance físico al cruzar cada puerta ninja abierta (estilo Hades I)
+	for chamberNum, zoneId in ipairs(NarutoStage.ROUND_ZONES) do
+		local exitTrigger = NarutoStage.GetZoneExitTrigger(built, zoneId)
+		if exitTrigger then
+			exitTrigger.Touched:Connect(function(hit: BasePart)
+				if activeUniverse.Id ~= "Naruto" or not runState.Active then
+					return
+				end
+				if runState.Round ~= chamberNum then
+					return
+				end
+				if runState.Phase ~= "Shop" and runState.Phase ~= "Event" then
+					return
+				end
+				local char = hit.Parent
+				local player = if char then Players:GetPlayerFromCharacter(char) else nil
+				if player and isInRun(player) then
+					handleNextRoundRequest(player)
+				end
+			end)
+		end
+	end
 
 	local portalPart = Instance.new("Part")
 	portalPart.Name = "NarutoNextRoundPortal"
@@ -342,10 +371,10 @@ local function ensureNarutoStage(): Model
 	portalPart.Parent = built
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = "Siguiente Sala"
-	prompt.ObjectText = "Valle del Chakra"
-	prompt.HoldDuration = 0.2
-	prompt.MaxActivationDistance = 14
+	prompt.ActionText = "Cruzar Puerta"
+	prompt.ObjectText = "Siguiente Cámara"
+	prompt.HoldDuration = 0.15
+	prompt.MaxActivationDistance = 16
 	prompt.Enabled = false
 	prompt.Parent = portalPart
 	prompt.Triggered:Connect(function(player: Player)
@@ -417,6 +446,7 @@ local function activateZoneForRound(roundNum: number, teleportAllInRun: boolean)
 			HalfSizeZ = zoneInfo.HalfSizeZ,
 		})
 		NarutoStage.SetZoneGatesLocked(stage, zoneId, roundNum > 1, roundNum < activeUniverse.FinalBossRound)
+		NarutoStage.ApplyZoneLighting(zoneId)
 		runState.ZoneId = zoneId
 		runState.ZoneName = zoneInfo.Name
 		runState.ActiveZone = zoneInfo
@@ -573,24 +603,35 @@ local function completeRunVictory()
 	end
 end
 
--- Abre la Tienda Entre Salas tras superar una de las 4 Antesalas y aplica XP + nivel mínimo garantizado
+-- Abre la fase de recompensa al despejar una cámara y aplica XP + nivel mínimo garantizado.
+-- La puerta ninja permanece sellada hasta que se elija un poder (si hay al menos uno disponible).
+local function hasAffordableAugmentInRun(): boolean
+	for _, player in ipairs(Players:GetPlayers()) do
+		local st = playerStates[player]
+		if st and st.InRun then
+			local heroState = HeroRuntime.Get(player)
+			if heroState then
+				for _, aug in ipairs(Augments.GetForCharacter(heroState.CharacterId)) do
+					if not HeroRuntime.HasAugment(heroState, aug.Id) then
+						return true
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
 local function finishAntechamber(roundNum: number)
 	runState.BossHealth = 0
 	runState.Phase = "Shop"
 	runState.IsFinalBoss = false
 
-	if activeUniverse.Id == "Naruto" then
-		local stage = ensureNarutoStage()
-		local zoneId = NarutoStage.GetZoneIdForRound(roundNum)
-		NarutoStage.SetZoneGatesLocked(stage, zoneId, roundNum > 1, false)
-		runState.ActiveZone = NarutoStage.GetZoneBounds(zoneId, NarutoLayout.DEFAULT_ORIGIN, true)
-	end
-
-	setNextPortalEnabled(true)
-
 	local roomScale = 1 + (roundNum - 1) * Config.Hero.XpRoomScale
 	local clearXp = math.floor(Config.Hero.XpPerRoomClear * roomScale)
-	local minLevel = Config.Hero.MinLevelAfterRoom[roundNum] or roundNum
+	local minLevel = if activeUniverse.Id == "Naruto"
+		then math.clamp(math.floor(1 + roundNum * 1.1), 1, Config.Hero.MaxLevel)
+		else (Config.Hero.MinLevelAfterRoom[roundNum] or roundNum)
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		local st = getOrCreateState(player)
@@ -603,10 +644,28 @@ local function finishAntechamber(roundNum: number)
 		end
 	end
 
-	local nextLabel = if roundNum + 1 >= activeUniverse.FinalBossRound
-		then "¡Prepárate para el JEFE FINAL (Nivel 15)!"
-		else string.format("Compra mejoras/aumentos para la Antesala %d.", roundNum + 1)
-	broadcastState({ BannerMessage = string.format("¡ANTESALA %d SUPERADA! %s", roundNum, nextLabel) })
+	local mustPickPower = hasAffordableAugmentInRun()
+	runState.PowerPicked = not mustPickPower
+
+	if activeUniverse.Id == "Naruto" then
+		local stage = ensureNarutoStage()
+		local zoneId = NarutoStage.GetZoneIdForRound(roundNum)
+		-- Mantener la puerta sellada hasta que el jugador elija un poder (si tiene alguno disponible)
+		NarutoStage.SetZoneGatesLocked(stage, zoneId, roundNum > 1, mustPickPower)
+		runState.ActiveZone = NarutoStage.GetZoneBounds(zoneId, NarutoLayout.DEFAULT_ORIGIN, not mustPickPower)
+	end
+
+	setNextPortalEnabled(not mustPickPower)
+
+	local clearedHeader = if activeUniverse.Id == "Naruto"
+		then string.format("¡CÁMARA %d DESPEJADA!", roundNum)
+		else string.format("¡ANTESALA %d SUPERADA!", roundNum)
+	local nextLabel = if mustPickPower
+		then "Debes elegir una mejora de poder para abrir la puerta."
+		elseif roundNum + 1 >= activeUniverse.FinalBossRound
+		then "¡Puerta abierta hacia el Cráter de Pain!"
+		else "Sin poderes disponibles por ahora. Puerta abierta para continuar."
+	broadcastState({ BannerMessage = clearedHeader .. " " .. nextLabel })
 end
 
 local function spawnBossForRound(roundNum: number, isFinal: boolean)
@@ -691,7 +750,7 @@ local function spawnBossForRound(roundNum: number, isFinal: boolean)
 		local titlePrefix = if isFinal then "JEFE FINAL: " else "MINIJEFE: "
 		local displayBossName = if useVorakBoss
 			then VorakConfig.Identity.DisplayName
-			elseif useVaelBoss then VaelConfig.BossName
+			elseif useVaelBoss then "Pain (Cráter de Konoha)"
 			else string.format("Demonio %s — Fase %d", if bossModel:GetAttribute("DemonVariant") == "Archer" then "Arquero" else "Cuerpo a Cuerpo", (bossModel:GetAttribute("DemonPhase") :: number?) or 3)
 		runState.BossName = titlePrefix .. displayBossName
 		runState.BossMaxHealth = hum.MaxHealth
@@ -704,7 +763,7 @@ local function spawnBossForRound(roundNum: number, isFinal: boolean)
 
 	local msg = if useVorakBoss
 		then "¡SALA FINAL — VORAK, EL SOBERANO DE CENIZA HA DESPERTADO!"
-		elseif useVaelBoss then "¡SALA FINAL — VAEL, EL SOBERANO DEL ABISMO HA DESPERTADO!"
+		elseif useVaelBoss then "¡PAIN HA DESCENDIDO SOBRE EL CRÁTER!"
 		elseif isFinal then "¡SALA FINAL — DERROTA AL JEFE FINAL CON TU KIT AL MÁXIMO!"
 		else string.format("¡MINIJEFE DE LA ANTESALA %d!", roundNum)
 	broadcastState({ BannerMessage = msg })
@@ -720,6 +779,7 @@ startRound = function(roundNum: number)
 	runState.BossHealth = 0
 	runState.BossMaxHealth = 0
 	runState.BossName = ""
+	runState.PowerPicked = false
 
 	setNextPortalEnabled(false)
 	activateZoneForRound(roundNum, activeUniverse.Id == "Naruto" and roundNum > 1)
@@ -760,7 +820,25 @@ startRound = function(roundNum: number)
 		return
 	end
 
-	if Config.DungeonPrototype.Enabled and roundNum >= Config.DungeonPrototype.MinibossRound then
+	-- Cámaras de eventos de Naruto (Caronte x2, Sísifo, Fuente, Minijefe): vacías y con puerta abierta por ahora
+	if activeUniverse.Id == "Naruto" then
+		local zoneId = NarutoStage.GetZoneIdForRound(roundNum)
+		if NarutoStage.IsEventChamber(zoneId) then
+			local stage = ensureNarutoStage()
+			NarutoStage.SetZoneGatesLocked(stage, zoneId, roundNum > 1, false)
+			runState.Phase = "Event"
+			runState.IsFinalBoss = false
+			runState.EnemiesToKill = 0
+			runState.ActiveZone = NarutoStage.GetZoneBounds(zoneId, NarutoLayout.DEFAULT_ORIGIN, true)
+			setNextPortalEnabled(true)
+			broadcastState({
+				BannerMessage = string.format("%s — Evento vacío por ahora. Cruza la puerta abierta.", runState.ZoneName),
+			})
+			return
+		end
+	end
+
+	if activeUniverse.Id ~= "Naruto" and Config.DungeonPrototype.Enabled and roundNum >= Config.DungeonPrototype.MinibossRound then
 		if activeUniverse.Id == "BlackClover" and roundNum == 3 then
 			local settings = require(script.Parent.Enemies.Megicula.Settings)
 			runState.Phase = "Boss"
@@ -817,17 +895,28 @@ startRound = function(roundNum: number)
 
 	runState.Phase = "Combat"
 	runState.IsFinalBoss = false
-	local prototypeWave = if Config.DungeonPrototype.Enabled then Config.DungeonPrototype.Waves[roundNum] else nil
-	runState.EnemiesToKill = if prototypeWave then #prototypeWave else Config.Rounds.EnemiesPerRoundBase
-		+ (roundNum - 1) * Config.Rounds.EnemiesPerRoundIncrement
+	local prototypeWave = if activeUniverse.Id ~= "Naruto" and Config.DungeonPrototype.Enabled
+		then Config.DungeonPrototype.Waves[roundNum]
+		else nil
+	runState.EnemiesToKill = if prototypeWave
+		then #prototypeWave
+		elseif activeUniverse.Id == "Naruto"
+		then math.clamp(3 + math.ceil(roundNum * 0.45), 4, 8)
+		else Config.Rounds.EnemiesPerRoundBase + (roundNum - 1) * Config.Rounds.EnemiesPerRoundIncrement
 
 	broadcastState({
-		BannerMessage = string.format(
-			"ANTESALA %d / %d — %s",
-			roundNum,
-			activeUniverse.FinalBossRound - 1,
-			if runState.ZoneName ~= "" then runState.ZoneName else "¡Derrota a los enemigos!"
-		),
+		BannerMessage = if activeUniverse.Id == "Naruto"
+			then string.format(
+				"CÁMARA %d — %s (Puerta sellada hasta eliminar enemigos)",
+				roundNum,
+				if runState.ZoneName ~= "" then runState.ZoneName else "¡Derrota a los enemigos!"
+			)
+			else string.format(
+				"ANTESALA %d / %d — %s",
+				roundNum,
+				activeUniverse.FinalBossRound - 1,
+				if runState.ZoneName ~= "" then runState.ZoneName else "¡Derrota a los enemigos!"
+			),
 	})
 
 	-- Generador progresivo de enemigos comunes
@@ -863,7 +952,7 @@ startRound = function(roundNum: number)
 					end
 
 					if runState.EnemiesKilled >= runState.EnemiesToKill and runState.Phase == "Combat" then
-						if not Config.DungeonPrototype.Enabled and isMiniBossRound(thisRound) then
+						if activeUniverse.Id ~= "Naruto" and not Config.DungeonPrototype.Enabled and isMiniBossRound(thisRound) then
 							spawnBossForRound(thisRound, false)
 						else
 							finishAntechamber(thisRound)
@@ -999,12 +1088,23 @@ mapRefs.RiftPrompt.Triggered:Connect(function(player: Player)
 	end
 end)
 
--- Pasar a la siguiente sala (desde portal o botón en tienda)
+-- Pasar a la siguiente cámara/sala (exige haber elegido un poder en cámaras de combate)
 handleNextRoundRequest = function(player: Player)
 	local st = getOrCreateState(player)
-	if not st.InRun or runState.Phase ~= "Shop" then
+	if not st.InRun or (runState.Phase ~= "Shop" and runState.Phase ~= "Event") then
 		return
 	end
+	if runState.Phase == "Shop" and not runState.PowerPicked then
+		pushState(player, { BannerMessage = "Debes elegir una mejora de poder antes de pasar a la siguiente cámara." })
+		return
+	end
+	if os.clock() - lastChamberAdvanceTime < 0.75 then
+		return
+	end
+	if runState.Round >= activeUniverse.TotalRounds then
+		return
+	end
+	lastChamberAdvanceTime = os.clock()
 	startRound(runState.Round + 1)
 end
 
@@ -1038,7 +1138,8 @@ leavePreviewRemote.OnServerEvent:Connect(function(player: Player)
 	broadcastState()
 end)
 
--- Comprar en la Tienda Entre Salas: Aumentos del héroe, Ítems Anime o mejoras rápidas
+-- Elegir poderes (Aumentos del héroe) al abrir la puerta.
+-- Los ítems solo se podrán comprar con el evento del Mercader (aún no implementado).
 buyShopItemRemote.OnServerEvent:Connect(function(player: Player, rawItemId: unknown)
 	if typeof(rawItemId) ~= "string" then
 		return
@@ -1050,78 +1151,36 @@ buyShopItemRemote.OnServerEvent:Connect(function(player: Player, rawItemId: unkn
 	end
 	local heroState = HeroRuntime.Get(player)
 
-	-- 1. Aumentos exclusivos del héroe (estilo Dota 2, compra única por run)
+	-- Solo se permiten Aumentos (1 mejora gratis por cámara vencida)
 	local augmentDef = Augments.ById[itemId]
-	if augmentDef then
-		if not heroState or augmentDef.CharacterId ~= heroState.CharacterId then
-			return
-		end
-		if HeroRuntime.HasAugment(heroState, itemId) or st.RunGold < augmentDef.ShopCostGold then
-			return
-		end
-		st.RunGold -= augmentDef.ShopCostGold
-		HeroRuntime.GrantAugment(player, itemId)
-		pushState(player, { BannerMessage = "Aumento adquirido: " .. augmentDef.Name })
+	if not augmentDef then
+		pushState(player, { BannerMessage = "Los ítems solo se compran con el Mercader (evento pendiente)." })
 		return
 	end
-
-	-- 2. Ítems universales de temática anime (Definitions/Items.luau)
-	local animeItem = Items[itemId]
-	if animeItem then
-		if st.RunGold < animeItem.ShopCostGold then
-			return
-		end
-		-- Evitar comprar dos veces el mismo ítem con habilidad activa (Dash)
-		if animeItem.StatModifiers and animeItem.StatModifiers.GrantsDash and table.find(st.EquippedItems, itemId) then
-			return
-		end
-		st.RunGold -= animeItem.ShopCostGold
-		table.insert(st.EquippedItems, itemId)
-		local mods = animeItem.StatModifiers
-		if mods then
-			if mods.DamageMult then
-				st.DamageMult += mods.DamageMult
-			end
-			if mods.CooldownReduction then
-				st.CooldownMult = math.max(0.35, st.CooldownMult * (1 - mods.CooldownReduction))
-			end
-			if mods.WalkSpeedBonus then
-				st.WalkSpeedBonus += mods.WalkSpeedBonus
-			end
-			if mods.MaxHPBonus then
-				st.MaxHPBonus += mods.MaxHPBonus
-				applyPlayerCharacterStats(player, true)
-			else
-				applyPlayerCharacterStats(player, false)
-			end
-		end
-		pushState(player, { BannerMessage = "Ítem equipado: " .. animeItem.Name })
+	if runState.PowerPicked then
+		pushState(player, { BannerMessage = "Ya elegiste tu mejora de poder de esta cámara." })
 		return
 	end
-
-	-- 3. Mejoras generales de Config.ShopItems
-	local chosenItem = nil
-	for _, item in ipairs(Config.ShopItems) do
-		if item.Id == itemId then
-			chosenItem = item
-			break
-		end
-	end
-	if not chosenItem or st.RunGold < chosenItem.Cost then
+	if not heroState or augmentDef.CharacterId ~= heroState.CharacterId then
 		return
 	end
-
-	st.RunGold -= chosenItem.Cost
-	if chosenItem.Type == "DamageMult" then
-		st.DamageMult += chosenItem.Value
-	elseif chosenItem.Type == "CooldownMult" then
-		st.CooldownMult = math.max(0.35, st.CooldownMult * (1 - chosenItem.Value))
-	elseif chosenItem.Type == "HealAndMaxHP" then
-		st.MaxHPBonus += chosenItem.Value
-		applyPlayerCharacterStats(player, true)
+	if HeroRuntime.HasAugment(heroState, itemId) then
+		return
 	end
+	HeroRuntime.GrantAugment(player, itemId)
 
-	pushState(player, { BannerMessage = "Comprado: " .. chosenItem.Name })
+	local wasLocked = not runState.PowerPicked
+	runState.PowerPicked = true
+	if wasLocked then
+		if activeUniverse.Id == "Naruto" then
+			local stage = ensureNarutoStage()
+			local zoneId = NarutoStage.GetZoneIdForRound(runState.Round)
+			NarutoStage.SetZoneGatesLocked(stage, zoneId, runState.Round > 1, false)
+			runState.ActiveZone = NarutoStage.GetZoneBounds(zoneId, NarutoLayout.DEFAULT_ORIGIN, true)
+		end
+		setNextPortalEnabled(true)
+	end
+	broadcastState({ BannerMessage = "Poder adquirido: " .. augmentDef.Name .. " — ¡Puerta ninja abierta!" })
 end)
 
 -- Recepción de intenciones de combate: Habilidades / Ataque Básico / ItemDash

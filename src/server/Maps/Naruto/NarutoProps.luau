@@ -58,13 +58,17 @@ local function finalizeModel(name: string, parts: { Instance }, pivotCf: CFrame)
 	return model
 end
 
--- Clona, escala y orienta una plantilla 3D desde ReplicatedStorage.Assets.NarutoLandmarks
+-- Clona, escala y orienta una plantilla 3D desde ReplicatedStorage.Assets.NarutoLandmarks.
+-- Cuando NarutoLayout.USE_BLENDER_LANDMARKS es false, se omiten las mallas de Blender.
 local function cloneLandmarkMesh(
 	templateName: string,
 	targetCf: CFrame,
 	targetHeight: number,
 	targetMaxWidth: number?
 ): Model?
+	if not NarutoLayout.USE_BLENDER_LANDMARKS then
+		return nil
+	end
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local landmarks = if assets then assets:FindFirstChild("NarutoLandmarks") else nil
 	local template = if landmarks then landmarks:FindFirstChild(templateName) else nil
@@ -74,6 +78,10 @@ local function cloneLandmarkMesh(
 
 	local clone = template:Clone()
 	local yawOffset = (clone:GetAttribute("YawOffsetDeg") :: number?) or 0
+	local yawVal = clone:FindFirstChild("YawOffsetDeg")
+	if yawOffset == 0 and yawVal and yawVal:IsA("NumberValue") then
+		yawOffset = yawVal.Value
+	end
 	for _, desc in ipairs(clone:GetDescendants()) do
 		if desc:IsA("BasePart") then
 			desc.Anchored = true
@@ -2953,6 +2961,451 @@ function NarutoProps.HokageMountain(cf: CFrame): Model?
 		return nil
 	end
 	return finalizeModel("HokageMountain", { mtn }, cf)
+end
+
+-- Clona una plantilla 3D PBR desde ReplicatedStorage.Assets.NarutoPropMeshes (mapa de Acevedo)
+function NarutoProps.PropMesh(
+	templateName: string,
+	targetCf: CFrame,
+	targetHeight: number,
+	targetMaxWidth: number?
+): Model?
+	if not NarutoLayout.USE_BLENDER_LANDMARKS then
+		return nil
+	end
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local propFolder = if assets then assets:FindFirstChild("NarutoPropMeshes") else nil
+	local template = if propFolder then propFolder:FindFirstChild(templateName) else nil
+	if not template or not template:IsA("Model") then
+		return nil
+	end
+
+	local clone = template:Clone()
+	for _, desc in ipairs(clone:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.Anchored = true
+			desc.CanCollide = false
+			desc.CanTouch = false
+			desc.CanQuery = false
+		end
+	end
+
+	local _, bbSize = clone:GetBoundingBox()
+	local scale = targetHeight / math.max(1, bbSize.Y)
+	if targetMaxWidth then
+		local maxHoriz = math.max(bbSize.X, bbSize.Z)
+		if maxHoriz * scale > targetMaxWidth then
+			scale = targetMaxWidth / math.max(1, maxHoriz)
+		end
+	end
+	clone:ScaleTo(scale)
+
+	local newBbCf, newBbSize = clone:GetBoundingBox()
+	clone.WorldPivot = CFrame.new(newBbCf.Position - Vector3.new(0, newBbSize.Y * 0.5, 0))
+	clone:PivotTo(targetCf)
+	return clone
+end
+
+export type SealGateOptions = {
+	OpeningWidth: number?,
+	WallLength: number?,
+	Style: NarutoLayout.GateStyle?,
+	Label: string?,
+	SubLabel: string?,
+	Locked: boolean?,
+	GateRole: ("Entry" | "Exit")?,
+	UseMainKonohaGateMesh: boolean?,
+}
+
+-- Devuelve la paleta temática de puerta según el tipo de cámara destino estilo Naruto / Hades I
+local function getGateTheme(style: NarutoLayout.GateStyle): {
+	Pillar: Color3,
+	Roof: Color3,
+	RoofDark: Color3,
+	Door: Color3,
+	Accent: Color3,
+	Trim: Color3,
+	IsTorii: boolean,
+	IsBoss: boolean,
+	Title: string,
+}
+	if style == "BossPain" then
+		return {
+			Pillar = Palette.BlackSteel,
+			Roof = Palette.AkatsukiCrimson,
+			RoofDark = Palette.ToriiRedDark,
+			Door = Color3.fromRGB(48, 36, 44),
+			Accent = Palette.RinneganViolet,
+			Trim = Palette.AkatsukiCrimson,
+			IsTorii = true,
+			IsBoss = true,
+			Title = "CRÁTER DE PAIN",
+		}
+	elseif style == "CharonShop" then
+		return {
+			Pillar = Palette.ToriiRed,
+			Roof = Palette.ToriiRedDark,
+			RoofDark = Palette.BlackSteel,
+			Door = Palette.WoodDeep,
+			Accent = Palette.SealGold,
+			Trim = Palette.SealGold,
+			IsTorii = true,
+			IsBoss = false,
+			Title = "TIENDA DE CARONTE",
+		}
+	elseif style == "Sisyphus" then
+		return {
+			Pillar = Palette.WoodDeep,
+			Roof = Palette.RoofOrange,
+			RoofDark = Palette.WoodDark,
+			Door = Palette.Wood,
+			Accent = Color3.fromRGB(255, 178, 72),
+			Trim = Palette.SealGold,
+			IsTorii = false,
+			IsBoss = false,
+			Title = "CÁMARA DE SÍSIFO",
+		}
+	elseif style == "Fountain" then
+		return {
+			Pillar = Palette.ToriiRed,
+			Roof = Palette.GreenTile,
+			RoofDark = Palette.GreenTileDark,
+			Door = Palette.WoodLight,
+			Accent = Palette.FountainCyan,
+			Trim = Palette.StoneBright,
+			IsTorii = true,
+			IsBoss = false,
+			Title = "FUENTE DE CURACIÓN",
+		}
+	elseif style == "MiniBoss" then
+		return {
+			Pillar = Palette.BlackSteel,
+			Roof = Palette.RoofRed,
+			RoofDark = Palette.ToriiRedDark,
+			Door = Color3.fromRGB(68, 42, 38),
+			Accent = Palette.AkatsukiCrimson,
+			Trim = Palette.SealGold,
+			IsTorii = true,
+			IsBoss = false,
+			Title = "MINIJEFE",
+		}
+	end
+	return {
+		Pillar = Palette.WoodDeep,
+		Roof = Palette.GreenTile,
+		RoofDark = Palette.GreenTileDark,
+		Door = Palette.Wood,
+		Accent = Palette.SealOpen,
+		Trim = Palette.StoneBright,
+		IsTorii = false,
+		IsBoss = false,
+		Title = "COMBATE",
+	}
+end
+
+-- Puerta ninja corrediza con sello Fuinjutsu que separa las cámaras y solo se abre al derrotar enemigos.
+-- Mantiene atributos ClosedCFrame/OpenCFrame en ambas hojas para que NarutoStage pueda animarlas limpiamente.
+function NarutoProps.ChamberSealGate(cf: CFrame, opts: SealGateOptions?): Model
+	local openingW = (opts and opts.OpeningWidth) or 24
+	local wallLen = (opts and opts.WallLength) or 96
+	local style: NarutoLayout.GateStyle = (opts and opts.Style) or "Combat"
+	local locked = if opts and opts.Locked ~= nil then opts.Locked else true
+	local gateRole = (opts and opts.GateRole) or "Exit"
+	local theme = getGateTheme(style)
+	local labelText = (opts and opts.Label) or theme.Title
+	local subLabelText = (opts and opts.SubLabel) or (if locked then "SELLADA — Derrota a los enemigos" else "ABIERTA — Avanza")
+
+	local parts: { Instance } = {}
+	local halfOpen = openingW * 0.5
+	local pillarX = halfOpen + 2.6
+	local doorH = if theme.IsBoss then 24 else 20
+	local headerY = doorH + 1.8
+
+	-- Si se solicita la puerta principal 3D de Konoha (mapa de Acevedo), enmarca las hojas corredizas y el sello
+	local mainGateMesh = if opts and opts.UseMainKonohaGateMesh then cloneLandmarkMesh("KonohaGateMesh", cf, 44, 52) else nil
+	if mainGateMesh then
+		table.insert(parts, mainGateMesh)
+	end
+
+	-- 1. Pilares laterales con zócalo de piedra, herrajes y faroles/braceros
+	for _, sx in ipairs({ -pillarX, pillarX }) do
+		local plinthLower = makePart("Part", Vector3.new(5.6, 2.2, 5.6), cf * CFrame.new(sx, 1.1, 0), {
+			Name = "GatePlinthLower",
+			Material = Enum.Material.Cobblestone,
+			Color = if theme.IsBoss then Palette.BlackSteel else Palette.StoneShadow,
+		})
+		local plinthUpper = makePart("Part", Vector3.new(4.8, 1.6, 4.8), cf * CFrame.new(sx, 3.0, 0), {
+			Name = "GatePlinthUpper",
+			Material = Enum.Material.Cobblestone,
+			Color = if theme.IsBoss then Color3.fromRGB(72, 66, 78) else Palette.StoneBright,
+		})
+		local pillar = makePart("Part", Vector3.new(3.8, doorH + 6, 3.8), cf * CFrame.new(sx, (doorH + 6) * 0.5, 0), {
+			Name = "GatePillar",
+			Material = if theme.IsTorii then Enum.Material.SmoothPlastic else Enum.Material.Wood,
+			Color = theme.Pillar,
+		})
+		table.insert(parts, plinthLower)
+		table.insert(parts, plinthUpper)
+		table.insert(parts, pillar)
+
+		for _, bandY in ipairs({ 5.0, doorH * 0.55, doorH - 1.5 }) do
+			local band = makePart("Part", Vector3.new(4.25, 0.65, 4.25), cf * CFrame.new(sx, bandY, 0), {
+				Name = "GateIronBand",
+				Material = Enum.Material.Metal,
+				Color = if theme.IsBoss then Palette.AkatsukiCrimson else Palette.BlackSteel,
+			})
+			markDecorative(band, false)
+			table.insert(parts, band)
+		end
+
+		-- Farol frontal (hacia +Z local = mirando hacia la cámara que acaba de jugarse)
+		local arm = makePart("Part", Vector3.new(0.45, 0.45, 2.4), cf * CFrame.new(sx, doorH * 0.62, 2.6), {
+			Name = "LanternArm",
+			Material = Enum.Material.Metal,
+			Color = Palette.BlackSteel,
+		})
+		local lanternColor = if locked then Palette.SealSealed else theme.Accent
+		local lantern = makePart("Part", Vector3.new(1.6, 2.1, 1.6), cf * CFrame.new(sx, doorH * 0.62 - 1.3, 3.4), {
+			Name = "SealLantern",
+			Material = Enum.Material.Neon,
+			Color = lanternColor,
+		})
+		markDecorative(arm, false)
+		markDecorative(lantern, false)
+		local pLight = Instance.new("PointLight")
+		pLight.Color = lanternColor
+		pLight.Brightness = 1.6
+		pLight.Range = 20
+		pLight.Shadows = false
+		pLight.Parent = lantern
+		table.insert(parts, arm)
+		table.insert(parts, lantern)
+	end
+
+	-- 2. Dintel doble estilo Torii / Konoha con placa central e insignia del universo
+	local lowerBeam = makePart("Part", Vector3.new(openingW + 12, 2.6, 4.6), cf * CFrame.new(0, headerY, 0), {
+		Name = "GateLowerBeam",
+		Material = if theme.IsTorii then Enum.Material.SmoothPlastic else Enum.Material.Wood,
+		Color = theme.Pillar,
+	})
+	local headerPanel = makePart("Part", Vector3.new(openingW + 8, 2.2, 3.4), cf * CFrame.new(0, headerY + 2.2, 0), {
+		Name = "GateHeaderPanel",
+		Material = Enum.Material.SmoothPlastic,
+		Color = if theme.IsBoss then Color3.fromRGB(36, 32, 42) else Palette.StuccoLight,
+	})
+	local upperBeam = makePart("Part", Vector3.new(openingW + 18, 2.4, 5.2), cf * CFrame.new(0, headerY + 4.0, 0), {
+		Name = "GateUpperBeam",
+		Material = if theme.IsTorii then Enum.Material.SmoothPlastic else Enum.Material.Wood,
+		Color = theme.Roof,
+	})
+	local plaque = makePart("Part", Vector3.new(11.5, 2.8, 0.7), cf * CFrame.new(0, headerY + 1.4, 2.3), {
+		Name = "GatePlaque",
+		Material = Enum.Material.Wood,
+		Color = if theme.IsBoss then Palette.BlackSteel else Palette.WoodDark,
+	})
+	local crest = makePart("Part", Vector3.new(3.2, 3.2, 0.8), cf * CFrame.new(0, headerY + 4.2, 2.75), {
+		Name = "GateCrestOrb",
+		Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Neon,
+		Color = if locked then Palette.SealSealed else theme.Accent,
+	})
+	crest.CFrame = crest.CFrame * CFrame.Angles(0, math.rad(90), 0)
+	markDecorative(headerPanel, true)
+	markDecorative(plaque, false)
+	markDecorative(crest, false)
+	table.insert(parts, lowerBeam)
+	table.insert(parts, headerPanel)
+	table.insert(parts, upperBeam)
+	table.insert(parts, plaque)
+	table.insert(parts, crest)
+
+	-- Tejadillo inclinado con puntas elevadas (estética japonesa de Konoha; se omite si ya está el mesh 3D)
+	local roofW = openingW + 22
+	if not mainGateMesh then
+	local roofF = makePart("Part", Vector3.new(roofW, 1.1, 8.2), cf * CFrame.new(0, headerY + 6.2, 3.0) * CFrame.Angles(math.rad(20), 0, 0), {
+		Name = "GateRoofFront",
+		Material = Enum.Material.Slate,
+		Color = theme.Roof,
+	})
+	local roofB = makePart("Part", Vector3.new(roofW, 1.1, 8.2), cf * CFrame.new(0, headerY + 6.2, -3.0) * CFrame.Angles(math.rad(-20), 0, 0), {
+		Name = "GateRoofBack",
+		Material = Enum.Material.Slate,
+		Color = theme.RoofDark,
+	})
+	local ridge = makePart("Part", Vector3.new(roofW - 3, 1.7, 1.9), cf * CFrame.new(0, headerY + 7.7, 0), {
+		Name = "GateRoofRidge",
+		Material = Enum.Material.Slate,
+		Color = theme.Trim,
+	})
+	markDecorative(roofF, true)
+	markDecorative(roofB, true)
+	markDecorative(ridge, true)
+	table.insert(parts, roofF)
+	table.insert(parts, roofB)
+	table.insert(parts, ridge)
+
+	for _, side in ipairs({ -1, 1 }) do
+		local tip = makePart("Part", Vector3.new(3.4, 1.1, 12.6), cf * CFrame.new(side * (roofW * 0.5 + 1.2), headerY + 6.0, 0) * CFrame.Angles(0, 0, math.rad(side * 16)), {
+			Name = "GateEaveTip",
+			Material = Enum.Material.Slate,
+			Color = theme.RoofDark,
+		})
+		markDecorative(tip, false)
+		table.insert(parts, tip)
+	end
+	end
+
+	-- Letrero legible para el jugador sobre el dintel
+	if gateRole == "Exit" then
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "GateSignGui"
+		gui.Size = UDim2.fromOffset(220, 48)
+		gui.StudsOffset = Vector3.new(0, 4.8, 0)
+		gui.MaxDistance = 120
+		gui.AlwaysOnTop = false
+		gui.Parent = crest
+
+		local titleLbl = Instance.new("TextLabel")
+		titleLbl.Name = "Title"
+		titleLbl.Size = UDim2.new(1, 0, 0.56, 0)
+		titleLbl.BackgroundTransparency = 1
+		titleLbl.Text = labelText
+		titleLbl.TextColor3 = if theme.IsBoss then Color3.fromRGB(238, 196, 255) else Color3.fromRGB(255, 240, 200)
+		titleLbl.TextStrokeTransparency = 0.25
+		titleLbl.Font = Enum.Font.GothamBold
+		titleLbl.TextScaled = true
+		titleLbl.Parent = gui
+
+		local statusLbl = Instance.new("TextLabel")
+		statusLbl.Name = "Status"
+		statusLbl.Position = UDim2.fromScale(0, 0.55)
+		statusLbl.Size = UDim2.new(1, 0, 0.45, 0)
+		statusLbl.BackgroundTransparency = 1
+		statusLbl.Text = subLabelText
+		statusLbl.TextColor3 = if locked then Color3.fromRGB(255, 130, 96) else Color3.fromRGB(115, 250, 175)
+		statusLbl.TextStrokeTransparency = 0.25
+		statusLbl.Font = Enum.Font.GothamSemibold
+		statusLbl.TextScaled = true
+		statusLbl.Parent = gui
+	end
+
+	-- 3. Hojas corredizas dobles como sub-modelos anclados (madera reforzada / acero negro en Pain)
+	local leafW = halfOpen - 0.15
+	local leafSlideDist = leafW + 0.8
+	for _, side in ipairs({ -1, 1 }) do
+		local closedCf = cf * CFrame.new(side * (halfOpen * 0.5), doorH * 0.5, 0)
+		local openCf = cf * CFrame.new(side * (halfOpen * 0.5 + leafSlideDist), doorH * 0.5, 0)
+		local leafName = if side == -1 then "LeftDoorLeaf" else "RightDoorLeaf"
+		local leafModel = Instance.new("Model")
+		leafModel.Name = leafName
+
+		local leaf = makePart("Part", Vector3.new(leafW, doorH, 1.5), if locked then closedCf else openCf, {
+			Name = "LeafPanel",
+			Material = if theme.IsBoss then Enum.Material.Metal else Enum.Material.WoodPlanks,
+			Color = theme.Door,
+			CanCollide = locked,
+		})
+		leaf.Parent = leafModel
+		leafModel.PrimaryPart = leaf
+
+		-- Detalle visual ninja (travesaños + tiras de sello de papel Ofuda)
+		for _, barY in ipairs({ -doorH * 0.3, 0, doorH * 0.3 }) do
+			local bar = makePart("Part", Vector3.new(leafW + 0.15, 0.9, 1.9), leaf.CFrame * CFrame.new(0, barY, 0), {
+				Name = "LeafBar",
+				Material = Enum.Material.Metal,
+				Color = if theme.IsBoss then Palette.AkatsukiCrimson else Palette.BlackSteel,
+			})
+			markDecorative(bar, false)
+			bar.Parent = leafModel
+		end
+
+		local ofuda = makePart("Part", Vector3.new(1.3, 4.8, 0.25), leaf.CFrame * CFrame.new(-side * (leafW * 0.28), 1.5, 0.95), {
+			Name = "LeafOfuda",
+			Material = Enum.Material.SmoothPlastic,
+			Color = if theme.IsBoss then Palette.AkatsukiCrimson else Palette.SealPaper,
+		})
+		markDecorative(ofuda, false)
+		ofuda.Parent = leafModel
+
+		leafModel.WorldPivot = leaf.CFrame
+		leafModel:SetAttribute("ClosedCFrame", closedCf)
+		leafModel:SetAttribute("OpenCFrame", openCf)
+		table.insert(parts, leafModel)
+	end
+
+	-- 4. Barrera de sello Fuinjutsu en el centro (visible solo cuando está SELLADA)
+	local sealBarrier = makePart("Part", Vector3.new(openingW, doorH, 0.65), cf * CFrame.new(0, doorH * 0.5, 0.35), {
+		Name = "SealBarrier",
+		Material = Enum.Material.ForceField,
+		Color = if theme.IsBoss then Palette.RinneganViolet else Palette.SealSealed,
+		Transparency = if locked then 0.38 else 1,
+		CanCollide = locked,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	table.insert(parts, sealBarrier)
+
+	-- Anillo central de chakra / sello y varillas negras de Pain en el acceso a Cámara 14
+	local sealRing = makePart("Part", Vector3.new(0.45, 7.2, 7.2), cf * CFrame.new(0, doorH * 0.52, 1.15) * CFrame.Angles(0, math.rad(90), 0), {
+		Name = "SealRing",
+		Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Neon,
+		Color = if theme.IsBoss then Palette.RinneganViolet else Palette.SealGold,
+		Transparency = if locked then 0.28 else 1,
+	})
+	markDecorative(sealRing, false)
+	table.insert(parts, sealRing)
+
+	if theme.IsBoss then
+		for i, tilt in ipairs({ -28, 28, 0 }) do
+			local rod = makePart(
+				"Part",
+				Vector3.new(0.55, openingW * 0.92, 0.55),
+				cf * CFrame.new(0, doorH * (0.36 + (i - 1) * 0.14), 1.05) * CFrame.Angles(0, 0, math.rad(90 + tilt * 0.35)),
+				{
+					Name = "PainSealRod_" .. tostring(i),
+					Material = Enum.Material.Metal,
+					Color = Palette.BlackSteel,
+					Transparency = if locked then 0 else 1,
+				}
+			)
+			markDecorative(rod, false)
+			table.insert(parts, rod)
+		end
+	end
+
+	-- 5. Muralla lateral de cierre alineada a la puerta (baja en lado +X para vista isométrica limpia)
+	local sideSpan = math.max(12, (wallLen - (openingW + 6)) * 0.5)
+	for _, side in ipairs({ -1, 1 }) do
+		local cx = side * (halfOpen + 4.4 + sideSpan * 0.5)
+		local wallH = if side == 1 then 10.5 else 13.5
+		local stoneBase = makePart("Part", Vector3.new(sideSpan, 3.8, 4.0), cf * CFrame.new(cx, 1.9, 0), {
+			Name = "GateWingBase",
+			Material = Enum.Material.Cobblestone,
+			Color = if theme.IsBoss then Color3.fromRGB(72, 66, 78) else Palette.StoneMid,
+		})
+		local body = makePart("Part", Vector3.new(sideSpan, wallH - 3.8, 3.2), cf * CFrame.new(cx, 3.8 + (wallH - 3.8) * 0.5, 0), {
+			Name = "GateWingBody",
+			Material = if theme.IsBoss then Enum.Material.Concrete else Enum.Material.WoodPlanks,
+			Color = if theme.IsBoss then Color3.fromRGB(58, 52, 60) else Palette.Wood,
+		})
+		local cap = makePart("Part", Vector3.new(sideSpan + 0.8, 1.1, 4.2), cf * CFrame.new(cx, wallH + 0.45, 0), {
+			Name = "GateWingCap",
+			Material = Enum.Material.Slate,
+			Color = theme.RoofDark,
+		})
+		markDecorative(cap, true)
+		table.insert(parts, stoneBase)
+		table.insert(parts, body)
+		table.insert(parts, cap)
+	end
+
+	local model = finalizeModel("ChamberSealGate", parts, cf)
+	model:SetAttribute("GateRole", gateRole)
+	model:SetAttribute("GateStyle", style)
+	model:SetAttribute("Locked", locked)
+	return model
 end
 
 return NarutoProps

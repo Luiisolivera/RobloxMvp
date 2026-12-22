@@ -1,0 +1,1985 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+  <Item class="Folder">
+    <Properties><string name="Name">NarutoPropMeshes</string></Properties>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">01_rift_portal_arch</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>2000.001465</X><Y>1.643401</Y><Z>4.001100</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">01_rift_portal_arch_Mesh</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">800</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2000.000000</X><Y>11.150000</Y><Z>4.000032</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>20.206364</X><Y>19.000000</Y><Z>5.695560</Z></Vector3>
+          <Vector3 name="InitialSize"><X>20.206364</X><Y>19.000000</Y><Z>5.695560</Z></Vector3>
+          <Color3 name="Color3"><R>0.658824</R><G>0.596078</G><B>0.509804</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://75566824368907</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://105743074671743</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://137669168806399</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://93168746114761</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://102353419496368</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">02_arena_pillar</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1965.953979</X><Y>11.185135</Y><Z>-652.025574</Z>
+          <R00>0.951057</R00><R01>0.000000</R01><R02>0.309017</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.309017</R20><R21>0.000000</R21><R22>0.951057</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">02_arena_pillar</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">880</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1966.000000</X><Y>11.150000</Y><Z>-652.000000</Z>
+            <R00>0.951057</R00><R01>0.000000</R01><R02>0.309017</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.309017</R20><R21>0.000000</R21><R22>0.951057</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>10.958744</X><Y>19.000000</Y><Z>10.683887</Z></Vector3>
+          <Vector3 name="InitialSize"><X>10.958744</X><Y>19.000000</Y><Z>10.683887</Z></Vector3>
+          <Color3 name="Color3"><R>0.745098</R><G>0.666667</G><B>0.549020</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://118396656232031</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://95475528592458</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://79282774492235</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://71456964389782</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">03_next_round_portal_pedestal</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1999.970947</X><Y>7.733410</Y><Z>-996.024292</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">03_next_round_portal_pedestal</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">800</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2000.000000</X><Y>7.750199</Y><Z>-996.000000</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>13.493886</X><Y>12.000399</Y><Z>7.570902</Z></Vector3>
+          <Vector3 name="InitialSize"><X>13.493886</X><Y>12.000399</Y><Z>7.570902</Z></Vector3>
+          <Color3 name="Color3"><R>0.627451</R><G>0.588235</G><B>0.529412</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://76522745296178</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://99783069366494</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://132275851629890</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://79639188850948</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">04_shop_stall_base</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1955.965698</X><Y>8.617863</Y><Z>-29.980593</Z>
+          <R00>0.309017</R00><R01>0.000000</R01><R02>0.951057</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.951057</R20><R21>0.000000</R21><R22>0.309017</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">04_shop_stall_base</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">512</token>
+          <token name="CollisionFidelity">2</token>
+          <CoordinateFrame name="CFrame">
+            <X>1956.000000</X><Y>8.549999</Y><Z>-29.999975</Z>
+            <R00>0.309017</R00><R01>0.000000</R01><R02>0.951057</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.951057</R20><R21>0.000000</R21><R22>0.309017</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>15.616522</X><Y>13.499999</Y><Z>12.495824</Z></Vector3>
+          <Vector3 name="InitialSize"><X>15.616522</X><Y>13.499999</Y><Z>12.495824</Z></Vector3>
+          <Color3 name="Color3"><R>0.752941</R><G>0.568627</G><B>0.400000</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://93918452717812</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://117017366388222</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://125068359577916</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://116477426193199</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">11_watchtower_base</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1966.119263</X><Y>11.918475</Y><Z>-55.920204</Z>
+          <R00>0.970296</R00><R01>0.000000</R01><R02>0.241922</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.241922</R20><R21>0.000000</R21><R22>0.970296</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">11_watchtower_base</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1966.158691</X><Y>11.886261</Y><Z>-55.905193</Z>
+            <R00>0.970296</R00><R01>0.000000</R01><R02>0.241922</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.241922</R20><R21>0.000000</R21><R22>0.970296</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>12.560312</X><Y>20.372536</Y><Z>11.714506</Z></Vector3>
+          <Vector3 name="InitialSize"><X>12.560312</X><Y>20.372536</Y><Z>11.714506</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://120115190977313</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://134064713354178</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://77990771315361</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://83309992895818</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">12_ruined_stone_wall_straight</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1963.859619</X><Y>6.039362</Y><Z>-424.162628</Z>
+          <R00>0.848048</R00><R01>0.000000</R01><R02>0.529919</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.529919</R20><R21>0.000000</R21><R22>0.848048</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">12_ruined_stone_wall_straight</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">880</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1964.000000</X><Y>6.000116</Y><Z>-423.999939</Z>
+            <R00>0.848048</R00><R01>0.000000</R01><R02>0.529919</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.529919</R20><R21>0.000000</R21><R22>0.848048</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>19.745481</X><Y>8.500593</Y><Z>9.657293</Z></Vector3>
+          <Vector3 name="InitialSize"><X>19.745481</X><Y>8.500593</Y><Z>9.657293</Z></Vector3>
+          <Color3 name="Color3"><R>0.698039</R><G>0.619608</G><B>0.517647</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://120206050021987</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://140278097183884</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://135306849292137</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://131013007348048</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">13_ruined_stone_wall_corner</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>2036.046509</X><Y>6.288886</Y><Z>-427.995850</Z>
+          <R00>0.766044</R00><R01>0.000000</R01><R02>-0.642788</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.642788</R20><R21>0.000000</R21><R22>0.766044</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">13_ruined_stone_wall_corner</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">880</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2036.000000</X><Y>6.250110</Y><Z>-428.000000</Z>
+            <R00>0.766044</R00><R01>0.000000</R01><R02>-0.642788</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.642788</R20><R21>0.000000</R21><R22>0.766044</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>11.916914</X><Y>9.000219</Y><Z>14.175858</Z></Vector3>
+          <Vector3 name="InitialSize"><X>11.916914</X><Y>9.000219</Y><Z>14.175858</Z></Vector3>
+          <Color3 name="Color3"><R>0.725490</R><G>0.647059</G><B>0.541176</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://136619701001678</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://110952540056813</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://88527224865686</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://73814272411408</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">14_brick_wall_ruin</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>2047.981934</X><Y>8.043428</Y><Z>-700.155212</Z>
+          <R00>0.939693</R00><R01>0.000000</R01><R02>-0.342020</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.342020</R20><R21>0.000000</R21><R22>0.939693</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">14_brick_wall_ruin</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2048.036621</X><Y>8.000094</Y><Z>-700.100830</Z>
+            <R00>0.939693</R00><R01>0.000000</R01><R02>-0.342020</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.342020</R20><R21>0.000000</R21><R22>0.939693</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>18.026403</X><Y>12.500188</Y><Z>6.759096</Z></Vector3>
+          <Vector3 name="InitialSize"><X>18.026403</X><Y>12.500188</Y><Z>6.759096</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://132027051902012</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://86589976185768</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://134171733508413</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://103349318974887</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">15_concrete_skeleton_base</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1960.125977</X><Y>10.359173</Y><Z>-699.799927</Z>
+          <R00>0.970296</R00><R01>0.000000</R01><R02>0.241922</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.241922</R20><R21>0.000000</R21><R22>0.970296</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">15_concrete_skeleton_base</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1960.100952</X><Y>10.143733</Y><Z>-699.594666</Z>
+            <R00>0.970296</R00><R01>0.000000</R01><R02>0.241922</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.241922</R20><R21>0.000000</R21><R22>0.970296</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>23.123785</X><Y>16.888252</Y><Z>26.814625</Z></Vector3>
+          <Vector3 name="InitialSize"><X>23.123785</X><Y>16.888252</Y><Z>26.814625</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://78712046866238</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://97421785143115</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://118508873694683</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://115835083524916</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">19_stone_arch_broken</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1976.132080</X><Y>10.823630</Y><Z>-534.427490</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">19_stone_arch_broken</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1976.199707</X><Y>10.787714</Y><Z>-534.391602</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>17.067291</X><Y>18.175428</Y><Z>4.769832</Z></Vector3>
+          <Vector3 name="InitialSize"><X>17.067291</X><Y>18.175428</Y><Z>4.769832</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://111866763799351</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://82871981494468</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://77923474150452</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://81624533282799</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">20_broken_column</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>2014.992676</X><Y>7.773633</Y><Z>-429.797699</Z>
+          <R00>0.939693</R00><R01>0.000000</R01><R02>0.342020</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.342020</R20><R21>0.000000</R21><R22>0.939693</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">20_broken_column</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2015.026245</X><Y>7.750000</Y><Z>-429.791565</Z>
+            <R00>0.939693</R00><R01>0.000000</R01><R02>0.342020</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.342020</R20><R21>0.000000</R21><R22>0.939693</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>8.542900</X><Y>12.000000</Y><Z>8.494914</Z></Vector3>
+          <Vector3 name="InitialSize"><X>8.542900</X><Y>12.000000</Y><Z>8.494914</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://119078646216114</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://99000031479495</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://131300096251277</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://112304230064250</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">21_stylized_tree</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1941.872925</X><Y>14.794817</Y><Z>-222.060410</Z>
+          <R00>0.766044</R00><R01>0.000000</R01><R02>0.642788</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.642788</R20><R21>0.000000</R21><R22>0.766044</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">21_stylized_tree</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">1280</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1942.000244</X><Y>14.599999</Y><Z>-222.000229</Z>
+            <R00>0.766044</R00><R01>0.000000</R01><R02>0.642788</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.642788</R20><R21>0.000000</R21><R22>0.766044</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>29.101954</X><Y>25.999998</Y><Z>25.000393</Z></Vector3>
+          <Vector3 name="InitialSize"><X>29.101954</X><Y>25.999998</Y><Z>25.000393</Z></Vector3>
+          <Color3 name="Color3"><R>0.517647</R><G>0.698039</G><B>0.345098</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://124613980203397</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://102673113584105</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://127378610352354</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://96439551677287</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">22_stylized_bush</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1943.930542</X><Y>4.154633</Y><Z>5.040989</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">22_stylized_bush</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1943.943481</X><Y>4.149941</Y><Z>5.060534</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>4.793250</X><Y>4.800117</Y><Z>4.634520</Z></Vector3>
+          <Vector3 name="InitialSize"><X>4.793250</X><Y>4.800117</Y><Z>4.634520</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://123106798449398</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://98679081747967</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://113524158148407</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://98770728600200</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">23_fallen_uprooted_tree</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1976.231567</X><Y>7.224041</Y><Z>-499.003876</Z>
+          <R00>0.819152</R00><R01>0.000000</R01><R02>-0.573576</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.573576</R20><R21>0.000000</R21><R22>0.819152</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">23_fallen_uprooted_tree</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1976.256714</X><Y>7.150000</Y><Z>-498.998047</Z>
+            <R00>0.819152</R00><R01>0.000000</R01><R02>-0.573576</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.573576</R20><R21>0.000000</R21><R22>0.819152</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>22.487072</X><Y>11.000000</Y><Z>12.221570</Z></Vector3>
+          <Vector3 name="InitialSize"><X>22.487072</X><Y>11.000000</Y><Z>12.221570</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://86458898327261</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://131788211631588</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://95871090683248</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://106002748355747</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">24_fallen_log</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1974.121826</X><Y>3.707275</Y><Z>-28.691465</Z>
+          <R00>0.913545</R00><R01>0.000000</R01><R02>0.406737</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.406737</R20><R21>0.000000</R21><R22>0.913545</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">24_fallen_log</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1974.144775</X><Y>3.700047</Y><Z>-28.674995</Z>
+            <R00>0.913545</R00><R01>0.000000</R01><R02>0.406737</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.406737</R20><R21>0.000000</R21><R22>0.913545</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>7.429503</X><Y>3.800093</Y><Z>4.516597</Z></Vector3>
+          <Vector3 name="InitialSize"><X>7.429503</X><Y>3.800093</Y><Z>4.516597</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://84249234223331</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://73971894674415</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://102209011450983</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://87733565270386</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">25_stylized_rock</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>2033.946533</X><Y>5.686768</Y><Z>-654.940186</Z>
+          <R00>0.906308</R00><R01>0.000000</R01><R02>-0.422618</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.422618</R20><R21>0.000000</R21><R22>0.906308</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">25_stylized_rock</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">896</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2033.999878</X><Y>5.650000</Y><Z>-655.000061</Z>
+            <R00>0.906308</R00><R01>0.000000</R01><R02>-0.422618</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.422618</R20><R21>0.000000</R21><R22>0.906308</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>12.358726</X><Y>8.500000</Y><Z>10.994792</Z></Vector3>
+          <Vector3 name="InitialSize"><X>12.358726</X><Y>8.500000</Y><Z>10.994792</Z></Vector3>
+          <Color3 name="Color3"><R>0.627451</R><G>0.529412</G><B>0.423529</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://109676771737703</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://108083526789979</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://111040575019694</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://100360731071966</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">26_rock_slab_tilted</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>2026.005371</X><Y>5.118903</Y><Z>-648.023926</Z>
+          <R00>0.573576</R00><R01>0.000000</R01><R02>-0.819152</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.819152</R20><R21>0.000000</R21><R22>0.573576</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">26_rock_slab_tilted</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">896</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2026.000000</X><Y>5.250092</Y><Z>-647.999695</Z>
+            <R00>0.573576</R00><R01>0.000000</R01><R02>-0.819152</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.819152</R20><R21>0.000000</R21><R22>0.573576</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>7.950060</X><Y>7.500185</Y><Z>8.507859</Z></Vector3>
+          <Vector3 name="InitialSize"><X>7.950060</X><Y>7.500185</Y><Z>8.507859</Z></Vector3>
+          <Color3 name="Color3"><R>0.588235</R><G>0.501961</G><B>0.407843</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://92336336292963</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://72831275901028</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://130029355520664</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://117829147247736</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">27_rubble_pile</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>2041.967896</X><Y>4.176717</Y><Z>-417.932709</Z>
+          <R00>0.258819</R00><R01>0.000000</R01><R02>0.965926</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.965926</R20><R21>0.000000</R21><R22>0.258819</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">27_rubble_pile</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">896</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2041.999878</X><Y>4.149925</Y><Z>-417.999969</Z>
+            <R00>0.258819</R00><R01>0.000000</R01><R02>0.965926</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.965926</R20><R21>0.000000</R21><R22>0.258819</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>10.481689</X><Y>4.800151</Y><Z>10.789903</Z></Vector3>
+          <Vector3 name="InitialSize"><X>10.481689</X><Y>4.800151</Y><Z>10.789903</Z></Vector3>
+          <Color3 name="Color3"><R>0.647059</R><G>0.568627</G><B>0.470588</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://100196914072983</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://136890702767753</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://117328776549736</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://95315367497047</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">28_wooden_crate</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1964.988770</X><Y>4.019707</Y><Z>-23.005896</Z>
+          <R00>0.951057</R00><R01>0.000000</R01><R02>0.309017</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.309017</R20><R21>0.000000</R21><R22>0.951057</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">28_wooden_crate</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">528</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1965.000000</X><Y>4.000051</Y><Z>-23.000000</Z>
+            <R00>0.951056</R00><R01>0.000000</R01><R02>0.309017</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.309017</R20><R21>0.000000</R21><R22>0.951056</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>4.474036</X><Y>4.200102</Y><Z>4.477358</Z></Vector3>
+          <Vector3 name="InitialSize"><X>4.474036</X><Y>4.200102</Y><Z>4.477358</Z></Vector3>
+          <Color3 name="Color3"><R>0.752941</R><G>0.556863</G><B>0.368627</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://92958127773072</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://136618844099776</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://94448452832487</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://129536955233778</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">29_wooden_barrel</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1967.978027</X><Y>4.008616</Y><Z>-26.996887</Z>
+          <R00>0.866025</R00><R01>0.000000</R01><R02>-0.500000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.500000</R20><R21>0.000000</R21><R22>0.866025</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">29_wooden_barrel</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">512</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1968.000122</X><Y>3.999897</Y><Z>-26.999964</Z>
+            <R00>0.866025</R00><R01>0.000000</R01><R02>-0.500000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.500000</R20><R21>0.000000</R21><R22>0.866025</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>4.141506</X><Y>4.200205</Y><Z>4.154122</Z></Vector3>
+          <Vector3 name="InitialSize"><X>4.141506</X><Y>4.200205</Y><Z>4.154122</Z></Vector3>
+          <Color3 name="Color3"><R>0.713726</R><G>0.517647</G><B>0.337255</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://119553127379637</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://101815762283714</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://134730946773017</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://81441199112756</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">30_wooden_cart_empty</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1973.981812</X><Y>4.481699</Y><Z>-76.099785</Z>
+          <R00>-0.615661</R00><R01>0.000000</R01><R02>0.788011</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.788011</R20><R21>0.000000</R21><R22>-0.615661</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">30_wooden_cart_empty</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1973.986328</X><Y>4.449869</Y><Z>-76.133659</Z>
+            <R00>-0.615661</R00><R01>0.000000</R01><R02>0.788011</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.788011</R20><R21>0.000000</R21><R22>-0.615661</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>11.695157</X><Y>5.200247</Y><Z>7.683714</Z></Vector3>
+          <Vector3 name="InitialSize"><X>11.695157</X><Y>5.200247</Y><Z>7.683714</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://101121974970988</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://78957671737214</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://103086398192038</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://128239010161418</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">31_market_stall_frame</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1974.855835</X><Y>7.570238</Y><Z>-279.633484</Z>
+          <R00>0.951057</R00><R01>0.000000</R01><R02>-0.309017</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.309017</R20><R21>0.000000</R21><R22>0.951057</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">31_market_stall_frame</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1974.907471</X><Y>7.550015</Y><Z>-279.714722</Z>
+            <R00>0.951057</R00><R01>0.000000</R01><R02>-0.309017</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.309017</R20><R21>0.000000</R21><R22>0.951057</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>11.088155</X><Y>11.500000</Y><Z>7.255381</Z></Vector3>
+          <Vector3 name="InitialSize"><X>11.088155</X><Y>11.500000</Y><Z>7.255381</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://96679999589125</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://124173320497878</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://72987319870357</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://115715440070302</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">32_rusted_tank_base</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1965.379883</X><Y>6.750673</Y><Z>-225.212631</Z>
+          <R00>0.906308</R00><R01>0.000000</R01><R02>0.422618</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.422618</R20><R21>0.000000</R21><R22>0.906308</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">32_rusted_tank_base</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1965.414429</X><Y>6.750187</Y><Z>-225.193497</Z>
+            <R00>0.906308</R00><R01>0.000000</R01><R02>0.422618</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.422618</R20><R21>0.000000</R21><R22>0.906308</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>15.839785</X><Y>10.000374</Y><Z>13.412202</Z></Vector3>
+          <Vector3 name="InitialSize"><X>15.839785</X><Y>10.000374</Y><Z>13.412202</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://120761743258667</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://116600709867327</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://81493370372399</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://100312939339033</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">33_campfire_base</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1954.984741</X><Y>3.162708</Y><Z>-195.018890</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">33_campfire_base</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1955.000000</X><Y>3.149894</Y><Z>-194.999939</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>9.916356</X><Y>2.600211</Y><Z>9.525371</Z></Vector3>
+          <Vector3 name="InitialSize"><X>9.916356</X><Y>2.600211</Y><Z>9.525371</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://100849027072581</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://87768734497804</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://96015781529654</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://127670465637827</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">34_street_lamp_post</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1988.973755</X><Y>6.951423</Y><Z>-128.022217</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">34_street_lamp_post</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1989.000000</X><Y>6.927922</Y><Z>-127.999954</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>5.170282</X><Y>11.000269</Y><Z>1.565190</Z></Vector3>
+          <Vector3 name="InitialSize"><X>5.170282</X><Y>11.000269</Y><Z>1.565190</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://131766391934123</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://127287395267161</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://130807165934051</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://84329058740739</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">35_crater_impact_rock_base</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>2007.923096</X><Y>3.847873</Y><Z>-665.037170</Z>
+          <R00>0.965926</R00><R01>0.000000</R01><R02>0.258819</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.258819</R20><R21>0.000000</R21><R22>0.965926</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">35_crater_impact_rock_base</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2008.000000</X><Y>3.800000</Y><Z>-665.000061</Z>
+            <R00>0.965926</R00><R01>0.000000</R01><R02>0.258819</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.258819</R20><R21>0.000000</R21><R22>0.965926</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>26.119415</X><Y>4.500000</Y><Z>26.136755</Z></Vector3>
+          <Vector3 name="InitialSize"><X>26.119415</X><Y>4.500000</Y><Z>26.136755</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://130471643103711</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://86837050809223</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://79558107987625</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://74119338201052</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">36_sandbag_barricade</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1981.953125</X><Y>3.985984</Y><Z>-432.031952</Z>
+          <R00>0.913545</R00><R01>0.000000</R01><R02>0.406737</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.406737</R20><R21>0.000000</R21><R22>0.913545</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">36_sandbag_barricade</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">1312</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1982.000244</X><Y>3.950052</Y><Z>-431.999969</Z>
+            <R00>0.913545</R00><R01>0.000000</R01><R02>0.406737</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.406737</R20><R21>0.000000</R21><R22>0.913545</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>16.229273</X><Y>4.200103</Y><Z>4.912724</Z></Vector3>
+          <Vector3 name="InitialSize"><X>16.229273</X><Y>4.200103</Y><Z>4.912724</Z></Vector3>
+          <Color3 name="Color3"><R>0.760784</R><G>0.658824</G><B>0.478431</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://112061767193080</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://93047104226027</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://100323249461526</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://113596302548738</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">37_wooden_stake_barricade</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>2029.720825</X><Y>4.690327</Y><Z>-443.856628</Z>
+          <R00>0.529919</R00><R01>0.000000</R01><R02>-0.848048</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.848048</R20><R21>0.000000</R21><R22>0.529919</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">37_wooden_stake_barricade</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">512</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2030.000000</X><Y>4.650000</Y><Z>-443.999908</Z>
+            <R00>0.529919</R00><R01>0.000000</R01><R02>-0.848048</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.848048</R20><R21>0.000000</R21><R22>0.529919</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>12.239481</X><Y>5.800000</Y><Z>5.798048</Z></Vector3>
+          <Vector3 name="InitialSize"><X>12.239481</X><Y>5.800000</Y><Z>5.798048</Z></Vector3>
+          <Color3 name="Color3"><R>0.698039</R><G>0.501961</G><B>0.329412</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://112809415463429</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://110571649910905</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://132183656102328</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://97637187539870</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">38_concrete_jersey_barrier</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1987.979004</X><Y>3.966395</Y><Z>-640.008240</Z>
+          <R00>0.927184</R00><R01>0.000000</R01><R02>0.374607</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.374607</R20><R21>0.000000</R21><R22>0.927184</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">38_concrete_jersey_barrier</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1988.000000</X><Y>3.950000</Y><Z>-640.000061</Z>
+            <R00>0.927184</R00><R01>0.000000</R01><R02>0.374607</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.374607</R20><R21>0.000000</R21><R22>0.927184</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>8.352751</X><Y>4.200000</Y><Z>3.279751</Z></Vector3>
+          <Vector3 name="InitialSize"><X>8.352751</X><Y>4.200000</Y><Z>3.279751</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://117694609605863</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://110077043289214</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://78740208150908</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://129515756150572</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">39_torii_gate</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1999.952393</X><Y>12.741839</Y><Z>-182.041275</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">39_torii_gate</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">512</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2000.000000</X><Y>12.700000</Y><Z>-182.000000</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>21.993376</X><Y>22.000000</Y><Z>4.151608</Z></Vector3>
+          <Vector3 name="InitialSize"><X>21.993376</X><Y>22.000000</Y><Z>4.151608</Z></Vector3>
+          <Color3 name="Color3"><R>0.862745</R><G>0.360784</G><B>0.266667</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://121132568169843</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://123733032265849</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://128579942183534</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://130249159338797</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">40_stone_shrine_statue</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1953.999512</X><Y>7.272673</Y><Z>-251.973831</Z>
+          <R00>0.422618</R00><R01>0.000000</R01><R02>0.906308</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.906308</R20><R21>0.000000</R21><R22>0.422618</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">40_stone_shrine_statue</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1953.999878</X><Y>7.250000</Y><Z>-251.999954</Z>
+            <R00>0.422618</R00><R01>0.000000</R01><R02>0.906308</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.906308</R20><R21>0.000000</R21><R22>0.422618</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>6.478904</X><Y>11.000000</Y><Z>7.363957</Z></Vector3>
+          <Vector3 name="InitialSize"><X>6.478904</X><Y>11.000000</Y><Z>7.363957</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://134622329912053</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://90719290636118</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://97805716980635</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://140430098881982</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">41_boss_runic_pedestal</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1999.938477</X><Y>4.560980</Y><Z>-958.056274</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">41_boss_runic_pedestal</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2000.000366</X><Y>4.500000</Y><Z>-957.999634</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>29.889482</X><Y>5.500000</Y><Z>29.906368</Z></Vector3>
+          <Vector3 name="InitialSize"><X>29.889482</X><Y>5.500000</Y><Z>29.906368</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://106191440017673</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://124739577683670</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://101963764400553</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://102224460784333</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">42_village_stone_well</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1983.980225</X><Y>4.109661</Y><Z>-246.022919</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">42_village_stone_well</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1984.000000</X><Y>4.099947</Y><Z>-246.000000</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>10.854218</X><Y>4.600104</Y><Z>10.873552</Z></Vector3>
+          <Vector3 name="InitialSize"><X>10.854218</X><Y>4.600104</Y><Z>10.873552</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://126385842875292</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://140451258060105</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://100155888689346</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://81067657486270</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">43_stone_lantern_toro</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1985.979614</X><Y>6.118594</Y><Z>-22.007835</Z>
+          <R00>0.978148</R00><R01>0.000000</R01><R02>0.207912</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.207912</R20><R21>0.000000</R21><R22>0.978148</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">43_stone_lantern_toro</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">880</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1986.000122</X><Y>6.100000</Y><Z>-22.000038</Z>
+            <R00>0.978148</R00><R01>0.000000</R01><R02>0.207912</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.207912</R20><R21>0.000000</R21><R22>0.978148</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>4.347677</X><Y>8.500000</Y><Z>4.414779</Z></Vector3>
+          <Vector3 name="InitialSize"><X>4.347677</X><Y>8.500000</Y><Z>4.414779</Z></Vector3>
+          <Color3 name="Color3"><R>0.674510</R><G>0.635294</G><B>0.572549</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://88969374936752</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://84842798924040</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://83910382390495</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://113587709049575</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">44_broken_runic_monolith</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1967.945435</X><Y>8.786963</Y><Z>-946.011047</Z>
+          <R00>0.743145</R00><R01>0.000000</R01><R02>0.669131</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.669131</R20><R21>0.000000</R21><R22>0.743145</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">44_broken_runic_monolith</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">800</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1968.000122</X><Y>8.756093</Y><Z>-946.000000</Z>
+            <R00>0.743145</R00><R01>0.000000</R01><R02>0.669131</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.669131</R20><R21>0.000000</R21><R22>0.743145</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>5.554820</X><Y>16.000319</Y><Z>5.445871</Z></Vector3>
+          <Vector3 name="InitialSize"><X>5.554820</X><Y>16.000319</Y><Z>5.445871</Z></Vector3>
+          <Color3 name="Color3"><R>0.686275</R><G>0.647059</G><B>0.619608</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://102091906755146</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://112926689423331</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://85156131869909</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://80320745737609</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://91305359182029</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">45_supply_relic_chest</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1961.992310</X><Y>3.707053</Y><Z>-34.991062</Z>
+          <R00>0.309017</R00><R01>0.000000</R01><R02>0.951057</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.951057</R20><R21>0.000000</R21><R22>0.309017</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">45_supply_relic_chest</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1962.000000</X><Y>3.700000</Y><Z>-34.999992</Z>
+            <R00>0.309017</R00><R01>0.000000</R01><R02>0.951057</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.951057</R20><R21>0.000000</R21><R22>0.309017</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>4.647658</X><Y>3.600000</Y><Z>3.545845</Z></Vector3>
+          <Vector3 name="InitialSize"><X>4.647658</X><Y>3.600000</Y><Z>3.545845</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://119204492969885</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://108871443278519</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://90996001880766</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://72607216134861</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">46_village_wooden_bench</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>2017.981323</X><Y>3.613683</Y><Z>-26.008951</Z>
+          <R00>0.087156</R00><R01>0.000000</R01><R02>-0.996195</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.996195</R20><R21>0.000000</R21><R22>0.087156</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">46_village_wooden_bench</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2017.999878</X><Y>3.600000</Y><Z>-25.999989</Z>
+            <R00>0.087156</R00><R01>0.000000</R01><R02>-0.996195</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.996195</R20><R21>0.000000</R21><R22>0.087156</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>5.364537</X><Y>3.400167</Y><Z>2.486660</Z></Vector3>
+          <Vector3 name="InitialSize"><X>5.364537</X><Y>3.400167</Y><Z>2.486660</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://115580342488110</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://103280111752931</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://123751614642800</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://128438687055873</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">47_stone_brazier</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>2021.982788</X><Y>4.156427</Y><Z>-930.019775</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">47_stone_brazier</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2021.999878</X><Y>4.147497</Y><Z>-930.000000</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>9.371408</X><Y>6.500318</Y><Z>9.371332</Z></Vector3>
+          <Vector3 name="InitialSize"><X>9.371408</X><Y>6.500318</Y><Z>9.371332</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://81961635843933</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://93206460493325</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://120345659999941</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://137389517746972</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">48_ceramic_jar</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1958.994019</X><Y>3.506213</Y><Z>-24.004641</Z>
+          <R00>0.984808</R00><R01>0.000000</R01><R02>0.173648</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.173648</R20><R21>0.000000</R21><R22>0.984808</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">48_ceramic_jar</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1959.000122</X><Y>3.500025</Y><Z>-23.999964</Z>
+            <R00>0.984808</R00><R01>0.000000</R01><R02>0.173648</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.173648</R20><R21>0.000000</R21><R22>0.984808</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>3.050814</X><Y>3.200049</Y><Z>3.013432</Z></Vector3>
+          <Vector3 name="InitialSize"><X>3.050814</X><Y>3.200049</Y><Z>3.013432</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://135065408454837</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://79529379340691</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://93121811389731</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://132118488455988</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">49_thick_broken_wheel</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>2029.989746</X><Y>3.700750</Y><Z>-456.001740</Z>
+          <R00>0.819152</R00><R01>0.000000</R01><R02>0.573576</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.573576</R20><R21>0.000000</R21><R22>0.819152</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">49_thick_broken_wheel</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>2030.000122</X><Y>3.700000</Y><Z>-455.999908</Z>
+            <R00>0.819152</R00><R01>0.000000</R01><R02>0.573576</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.573576</R20><R21>0.000000</R21><R22>0.819152</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>3.823977</X><Y>3.800093</Y><Z>1.543363</Z></Vector3>
+          <Vector3 name="InitialSize"><X>3.823977</X><Y>3.800093</Y><Z>1.543363</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://89690342604610</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://98062719996223</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://100766353131900</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://82486076125080</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">50_tree_stump</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1947.987671</X><Y>3.679047</Y><Z>-210.040604</Z>
+          <R00>0.939693</R00><R01>0.000000</R01><R02>0.342020</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.342020</R20><R21>0.000000</R21><R22>0.939693</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">50_tree_stump</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1948.000000</X><Y>3.700012</Y><Z>-209.999985</Z>
+            <R00>0.939693</R00><R01>0.000000</R01><R02>0.342020</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.342020</R20><R21>0.000000</R21><R22>0.939693</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>9.420793</X><Y>3.800290</Y><Z>9.060846</Z></Vector3>
+          <Vector3 name="InitialSize"><X>9.420793</X><Y>3.800290</Y><Z>9.060846</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://133427559347368</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://127582501937895</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://138096332493932</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://136083608263548</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">51_bamboo_cluster</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1941.960327</X><Y>7.770630</Y><Z>-238.044159</Z>
+          <R00>0.965926</R00><R01>0.000000</R01><R02>0.258819</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>-0.258819</R20><R21>0.000000</R21><R22>0.965926</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">51_bamboo_cluster</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1941.999878</X><Y>7.750000</Y><Z>-237.999969</Z>
+            <R00>0.965926</R00><R01>0.000000</R01><R02>0.258819</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.258819</R20><R21>0.000000</R21><R22>0.965926</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>5.297740</X><Y>12.000000</Y><Z>4.587219</Z></Vector3>
+          <Vector3 name="InitialSize"><X>5.297740</X><Y>12.000000</Y><Z>4.587219</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://115898036929099</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://117788859385514</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://135506950143575</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://77520827363071</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">52_mossy_rock</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1974.359131</X><Y>3.304340</Y><Z>-104.071686</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">52_mossy_rock</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1974.372437</X><Y>3.300000</Y><Z>-104.058281</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>5.015283</X><Y>3.500000</Y><Z>5.034437</Z></Vector3>
+          <Vector3 name="InitialSize"><X>5.015283</X><Y>3.500000</Y><Z>5.034437</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://75175451422211</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://114746365573212</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://86279640953109</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://103451451513693</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">53_traffic_cone_chunky</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>1996.993164</X><Y>3.557296</Y><Z>-638.007202</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">53_traffic_cone_chunky</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">true</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>1997.000000</X><Y>3.550000</Y><Z>-638.000061</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>3.501224</X><Y>3.200000</Y><Z>3.500958</Z></Vector3>
+          <Vector3 name="InitialSize"><X>3.501224</X><Y>3.200000</Y><Z>3.500958</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://98280066406490</url></Content>
+          <Content name="TextureID"><null></null></Content>
+        </Properties>
+        <Item class="SurfaceAppearance">
+          <Properties>
+            <string name="Name">SurfaceAppearance</string>
+            <token name="AlphaMode">0</token>
+            <Content name="ColorMap"><url>rbxassetid://127233144153853</url></Content>
+            <Content name="NormalMap"><url>rbxassetid://126291953497029</url></Content>
+            <Content name="MetalnessMap"><url>rbxassetid://87989179226652</url></Content>
+            <Content name="RoughnessMap"><url>rbxassetid://88947694528194</url></Content>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+</roblox>

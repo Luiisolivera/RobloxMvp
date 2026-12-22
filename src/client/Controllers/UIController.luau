@@ -1677,13 +1677,35 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	end
 
 	--------------------------------------------------------------------
-	-- 7. TIENDA ENTRE SALAS RESPONSIVA (Scale + UISizeConstraint + ScrollingFrame)
+	-- 7. SELECCIÓN DE PODERES (SOLO AL ABRIR LA PUERTA, MEDIANTE BOTÓN)
+	--    Los ítems solo se comprarán con el evento del Mercader (pendiente).
 	--------------------------------------------------------------------
+	local powersOpen = false
+	local currentPowerPicked = false
+
+	local openPowersBtn = Instance.new("TextButton")
+	openPowersBtn.Name = "OpenPowersBtn"
+	openPowersBtn.AnchorPoint = Vector2.new(0.5, 1)
+	openPowersBtn.Position = UDim2.new(0.5, 0, 1, -112)
+	openPowersBtn.Size = UDim2.fromOffset(220, 44)
+	openPowersBtn.BackgroundColor3 = Color3.fromRGB(72, 46, 118)
+	openPowersBtn.BorderSizePixel = 0
+	openPowersBtn.Text = "⚡ Elegir Poder"
+	openPowersBtn.TextColor3 = Color3.fromRGB(255, 232, 140)
+	openPowersBtn.Font = Enum.Font.GothamBold
+	openPowersBtn.TextSize = 15
+	openPowersBtn.Visible = false
+	openPowersBtn.ZIndex = 18
+	openPowersBtn.Selectable = true
+	openPowersBtn.Parent = safeRoot
+	addCorner(openPowersBtn, 10)
+	addStroke(openPowersBtn, T.UpgradeGold, 1.5, 0.25)
+
 	local shopFrame = Instance.new("Frame")
-	shopFrame.Name = "ShopPanel"
+	shopFrame.Name = "PowersPanel"
 	shopFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 	shopFrame.Position = UDim2.fromScale(0.5, 0.5)
-	shopFrame.Size = UDim2.fromScale(0.88, 0.86)
+	shopFrame.Size = UDim2.fromScale(0.84, 0.62)
 	shopFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 32)
 	shopFrame.BackgroundTransparency = 0.04
 	shopFrame.BorderSizePixel = 0
@@ -1692,13 +1714,14 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	shopFrame.Parent = safeRoot
 	addCorner(shopFrame, 14)
 	addStroke(shopFrame, T.UpgradeGold, 1.5, 0.35)
-	addSizeConstraint(shopFrame, 300, 250, 720, 430)
+	addSizeConstraint(shopFrame, 300, 220, 700, 310)
 	addPadding(shopFrame, 10, 10, 14, 14)
 
 	local shopTitle = Instance.new("TextLabel")
-	shopTitle.Size = UDim2.new(1, 0, 0, 26)
+	shopTitle.Size = UDim2.new(1, -38, 0, 26)
 	shopTitle.BackgroundTransparency = 1
-	shopTitle.Text = "TIENDA ENTRE SALAS — Aumentos e Ítems Anime"
+	shopTitle.TextXAlignment = Enum.TextXAlignment.Left
+	shopTitle.Text = "PODERES DEL HÉROE — Elige un aumento"
 	shopTitle.TextColor3 = Color3.fromRGB(255, 220, 100)
 	shopTitle.Font = Enum.Font.GothamBold
 	shopTitle.TextSize = 15
@@ -1706,41 +1729,38 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	shopTitle.ZIndex = 21
 	shopTitle.Parent = shopFrame
 
-	-- Cuerpo central desplazable verticalmente para que en celulares de poca altura nunca se corte nada
-	local shopBodyScroll = Instance.new("ScrollingFrame")
-	shopBodyScroll.Name = "ShopBodyScroll"
-	shopBodyScroll.Position = UDim2.fromOffset(0, 30)
-	shopBodyScroll.Size = UDim2.new(1, 0, 1, -78)
-	shopBodyScroll.BackgroundTransparency = 1
-	shopBodyScroll.BorderSizePixel = 0
-	shopBodyScroll.ScrollBarThickness = 5
-	shopBodyScroll.ScrollingDirection = Enum.ScrollingDirection.Y
-	shopBodyScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	shopBodyScroll.CanvasSize = UDim2.new()
-	shopBodyScroll.ZIndex = 21
-	shopBodyScroll.Parent = shopFrame
-
-	local shopBodyList = Instance.new("UIListLayout")
-	shopBodyList.FillDirection = Enum.FillDirection.Vertical
-	shopBodyList.SortOrder = Enum.SortOrder.LayoutOrder
-	shopBodyList.Padding = UDim.new(0, 6)
-	shopBodyList.Parent = shopBodyScroll
+	local closePowersBtn = Instance.new("TextButton")
+	closePowersBtn.Name = "ClosePowersBtn"
+	closePowersBtn.AnchorPoint = Vector2.new(1, 0)
+	closePowersBtn.Position = UDim2.new(1, 0, 0, -2)
+	closePowersBtn.Size = UDim2.fromOffset(30, 30)
+	closePowersBtn.BackgroundColor3 = T.CardBackground
+	closePowersBtn.BorderSizePixel = 0
+	closePowersBtn.Text = "✕"
+	closePowersBtn.TextColor3 = Color3.fromRGB(235, 230, 255)
+	closePowersBtn.Font = Enum.Font.GothamBold
+	closePowersBtn.TextSize = 14
+	closePowersBtn.ZIndex = 22
+	closePowersBtn.Selectable = true
+	closePowersBtn.Parent = shopFrame
+	addCorner(closePowersBtn, 8)
 
 	local augSectionLbl = Instance.new("TextLabel")
-	augSectionLbl.LayoutOrder = 1
+	augSectionLbl.Position = UDim2.fromOffset(0, 32)
 	augSectionLbl.Size = UDim2.new(1, 0, 0, 18)
 	augSectionLbl.BackgroundTransparency = 1
 	augSectionLbl.TextXAlignment = Enum.TextXAlignment.Left
-	augSectionLbl.Text = "AUMENTOS EXCLUSIVOS DEL HÉROE (Compra única por run)"
+	augSectionLbl.Text = "AUMENTOS DISPONIBLES (Los ítems solo se compran en el evento del Mercader)"
 	augSectionLbl.TextColor3 = Color3.fromRGB(195, 155, 255)
 	augSectionLbl.Font = Enum.Font.GothamBold
 	augSectionLbl.TextSize = 12
+	augSectionLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	augSectionLbl.ZIndex = 21
-	augSectionLbl.Parent = shopBodyScroll
+	augSectionLbl.Parent = shopFrame
 
 	local augmentsContainer = Instance.new("ScrollingFrame")
-	augmentsContainer.LayoutOrder = 2
-	augmentsContainer.Size = UDim2.new(1, 0, 0, 122)
+	augmentsContainer.Position = UDim2.fromOffset(0, 56)
+	augmentsContainer.Size = UDim2.new(1, 0, 1, -108)
 	augmentsContainer.BackgroundTransparency = 1
 	augmentsContainer.BorderSizePixel = 0
 	augmentsContainer.ScrollBarThickness = 4
@@ -1748,32 +1768,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	augmentsContainer.AutomaticCanvasSize = Enum.AutomaticSize.X
 	augmentsContainer.CanvasSize = UDim2.new()
 	augmentsContainer.ZIndex = 21
-	augmentsContainer.Parent = shopBodyScroll
-
-	local itemsSectionLbl = Instance.new("TextLabel")
-	itemsSectionLbl.LayoutOrder = 3
-	itemsSectionLbl.Size = UDim2.new(1, 0, 0, 18)
-	itemsSectionLbl.BackgroundTransparency = 1
-	itemsSectionLbl.TextXAlignment = Enum.TextXAlignment.Left
-	itemsSectionLbl.Text = "ÍTEMS ANIME UNIVERSALES (Equipo 3D habilita botón DASH / LeftShift)"
-	itemsSectionLbl.TextColor3 = Color3.fromRGB(130, 220, 255)
-	itemsSectionLbl.Font = Enum.Font.GothamBold
-	itemsSectionLbl.TextSize = 12
-	itemsSectionLbl.TextTruncate = Enum.TextTruncate.AtEnd
-	itemsSectionLbl.ZIndex = 21
-	itemsSectionLbl.Parent = shopBodyScroll
-
-	local itemsContainer = Instance.new("ScrollingFrame")
-	itemsContainer.LayoutOrder = 4
-	itemsContainer.Size = UDim2.new(1, 0, 0, 122)
-	itemsContainer.BackgroundTransparency = 1
-	itemsContainer.BorderSizePixel = 0
-	itemsContainer.ScrollBarThickness = 4
-	itemsContainer.ScrollingDirection = Enum.ScrollingDirection.X
-	itemsContainer.AutomaticCanvasSize = Enum.AutomaticSize.X
-	itemsContainer.CanvasSize = UDim2.new()
-	itemsContainer.ZIndex = 21
-	itemsContainer.Parent = shopBodyScroll
+	augmentsContainer.Parent = shopFrame
 
 	local nextRoundBtn = Instance.new("TextButton")
 	nextRoundBtn.Name = "NextRoundBtn"
@@ -1782,7 +1777,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	nextRoundBtn.Size = UDim2.new(0.65, 0, 0, 42)
 	nextRoundBtn.BackgroundColor3 = Color3.fromRGB(55, 200, 130)
 	nextRoundBtn.BorderSizePixel = 0
-	nextRoundBtn.Text = "Cruzar a la Siguiente Sala  →"
+	nextRoundBtn.Text = "Cruzar a la Siguiente Cámara  →"
 	nextRoundBtn.TextColor3 = Color3.fromRGB(15, 25, 20)
 	nextRoundBtn.Font = Enum.Font.GothamBold
 	nextRoundBtn.TextSize = 14
@@ -1793,25 +1788,14 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	addCorner(nextRoundBtn, 9)
 	addSizeConstraint(nextRoundBtn, 220, 40, 340, 44)
 
-	nextRoundBtn.Activated:Connect(function()
-		callbacks.OnNextRound()
-	end)
-
 	local function rebuildShopCards()
 		augmentsContainer:ClearAllChildren()
-		itemsContainer:ClearAllChildren()
 
 		local augLayout = Instance.new("UIListLayout")
 		augLayout.FillDirection = Enum.FillDirection.Horizontal
 		augLayout.SortOrder = Enum.SortOrder.LayoutOrder
 		augLayout.Padding = UDim.new(0, 10)
 		augLayout.Parent = augmentsContainer
-
-		local itemLayout = Instance.new("UIListLayout")
-		itemLayout.FillDirection = Enum.FillDirection.Horizontal
-		itemLayout.SortOrder = Enum.SortOrder.LayoutOrder
-		itemLayout.Padding = UDim.new(0, 10)
-		itemLayout.Parent = itemsContainer
 
 		local ownedAugments: { [string]: boolean } = {}
 		if currentHero then
@@ -1823,19 +1807,19 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		local augList = Augments.GetForCharacter(currentCharId)
 		for idx, aug in ipairs(augList) do
 			local owned = ownedAugments[aug.Id] == true
-			local canAfford = currentGold >= aug.ShopCostGold and not owned
+			local canPick = (not owned) and (not currentPowerPicked)
 			local card = Instance.new("TextButton")
 			card.LayoutOrder = idx
-			card.Size = UDim2.new(0, 208, 1, -6)
+			card.Size = UDim2.new(0, 212, 1, -8)
 			card.BackgroundColor3 = if owned
 				then Color3.fromRGB(34, 56, 44)
-				elseif canAfford then Color3.fromRGB(44, 34, 68)
+				elseif canPick then Color3.fromRGB(44, 34, 68)
 				else Color3.fromRGB(28, 26, 40)
 			card.BorderSizePixel = 0
 			card.Text = ""
-			card.AutoButtonColor = canAfford
+			card.AutoButtonColor = canPick
 			card.ZIndex = 22
-			card.Selectable = true
+			card.Selectable = canPick
 			card.Parent = augmentsContainer
 			addCorner(card, 10)
 			addStroke(card, T.AccentPurple, 1, if owned then 0.15 else 0.5)
@@ -1869,88 +1853,42 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			p.Position = UDim2.new(0.5, 0, 1, -5)
 			p.Size = UDim2.new(1, -14, 0, 20)
 			p.BackgroundTransparency = 1
-			p.Text = if owned then "ADQUIRIDO" else tostring(aug.ShopCostGold) .. " Oro"
-			p.TextColor3 = if owned then T.HealthFill else T.GoldText
+			p.Text = if owned then "ADQUIRIDO" elseif currentPowerPicked then "YA ELEGISTE" else "GRATIS · ELEGIR"
+			p.TextColor3 = if owned then T.HealthFill elseif currentPowerPicked then Color3.fromRGB(165, 165, 185) else T.UpgradeGold
 			p.Font = Enum.Font.GothamBold
 			p.TextSize = 13
 			p.ZIndex = 23
 			p.Parent = card
 
-			if not owned then
+			if canPick then
 				card.Activated:Connect(function()
 					callbacks.OnBuyItem(aug.Id)
 				end)
 			end
 		end
+	end
 
-		for idx, itemId in ipairs(ANIME_SHOP_ORDER) do
-			local item = Items[itemId]
-			if item then
-				local isDashOwned = item.StatModifiers
-					and item.StatModifiers.GrantsDash == true
-					and table.find(currentEquippedItems, itemId) ~= nil
-				local canAfford = currentGold >= item.ShopCostGold and not isDashOwned
-
-				local card = Instance.new("TextButton")
-				card.LayoutOrder = idx
-				card.Size = UDim2.new(0, 162, 1, -6)
-				card.BackgroundColor3 = if isDashOwned
-					then Color3.fromRGB(34, 56, 44)
-					elseif canAfford then Color3.fromRGB(34, 42, 64)
-					else Color3.fromRGB(26, 28, 40)
-				card.BorderSizePixel = 0
-				card.Text = ""
-				card.AutoButtonColor = canAfford
-				card.ZIndex = 22
-				card.Selectable = true
-				card.Parent = itemsContainer
-				addCorner(card, 10)
-				addStroke(card, T.AccentBlue, 1, if isDashOwned then 0.2 else 0.55)
-
-				local t = Instance.new("TextLabel")
-				t.Size = UDim2.new(1, -12, 0, 24)
-				t.Position = UDim2.fromOffset(6, 5)
-				t.BackgroundTransparency = 1
-				t.Text = item.Name
-				t.TextWrapped = true
-				t.TextColor3 = Color3.fromRGB(240, 245, 255)
-				t.Font = Enum.Font.GothamBold
-				t.TextSize = 12
-				t.ZIndex = 23
-				t.Parent = card
-
-				local d = Instance.new("TextLabel")
-				d.Size = UDim2.new(1, -14, 1, -54)
-				d.Position = UDim2.fromOffset(7, 30)
-				d.BackgroundTransparency = 1
-				d.Text = item.Description
-				d.TextWrapped = true
-				d.TextColor3 = Color3.fromRGB(190, 200, 225)
-				d.Font = Enum.Font.Gotham
-				d.TextSize = 11
-				d.ZIndex = 23
-				d.Parent = card
-
-				local p = Instance.new("TextLabel")
-				p.AnchorPoint = Vector2.new(0.5, 1)
-				p.Position = UDim2.new(0.5, 0, 1, -5)
-				p.Size = UDim2.new(1, -12, 0, 18)
-				p.BackgroundTransparency = 1
-				p.Text = if isDashOwned then "EQUIPADO" else tostring(item.ShopCostGold) .. " Oro"
-				p.TextColor3 = if isDashOwned then T.HealthFill else T.GoldText
-				p.Font = Enum.Font.GothamBold
-				p.TextSize = 13
-				p.ZIndex = 23
-				p.Parent = card
-
-				if not isDashOwned then
-					card.Activated:Connect(function()
-						callbacks.OnBuyItem(item.Id)
-					end)
-				end
+	openPowersBtn.Activated:Connect(function()
+		powersOpen = not powersOpen
+		shopFrame.Visible = powersOpen
+		if powersOpen then
+			rebuildShopCards()
+			if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+				GuiService.SelectedObject = nextRoundBtn
 			end
 		end
-	end
+	end)
+
+	closePowersBtn.Activated:Connect(function()
+		powersOpen = false
+		shopFrame.Visible = false
+	end)
+
+	nextRoundBtn.Activated:Connect(function()
+		powersOpen = false
+		shopFrame.Visible = false
+		callbacks.OnNextRound()
+	end)
 
 	--------------------------------------------------------------------
 	-- 8. MODAL DE VICTORIA / DERROTA RESPONSIVO
@@ -2401,16 +2339,40 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				end
 			end
 
-			shopFrame.Visible = (currentInRun and phase == "Shop")
-			if shopFrame.Visible then
-				nextRoundBtn.Text = if state.DungeonPrototype and round == 2
+			local canChoosePowers = (currentInRun and phase == "Shop")
+			local powerPicked = (state.PowerPicked == true)
+			currentPowerPicked = powerPicked
+			openPowersBtn.Visible = canChoosePowers and not powerPicked
+			openPowersBtn.Text = "Mejora de poder"
+			topFrame.Visible = (phase == "Boss")
+			if not canChoosePowers then
+				powersOpen = false
+				shopFrame.Visible = false
+			else
+				nextRoundBtn.Active = powerPicked
+				nextRoundBtn.AutoButtonColor = powerPicked
+				nextRoundBtn.BackgroundColor3 = if powerPicked
+					then Color3.fromRGB(55, 200, 130)
+					else Color3.fromRGB(64, 62, 82)
+				nextRoundBtn.TextColor3 = if powerPicked
+					then Color3.fromRGB(15, 25, 20)
+					else Color3.fromRGB(190, 190, 210)
+				nextRoundBtn.Text = if not powerPicked
+					then "🔒 Elige un poder para continuar"
+					elseif state.DungeonPrototype and currentUniverseId ~= "Naruto" and round == 2
 					then "Ir a la sala del minijefe  →"
 					elseif round >= antechambers
-					then "Entrar a la Sala del JEFE FINAL  →"
+					then (if currentUniverseId == "Naruto"
+						then "Entrar al Cráter de Pain  →"
+						else "Entrar a la Sala del JEFE FINAL  →")
+					elseif currentUniverseId == "Naruto"
+					then string.format("Cruzar puerta → Cámara %d  →", round + 1)
 					else string.format("Ir a la Antesala %d / %d  →", round + 1, antechambers)
-				rebuildShopCards()
-				if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
-					GuiService.SelectedObject = nextRoundBtn
+				if powersOpen then
+					shopFrame.Visible = true
+					rebuildShopCards()
+				else
+					shopFrame.Visible = false
 				end
 			end
 
@@ -2426,7 +2388,11 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				local zoneTitle = if typeof(state.ZoneName) == "string" and state.ZoneName ~= ""
 					then (state.ZoneName :: string)
 					else fallbackZone
-				phaseLabel.Text = if isCompactMobile
+				phaseLabel.Text = if currentUniverseId == "Naruto"
+					then (if isCompactMobile
+						then string.format("CÁMARA %d · %s", round, zoneTitle)
+						else string.format("CÁMARA %d — %s", round, zoneTitle))
+					elseif isCompactMobile
 					then string.format("SALA %d/%d · %s", round, antechambers, zoneTitle)
 					else string.format("ANTESALA %d / %d — %s", round, antechambers, zoneTitle)
 				local total = math.max(1, state.EnemiesToKill or 1)
@@ -2450,13 +2416,17 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				progressFill.BackgroundColor3 = T.DangerFill
 				progressFill.Size = UDim2.fromScale(math.clamp(hp / maxHp, 0, 1), 1)
 				progressText.Text = string.format("HP Jefe: %d / %d", hp, maxHp)
-			elseif phase == "Shop" then
-				phaseLabel.Text = if round >= antechambers
-					then "TIENDA — Prepárate para el Jefe Final"
-					else string.format("TIENDA — Antesala %d / %d superada", round, antechambers)
+			elseif phase == "Event" then
+				local zoneTitle = if typeof(state.ZoneName) == "string" and state.ZoneName ~= ""
+					then (state.ZoneName :: string)
+					else string.format("Cámara %d (Evento)", round)
+				phaseLabel.Text = zoneTitle
 				progressFill.BackgroundColor3 = T.HealthFill
 				progressFill.Size = UDim2.fromScale(1, 1)
-				progressText.Text = "Sala despejada"
+				progressText.Text = "Puerta abierta — Sin combate"
+			elseif phase == "Shop" then
+				phaseLabel.Text = ""
+				progressText.Text = ""
 			end
 
 			refreshHeroWidgets()
