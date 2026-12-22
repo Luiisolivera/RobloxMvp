@@ -252,6 +252,10 @@ def build() -> None:
     vetto_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Vetto" / "VettoRig.rbxmx", "VettoRig", 4)
     pain_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Pain" / "Pain.rbxmx", "PainAsset", 4)
     jogo_xml = render_rbxmx_item(ROOT / "art" / "Bosses" / "Jogo" / "JogoAsset.rbxmx", "JogoAsset", 4)
+    naruto_landmarks_path = ROOT / "art" / "Naruto" / "NarutoLandmarks.rbxmx"
+    naruto_landmarks_xml = render_rbxmx_item(naruto_landmarks_path, "NarutoLandmarks", 6) if naruto_landmarks_path.is_file() else ""
+    naruto_props_path = ROOT / "art" / "Naruto" / "NarutoPropMeshes.rbxmx"
+    naruto_props_xml = render_rbxmx_item(naruto_props_path, "NarutoPropMeshes", 6) if naruto_props_path.is_file() else ""
 
     rbxlx = f"""<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
   <External>null</External>
@@ -264,7 +268,40 @@ def build() -> None:
   <Item class="Lighting">
     <Properties>
       <string name="Name">Lighting</string>
+      <float name="ClockTime">17.2</float>
+      <float name="GeographicLatitude">30</float>
+      <float name="Brightness">2.6</float>
+      <float name="ExposureCompensation">0.1</float>
+      <float name="EnvironmentDiffuseScale">0.6</float>
+      <float name="EnvironmentSpecularScale">0.3</float>
+      <float name="ShadowSoftness">0.2</float>
+      <bool name="GlobalShadows">true</bool>
+      <Color3 name="Ambient"><R>0.462745</R><G>0.392157</G><B>0.321569</B></Color3>
+      <Color3 name="OutdoorAmbient"><R>0.619608</R><G>0.533333</G><B>0.423529</B></Color3>
     </Properties>
+    <Item class="Sky">
+      <Properties>
+        <string name="Name">Sky</string>
+        <float name="SunAngularSize">11</float>
+        <Content name="SkyboxBk"><url>rbxassetid://6444884337</url></Content>
+        <Content name="SkyboxDn"><url>rbxassetid://6444884785</url></Content>
+        <Content name="SkyboxFt"><url>rbxassetid://6444884337</url></Content>
+        <Content name="SkyboxLf"><url>rbxassetid://6444884337</url></Content>
+        <Content name="SkyboxRt"><url>rbxassetid://6444884337</url></Content>
+        <Content name="SkyboxUp"><url>rbxassetid://6412503613</url></Content>
+      </Properties>
+    </Item>
+    <Item class="Atmosphere">
+      <Properties>
+        <string name="Name">Atmosphere</string>
+        <float name="Density">0.32</float>
+        <float name="Offset">0.2</float>
+        <float name="Glare">0.4</float>
+        <float name="Haze">1.6</float>
+        <Color3 name="Color"><R>0.941176</R><G>0.803922</G><B>0.588235</B></Color3>
+        <Color3 name="Decay"><R>0.803922</R><G>0.588235</G><B>0.411765</B></Color3>
+      </Properties>
+    </Item>
   </Item>
   <Item class="ReplicatedStorage">
     <Properties>
@@ -275,6 +312,8 @@ def build() -> None:
         <string name="Name">Assets</string>
       </Properties>
 {assets_children_xml}
+{naruto_landmarks_xml}
+{naruto_props_xml}
     </Item>
     <Item class="Folder">
       <Properties>

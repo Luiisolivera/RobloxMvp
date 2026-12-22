@@ -1,0 +1,42 @@
+{
+  "name": "ZabuzaStage_Preview",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": { "StreamingEnabled": false }
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": {
+        "$className": "Folder",
+        "Types": { "$path": "../../src/shared/Types.luau" }
+      },
+      "Assets": {
+        "$className": "Folder",
+        "NarutoPropMeshes": { "$path": "../../art/Naruto/NarutoPropMeshes.rbxmx" }
+      },
+      "ZabuzaPreviewAction": { "$className": "RemoteEvent" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Preview": { "$path": "Preview.server.luau" },
+      "Maps": {
+        "$className": "Folder",
+        "Zabuza": {
+          "$className": "Folder",
+          "ZabuzaLayout": { "$path": "../../src/server/Maps/Zabuza/ZabuzaLayout.luau" },
+          "ZabuzaProps": { "$path": "../../src/server/Maps/Zabuza/ZabuzaProps.luau" },
+          "ZabuzaStage": { "$path": "../../src/server/Maps/Zabuza/ZabuzaStage.luau" }
+        }
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "ZabuzaPreviewClient": { "$path": "Preview.client.luau" }
+      }
+    }
+  }
+}

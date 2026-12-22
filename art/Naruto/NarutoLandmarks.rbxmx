@@ -1,0 +1,184 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+  <Item class="Folder">
+    <Properties><string name="Name">NarutoLandmarks</string></Properties>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">HokageMountainMesh</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">body_geom</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CastShadow">false</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>0.000000</X><Y>13.875153</Y><Z>0.000000</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>28.033604</X><Y>27.750305</Y><Z>28.000000</Z></Vector3>
+          <Vector3 name="InitialSize"><X>28.033604</X><Y>27.750305</Y><Z>28.000000</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://116600795883527</url></Content>
+          <Content name="TextureID"><url>rbxassetid://108470703627864</url></Content>
+        </Properties>
+      </Item>
+      <Item class="NumberValue"><Properties><string name="Name">YawOffsetDeg</string><double name="Value">60.000000</double></Properties></Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">HokageTowerMesh</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">body_geom</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>-0.000244</X><Y>16.000000</Y><Z>0.000000</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>34.944427</X><Y>32.000000</Y><Z>35.329231</Z></Vector3>
+          <Vector3 name="InitialSize"><X>34.944427</X><Y>32.000000</Y><Z>35.329231</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://133332601710176</url></Content>
+          <Content name="TextureID"><url>rbxassetid://80773287192275</url></Content>
+        </Properties>
+      </Item>
+      <Item class="NumberValue"><Properties><string name="Name">YawOffsetDeg</string><double name="Value">-125.000000</double></Properties></Item>
+    </Item>
+    <Item class="Model">
+      <Properties>
+        <string name="Name">KonohaGateMesh</string>
+        <CoordinateFrame name="WorldPivotData">
+          <X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z>
+          <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+          <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+          <R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+        </CoordinateFrame>
+      </Properties>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">left pillar_geom</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>-7.908936</X><Y>7.953232</Y><Z>0.015152</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>7.852101</X><Y>15.906481</Y><Z>7.531151</Z></Vector3>
+          <Vector3 name="InitialSize"><X>7.852101</X><Y>15.906481</Y><Z>7.531151</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://113614745687172</url></Content>
+          <Content name="TextureID"><url>rbxassetid://91055870249320</url></Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">right pillar_geom</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>7.890625</X><Y>7.965179</Y><Z>-0.004196</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>7.888721</X><Y>15.894084</Y><Z>7.536408</Z></Vector3>
+          <Vector3 name="InitialSize"><X>7.888721</X><Y>15.894084</Y><Z>7.536408</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://74456457764855</url></Content>
+          <Content name="TextureID"><url>rbxassetid://83367715867856</url></Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">upper beam_geom</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>-0.003174</X><Y>13.148407</Y><Z>-0.033318</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>15.370310</X><Y>2.647651</Y><Z>8.248804</Z></Vector3>
+          <Vector3 name="InitialSize"><X>15.370310</X><Y>2.647651</Y><Z>8.248804</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://82689091157900</url></Content>
+          <Content name="TextureID"><url>rbxassetid://122894502936586</url></Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart">
+        <Properties>
+          <string name="Name">curved green roof_geom</string>
+          <bool name="Anchored">true</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CastShadow">true</bool>
+          <bool name="DoubleSided">false</bool>
+          <float name="Transparency">0.000000</float>
+          <float name="Reflectance">0.000000</float>
+          <token name="Material">256</token>
+          <token name="CollisionFidelity">0</token>
+          <CoordinateFrame name="CFrame">
+            <X>0.008057</X><Y>17.304688</Y><Z>-0.000160</Z>
+            <R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02>
+            <R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12>
+            <R20>-0.000000</R20><R21>0.000000</R21><R22>1.000000</R22>
+          </CoordinateFrame>
+          <Vector3 name="Size"><X>20.559599</X><Y>8.029064</Y><Z>14.000000</Z></Vector3>
+          <Vector3 name="InitialSize"><X>20.559599</X><Y>8.029064</Y><Z>14.000000</Z></Vector3>
+          <Color3 name="Color3"><R>0.639216</R><G>0.635294</G><B>0.647059</B></Color3>
+          <Content name="MeshId"><url>rbxassetid://78576761025560</url></Content>
+          <Content name="TextureID"><url>rbxassetid://98266399212931</url></Content>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+</roblox>

@@ -1,0 +1,19 @@
+{
+  "name": "DeidaraStage_Preview",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": { "$className": "Workspace", "$properties": { "StreamingEnabled": false } },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": { "$className": "Folder", "Types": { "$path": "../../src/shared/Types.luau" } },
+      "Assets": { "$className": "Folder", "NarutoPropMeshes": { "$path": "../../art/Naruto/NarutoPropMeshes.rbxmx" } },
+      "DeidaraPreviewAction": { "$className": "RemoteEvent" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Preview": { "$path": "Preview.server.luau" },
+      "Maps": { "$className": "Folder", "Deidara": { "$className": "Folder", "DeidaraLayout": { "$path": "../../src/server/Maps/Deidara/DeidaraLayout.luau" }, "DeidaraProps": { "$path": "../../src/server/Maps/Deidara/DeidaraProps.luau" }, "DeidaraStage": { "$path": "../../src/server/Maps/Deidara/DeidaraStage.luau" } } }
+    },
+    "StarterPlayer": { "$className": "StarterPlayer", "StarterPlayerScripts": { "$className": "StarterPlayerScripts", "DeidaraPreviewClient": { "$path": "Preview.client.luau" } } }
+  }
+}
