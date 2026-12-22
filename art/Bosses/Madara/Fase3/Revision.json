@@ -1,0 +1,269 @@
+{
+  "sha256": "4f4b3994b5be206b2ec40a0c24edcc12c07c69f31f9fc682cb17008bc30d4a19",
+  "bones": {
+    "Root": null,
+    "Spine": "Root",
+    "Head": "Spine",
+    "Mane": "Spine",
+    "UpperArm.L": "Spine",
+    "Forearm.L": "UpperArm.L",
+    "Hand.L": "Forearm.L",
+    "UpperArm.R": "Spine",
+    "Forearm.R": "UpperArm.R",
+    "Hand.R": "Forearm.R",
+    "Mantle": "Root",
+    "Thigh.L": "Root",
+    "Shin.L": "Thigh.L",
+    "Foot.L": "Shin.L",
+    "Thigh.R": "Root",
+    "Shin.R": "Thigh.R",
+    "Foot.R": "Shin.R"
+  },
+  "vertices": 10573,
+  "triangles": 19610,
+  "meshes": {
+    "Obsidian | Haori": [
+      "Spine"
+    ],
+    "High collar": [
+      "Spine"
+    ],
+    "Lapel -1": [
+      "Spine"
+    ],
+    "Lapel 1": [
+      "Spine"
+    ],
+    "Sleeve | L": [
+      "UpperArm.L",
+      "Forearm.L"
+    ],
+    "Kote | L": [
+      "Forearm.L"
+    ],
+    "Sleeve | R": [
+      "UpperArm.R",
+      "Forearm.R"
+    ],
+    "Kote | R": [
+      "Forearm.R"
+    ],
+    "Hakama | L": [
+      "Thigh.L",
+      "Shin.L"
+    ],
+    "Sarashi | L": [
+      "Shin.L"
+    ],
+    "Shinobi | L": [
+      "Foot.L"
+    ],
+    "Hakama | R": [
+      "Thigh.R",
+      "Shin.R"
+    ],
+    "Sarashi | R": [
+      "Shin.R"
+    ],
+    "Shinobi | R": [
+      "Foot.R"
+    ],
+    "Do | Underplate": [
+      "Spine"
+    ],
+    "Do | Lamella 01": [
+      "Spine"
+    ],
+    "Do | Lamella 02": [
+      "Spine"
+    ],
+    "Do | Lamella 03": [
+      "Spine"
+    ],
+    "Do | Lamella 04": [
+      "Spine"
+    ],
+    "Sode | Lining L": [
+      "UpperArm.L"
+    ],
+    "Sode | L1": [
+      "UpperArm.L"
+    ],
+    "Sode | L2": [
+      "UpperArm.L"
+    ],
+    "Sode | L3": [
+      "UpperArm.L"
+    ],
+    "Sode | Lining R": [
+      "UpperArm.R"
+    ],
+    "Sode | R1": [
+      "UpperArm.R"
+    ],
+    "Sode | R2": [
+      "UpperArm.R"
+    ],
+    "Sode | R3": [
+      "UpperArm.R"
+    ],
+    "Kusazuri | L": [
+      "Thigh.L"
+    ],
+    "Kusazuri | R": [
+      "Thigh.R"
+    ],
+    "Fist | L": [
+      "Hand.L"
+    ],
+    "Fist | R": [
+      "Hand.R"
+    ],
+    "Jaw and ears": [
+      "Head"
+    ],
+    "Profile | nose, lip and creases": [
+      "Head"
+    ],
+    "Sharingan -1": [
+      "Head"
+    ],
+    "Sharingan 1": [
+      "Head"
+    ],
+    "War mantle | L": [
+      "Mantle",
+      "Root"
+    ],
+    "War mantle | R": [
+      "Mantle",
+      "Root"
+    ],
+    "Obi | Inner": [
+      "Root"
+    ],
+    "Obi | Braid 1": [
+      "Root"
+    ],
+    "Obi | Braid 2": [
+      "Root"
+    ],
+    "Obi | Agemaki knot": [
+      "Root"
+    ],
+    "Crown | Core": [
+      "Head"
+    ],
+    "Nape | Core": [
+      "Mane",
+      "Head"
+    ],
+    "Nape | Outer -1": [
+      "Mane",
+      "Head"
+    ],
+    "Crown | Flare -1": [
+      "Head"
+    ],
+    "Cascade | -1": [
+      "Mane",
+      "Head"
+    ],
+    "Nape | Outer 1": [
+      "Mane",
+      "Head"
+    ],
+    "Crown | Flare 1": [
+      "Head"
+    ],
+    "Cascade | 1": [
+      "Mane",
+      "Head"
+    ],
+    "Cascade | Spine": [
+      "Mane",
+      "Head"
+    ],
+    "Crown | Crest": [
+      "Head"
+    ],
+    "Fringe | Oblique": [
+      "Head"
+    ]
+  },
+  "height": 10.000264167785645,
+  "clips": {
+    "Idle": 120,
+    "Walk": 48,
+    "Run": 26,
+    "Attack1": 34,
+    "Attack2": 60,
+    "PowerUp": 80,
+    "Damage": 26,
+    "Death": 76
+  },
+  "events": {
+    "Walk": [
+      [
+        1,
+        "StepL"
+      ],
+      [
+        25,
+        "StepR"
+      ]
+    ],
+    "Run": [
+      [
+        1,
+        "StepL"
+      ],
+      [
+        14,
+        "StepR"
+      ]
+    ],
+    "Attack1": [
+      [
+        16,
+        "Impact"
+      ]
+    ],
+    "Attack2": [
+      [
+        19,
+        "Seal"
+      ],
+      [
+        31,
+        "Release"
+      ]
+    ],
+    "PowerUp": [
+      [
+        15,
+        "Charge"
+      ],
+      [
+        33,
+        "Burst"
+      ],
+      [
+        66,
+        "Fade"
+      ]
+    ],
+    "Damage": [
+      [
+        5,
+        "Hit"
+      ]
+    ],
+    "Death": [
+      [
+        46,
+        "Fall"
+      ]
+    ]
+  }
+}

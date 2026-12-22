@@ -14,14 +14,18 @@ local VFXFolder = script.Parent:WaitForChild("VFX")
 local HeroVFX = VFXFolder:WaitForChild("Heroes")
 local EnemyVFX = VFXFolder:WaitForChild("Enemies")
 
+local BossRelojVFX = require(EnemyVFX:WaitForChild("BossRelojVFX"))
 local VesselVFX = require(HeroVFX:WaitForChild("JJK_Vessel"))
 local LimitlessVFX = require(HeroVFX:WaitForChild("JJK_Limitless"))
 local FoxNinjaVFX = require(HeroVFX:WaitForChild("NAR_FoxNinja"))
 local AntiMagicVFX = require(HeroVFX:WaitForChild("BC_AntiMagic"))
 local MidRankDemonVFX = require(EnemyVFX:WaitForChild("MidRankDemonVFX"))
-local BossRelojVFX = require(EnemyVFX:WaitForChild("BossRelojVFX"))
+local VettoVFX = require(EnemyVFX:WaitForChild("VettoVFX"))
+local EnemyAttackVFX = require(EnemyVFX:WaitForChild("EnemyAttackVFX"))
 
 local VFXController = {}
+
+VFXController.PlayEnemyAttack = EnemyAttackVFX.Play
 
 local basicProjectiles: { [number]: BasePart } = {}
 
@@ -365,6 +369,16 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 		return
 	elseif kind == "AntiMagicNegate" then
 		AntiMagicVFX.SpawnAntiMagicNegate(data.Position)
+		return
+	elseif kind == "VettoBeastMagic"
+		or kind == "VettoBeastMagicStart"
+		or kind == "VettoBeastMagicGolpe"
+		or kind == "VettoAttackCancel"
+		or kind == "VettoEnrage"
+		or kind == "VettoCurseGrip"
+		or kind == "VettoMythicalBeast"
+		or kind == "VettoGalleryVFX" then
+		VettoVFX.PlayEffect(kind, data)
 		return
 	end
 

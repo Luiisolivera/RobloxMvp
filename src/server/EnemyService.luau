@@ -13,16 +13,23 @@ local MidRankDemonConfig = require(Shared:WaitForChild("Configs"):WaitForChild("
 local EnemiesFolder = script.Parent:WaitForChild("Enemies")
 local VorakController = require(EnemiesFolder:WaitForChild("Vorak"):WaitForChild("VorakController"))
 local VaelController = require(EnemiesFolder:WaitForChild("Vael"):WaitForChild("VaelController"))
+local VettoController = require(EnemiesFolder:WaitForChild("Vetto"):WaitForChild("VettoController"))
 local AppearanceService = require(script.Parent:WaitForChild("Services"):WaitForChild("AppearanceService"))
 local MidRankDemonService = require(EnemiesFolder:WaitForChild("MidRankDemon"):WaitForChild("MidRankDemonService"))
 local CombatUtil = require(script.Parent:WaitForChild("Services"):WaitForChild("Combat"):WaitForChild("CombatUtil"))
 
+local KabutoConfig = require(Shared.Configs.KabutoConfig)
+local EsoConfig = require(Shared.Configs.EsoConfig)
+local HornedFighterConfig = require(Shared.Configs.HornedFighterConfig)
+local KechizuConfig = require(Shared.Configs.KechizuConfig)
+local ObitoConfig = require(Shared.Configs.ObitoConfig)
 local EnemyService = {}
 
 local enemiesFolder: Folder
 local activeEnemies: { Model } = {}
 local activeVorakBosses: { VorakController.VorakInstance } = {}
 local activeVaelBosses: { VaelController.VaelInstance } = {}
+local activeVettoMiniBosses: { VettoController.VettoInstance } = {}
 local activeMidRankDemons: { MidRankDemonService.DemonInstance } = {}
 
 local function getEnemiesFolder(): Folder
@@ -176,7 +183,17 @@ local function spawnConfiguredEnemy(
 	local optHumanoid: Humanoid? = nil
 	local core: BasePart? = nil
 
-	local resolvedTemplate: Model? = if templateName and templateName ~= ""
+	local resolvedTemplate: Model? = if archetypeId == KabutoConfig.Id
+		then require(EnemiesFolder.Kabuto.KabutoBuilder).GetTemplate()
+		elseif archetypeId == EsoConfig.Id
+		then require(EnemiesFolder.Eso.EsoBuilder).GetTemplate()
+		elseif archetypeId == HornedFighterConfig.Id
+		then require(EnemiesFolder.HornedFighter.HornedFighterBuilder).GetTemplate()
+		elseif archetypeId == KechizuConfig.Id
+		then require(EnemiesFolder.Kechizu.KechizuBuilder).GetTemplate()
+		elseif archetypeId == ObitoConfig.Id
+		then require(EnemiesFolder.Obito.ObitoBuilder).GetTemplate()
+		elseif templateName and templateName ~= ""
 		then AssetRegistry.GetEnemyTemplate(templateName)
 		elseif not isBoss then getCommonEnemyTemplate()
 		else nil
@@ -338,8 +355,26 @@ local function spawnConfiguredEnemy(
 	-- Bucle de IA (perseguir al jugador más cercano y atacar cuerpo a cuerpo)
 	-- [Cambio documentado — Rol 2, Héroe Gojo] Lee atributos escritos por StatusEffects:
 	--   SpeedMult (0..1), AttackSpeedMult (0..1), DisplacedUntil (os.clock).
+	local attackVFXRemote: UnreliableRemoteEvent? = nil
+	local attackId = if archetypeId == KabutoConfig.Id then KabutoConfig.Model
+		elseif archetypeId == EsoConfig.Id then EsoConfig.Model
+		elseif archetypeId == HornedFighterConfig.Id then HornedFighterConfig.Model
+		elseif archetypeId == KechizuConfig.Id then KechizuConfig.Model
+		elseif archetypeId == ObitoConfig.Id then ObitoConfig.Model else archetypeId
+	local castConfig = if attackId == ObitoConfig.Model then ObitoConfig
+		elseif attackId == HornedFighterConfig.Model then HornedFighterConfig
+		elseif attackId == KechizuConfig.Model then KechizuConfig
+		elseif attackId == EsoConfig.Model then EsoConfig else nil
+	if attackId == "DemonioBlanco" or attackId == KabutoConfig.Model or castConfig then
+		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+		local remote = remotes and remotes:FindFirstChild("EnemyAttackVFX")
+		if remote and remote:IsA("UnreliableRemoteEvent") then
+			attackVFXRemote = remote
+		end
+	end
 	task.spawn(function()
 		local lastAttack = 0
+		local nextFire = false
 		while model.Parent and humanoid.Health > 0 do
 			local stunnedUntil = (model:GetAttribute("StunnedUntil") :: number?) or 0
 			if os.clock() < stunnedUntil then
@@ -408,12 +443,34 @@ local function spawnConfiguredEnemy(
 						local effectiveAttackCooldown = stats.AttackCooldown / atkSpeedMult
 						if now - lastAttack >= effectiveAttackCooldown then
 							lastAttack = now
+							local fire = nextFire
+							local aim = targetRoot.Position
+							if castConfig then
+								nextFire = (attackId == ObitoConfig.Model or attackId == KechizuConfig.Model or attackId == HornedFighterConfig.Model) and not fire
+								local delta = (aim - root.Position) * Vector3.new(1, 0, 1)
+								if delta.Magnitude > 0.01 then root.CFrame = CFrame.lookAlong(root.Position, delta) end
+								if attackVFXRemote then
+									attackVFXRemote:FireAllClients(attackId, root.CFrame, aim, false, false, fire, model)
+								end
+								-- La zona queda fijada al inicio. Salir del área o interrumpir el lanzamiento evita el golpe.
+								task.wait(castConfig.StrikeTime)
+								if not model.Parent or humanoid.Health <= 0 or not targetRoot:IsDescendantOf(workspace)
+									or targetHum.Health <= 0 or targetHum.Parent ~= nearestChar
+									or (targetRoot.Position - aim).Magnitude > castConfig.HitRadius
+									or (targetRoot.Position - root.Position).Magnitude > stats.AttackRange
+									or not CombatUtil.IsInsideArena(targetRoot.Position, 20)
+									or (model:GetAttribute("StunnedUntil") or 0) > os.clock()
+									or (model:GetAttribute("DisplacedUntil") or 0) > os.clock() then
+									continue
+								end
+							end
 							-- [Cambio documentado — Rol 2, Héroe Naruto / Asta] Esquiva (Sustitución); MagicImmune (Unión) se aplica dentro de CombatUtil
 							local dodgeChance = (nearestChar:GetAttribute("DodgeChance") :: number?) or 0
 							local isRangedEnemy = (stats.AttackRange > 10)
 								or (nearestDist > 10)
 								or (model:GetAttribute("IsRanged") == true)
-							if dodgeChance > 0 and math.random() < dodgeChance then
+							local landed = false
+							if not castConfig and dodgeChance > 0 and math.random() < dodgeChance then
 								local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
 								local effectRemote = remotesFolder and remotesFolder:FindFirstChild("AbilityEffect")
 								if effectRemote and effectRemote:IsA("RemoteEvent") then
@@ -424,10 +481,28 @@ local function spawnConfiguredEnemy(
 							else
 								local enemyDamageType: Types.DamageType = stats.DamageType
 									or (if isRangedEnemy then "Special" else "Physical")
-								CombatUtil.ApplyEnemyDamage(targetHum, attackDamage, enemyDamageType)
+								landed = CombatUtil.ApplyEnemyDamage(targetHum, attackDamage, enemyDamageType)
 							end
-							-- Flash visual de ataque
-							if core then
+							if castConfig then
+								if attackVFXRemote and landed then
+									attackVFXRemote:FireAllClients(attackId, root.CFrame, aim, true, false, fire)
+								end
+							elseif attackVFXRemote then
+								local origin = root.Position
+								local delta = targetRoot.Position - origin
+								local direction = Vector3.new(delta.X, 0, delta.Z)
+								local pose = if direction.Magnitude > 0.001
+									then CFrame.lookAlong(origin, direction)
+									else root.CFrame
+								if attackId == KabutoConfig.Model then
+									model:SetAttribute("BiteTime", workspace:GetServerTimeNow())
+									local delta = targetRoot.Position - root.Position
+									if Vector3.new(delta.X, 0, delta.Z).Magnitude > 0.01 then
+										root.CFrame = pose
+									end
+								end
+								attackVFXRemote:FireAllClients(attackId, pose, targetRoot.Position, landed, false)
+							elseif core then
 								core.Color = Color3.fromRGB(255, 255, 255)
 								task.delay(0.12, function()
 									if core.Parent then
@@ -455,6 +530,67 @@ local function spawnConfiguredEnemy(
 		end
 	end)
 
+	return model
+end
+
+-- Ajusta la copia visual al tamaño del jefe y la alinea con el suelo.
+local function attachBossVisual(model: Model, template: Model?, height: number, ground: Vector3, name: string)
+	if not template then return end
+	local root = model.PrimaryPart
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid then return end
+	for _, child in model:GetDescendants() do
+		if child:IsA("BasePart") then
+			child.Transparency = 1
+		elseif child:IsA("PointLight") then
+			child.Enabled = false
+		end
+	end
+	local visual = template:Clone()
+	local _, size = visual:GetBoundingBox()
+	if size.Y <= 0 then visual:Destroy(); return end
+	visual:ScaleTo(visual:GetScale() * height / size.Y)
+	local bounds = visual:GetBoundingBox()
+	local pivot = visual:GetPivot()
+	local target = ground + Vector3.new(0, height / 2, 0)
+	visual:PivotTo(CFrame.new(target) * CFrame.Angles(0, math.pi, 0) * CFrame.new(-bounds.Position) * pivot)
+	humanoid.HipHeight = math.max(0, height / 2 - root.Size.Y / 2)
+	model:PivotTo(model:GetPivot() + (target - root.Position))
+	for _, child in visual:GetDescendants() do
+		if child:IsA("BasePart") then
+			child.Anchored = false
+			child.CanCollide = false
+			child.CanTouch = false
+			child.CanQuery = false
+			child.Massless = true
+			weldParts(root, child)
+		end
+	end
+	visual.Name = name .. "Visual"
+	visual.Parent = model
+end
+
+-- Sukuna aparece al terminar las oleadas del Dominio Maldito.
+function EnemyService.SpawnSukuna(
+	position: Vector3,
+	onDied: (Model, boolean) -> ()
+): Model
+	local config = require(Shared.Configs.SukunaConfig)
+	local heights = require(Shared.Configs.GalleryConfig).BossHeights
+	local template = require(script.Parent.Maps.Gallery.GalleryMeshes).Get("Sukuna")
+	local model = spawnConfiguredEnemy(true, 3, position, {
+		Name = "Sukuna",
+		BaseHealth = config.Health,
+		BaseDamage = config.Damage,
+		WalkSpeed = config.WalkSpeed,
+		AttackRange = config.AttackRange,
+		AttackCooldown = config.AttackCooldown,
+		GoldReward = config.Gold,
+		Color = Color3.fromRGB(153, 42, 255),
+		HealthScalePerRound = 1,
+		DamageScalePerRound = 1,
+	}, nil, nil, "Sukuna", onDied)
+	attachBossVisual(model, template, heights.Sukuna, position, "Sukuna")
 	return model
 end
 
@@ -592,6 +728,34 @@ function EnemyService.SpawnMidRankDemon(
 	return instance.Model
 end
 
+-- Spawnea a Vetto, Minijefe activo de la Mazmorra de Maná (Black Clover)
+function EnemyService.SpawnVettoMiniBoss(
+	spawnPos: Vector3,
+	isInRun: (Player) -> boolean,
+	onDied: (enemy: Model, isBoss: boolean) -> ()
+): Model
+	local instance: VettoController.VettoInstance
+	instance = VettoController.Spawn({
+		SpawnPosition = spawnPos,
+		Parent = getEnemiesFolder(),
+		IsInRun = isInRun,
+		OnDied = function(vettoModel: Model)
+			local enemyIdx = table.find(activeEnemies, vettoModel)
+			if enemyIdx then
+				table.remove(activeEnemies, enemyIdx)
+			end
+			local vettoIdx = table.find(activeVettoMiniBosses, instance)
+			if vettoIdx then
+				table.remove(activeVettoMiniBosses, vettoIdx)
+			end
+			onDied(vettoModel, true)
+		end,
+	})
+	table.insert(activeEnemies, instance.Model)
+	table.insert(activeVettoMiniBosses, instance)
+	return instance.Model
+end
+
 function EnemyService.SpawnMegicula(position: Vector3, center: Vector3): Model
 	local model = require(EnemiesFolder.Megicula.Model).build(position)
 	model:SetAttribute("RunOnly", true)
@@ -621,6 +785,26 @@ function EnemyService.SpawnBossReloj(position: Vector3, onDied: (Model) -> (),
 	return model
 end
 
+function EnemyService.SpawnDemonioBlanco(position: Vector3, onDied: (Model, boolean) -> ()): Model
+	local gallery = require(script.Parent.Maps.Gallery.GalleryMeshes)
+	local template = gallery.Get("DemonioBlanco")
+	local model = spawnConfiguredEnemy(true, 4, position, {
+		Name = "Demonio blanco",
+		BaseHealth = 1800,
+		BaseDamage = 24,
+		WalkSpeed = 12,
+		AttackRange = 9,
+		AttackCooldown = 1.4,
+		GoldReward = Config.Rounds.BossEnemy.GoldReward,
+		Color = Color3.fromRGB(175, 160, 220),
+		HealthScalePerRound = 1,
+		DamageScalePerRound = 1,
+	}, nil, nil, "DemonioBlanco", onDied)
+	local heights = require(Shared.Configs.GalleryConfig).BossHeights
+	attachBossVisual(model, template, heights.DemonioBlanco, position, "DemonioBlanco")
+	return model
+end
+
 function EnemyService.GetActiveEnemies(): { Model }
 	return activeEnemies
 end
@@ -646,6 +830,13 @@ function EnemyService.ClearAll()
 			vaelInst.Destroy()
 		end
 		table.remove(activeVaelBosses, i)
+	end
+	for i = #activeVettoMiniBosses, 1, -1 do
+		local vettoInst = activeVettoMiniBosses[i]
+		if vettoInst then
+			vettoInst.Destroy()
+		end
+		table.remove(activeVettoMiniBosses, i)
 	end
 	for i = #activeEnemies, 1, -1 do
 		local enemy = table.remove(activeEnemies, i)

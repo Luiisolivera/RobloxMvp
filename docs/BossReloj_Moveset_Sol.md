@@ -6,7 +6,7 @@
 
 ## 1. Comprueba la partida de referencia
 
-1. Lee `AGENTS.md`, `docs/BossReloj_Mazmorra.md`, `art/BossReloj/README.md` y `docs/Roblox_VFX_Herramientas.md`. La guía antigua `BossFinal_Sol.md` sirve para consultar las proporciones. La figura y el arma ya están construidas.
+1. Lee `AGENTS.md`, `docs/BossReloj_Mazmorra.md`, `art/Bosses/BossReloj/README.md` y `docs/Roblox_VFX_Herramientas.md`. La guía antigua `BossFinal_Sol.md` sirve para consultar las proporciones. La figura y el arma ya están construidas.
 2. Revisa los cambios locales antes de editar. Conserva los archivos en curso. Desde la raíz ejecuta `rojo build default.project.json --output PruebaRelojAntes.rbxl` con un nombre libre. Abre la copia en Studio y pulsa F5.
 3. Entra en la Mazmorra de Maná. Comprueba la secuencia de Megicula, tienda, portal y ronda 4. Graba unos segundos del reposo y un pulso desde la cámara del jugador. Anota tiempo por fotograma, memoria y tráfico de red para comparar después en la misma máquina.
 4. Localiza el jefe mediante la etiqueta `BossRelojDungeon`. Comprueba que `JefeDelReloj` recibe daño, que al morir se concede la victoria una vez y que se vuelve al lobby. Si algo ya falla, déjalo anotado antes de tocarlo.
@@ -35,7 +35,7 @@
 
 ## 3. Ajusta el cuerpo antes de animar
 
-1. Abre `art/BossReloj/BossReloj_SalaDePrueba.rbxl` para revisar el reposo desde el frente, el perfil y la espalda. La sala original prueba el reposo. Haz los ensayos de ataque en otra copia con el arma montada como en la mazmorra.
+1. Abre `art/Bosses/BossReloj/BossReloj_SalaDePrueba.rbxl` para revisar el reposo desde el frente, el perfil y la espalda. La sala original prueba el reposo. Haz los ensayos de ataque en otra copia con el arma montada como en la mazmorra.
 2. Comprueba las 26 articulaciones `Motor6D`. Identifica cada una por `Part1.Name`, igual que el reproductor. Mantén anclada la raíz a 9 studs sobre `floorPosition`. Toma ese punto del suelo como origen de las áreas de daño. El centro de la arena y el punto del jefe están separados 12 studs en Z.
 3. Verifica qué brazo lleva el báculo mirándolo de frente. La cadena correcta es `Torso → UpperArmR → ForearmR → FistR → UnionDelBaculo → Grip`. `UnionDelBaculo` es un Weld. El arma sigue al puño. Evita animar sus piezas por separado.
 4. **Comprueba la punta del cristal.** En el constructor, el puño está a Y 8,32, el pivote original a Y 10,80 y la punta a Y 0,10. Si al montar el arma se entierra, prueba a sujetarla por un punto del asta situado a Y 8,10 en el modelo original. Esto eleva el pivote unos 2,70 studs respecto al agarre. Compensa la inclinación inicial del puño y conserva la separación frontal de 0,8. Ajusta el desplazamiento local de la unión antes de crear los clips. Verifica la altura real de la punta y el contacto de la mano desde el perfil.

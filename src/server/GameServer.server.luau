@@ -14,6 +14,7 @@ local Configs = Shared:WaitForChild("Configs")
 local RoguelikeConfig = require(Configs:WaitForChild("RoguelikeConfig"))
 local VorakConfig = require(Configs:WaitForChild("VorakConfig"))
 local VaelConfig = require(Configs:WaitForChild("VaelConfig"))
+local VettoConfig = require(Configs:WaitForChild("VettoConfig"))
 local AssetRegistry = require(Shared:WaitForChild("AssetRegistry"))
 local AbilityMath = require(Shared:WaitForChild("AbilityMath"))
 local Characters = require(Shared:WaitForChild("Definitions"):WaitForChild("Characters"))
@@ -36,6 +37,7 @@ local PartyService = require(Services:WaitForChild("PartyService"))
 local ProgressionService = require(Services:WaitForChild("ProgressionService"))
 local MapsFolder = script.Parent:WaitForChild("Maps")
 local NarutoArcRegistry = require(MapsFolder:WaitForChild("NarutoArcRegistry"))
+local BlackCloverArena = require(MapsFolder:WaitForChild("BlackClover"):WaitForChild("BlackCloverArena"))
 
 -- Inicializar carpetas de assets predefinidos sin sobrescribir modelos existentes en Studio
 AssetRegistry.EnsureAssetFolders()
@@ -57,6 +59,10 @@ levelUpAbilityRemote.Parent = remotes
 local abilityEffectRemote = Instance.new("RemoteEvent")
 abilityEffectRemote.Name = "AbilityEffect"
 abilityEffectRemote.Parent = remotes
+
+local enemyAttackVFXRemote = Instance.new("UnreliableRemoteEvent")
+enemyAttackVFXRemote.Name = "EnemyAttackVFX"
+enemyAttackVFXRemote.Parent = remotes
 
 local buyShopItemRemote = Instance.new("RemoteEvent")
 buyShopItemRemote.Name = "BuyShopItem"
@@ -191,6 +197,9 @@ local function countDownedAllies(excludePlayer: Player?): number
 end
 
 local function getTotalRounds(): number
+	if Config.DungeonPrototype.Enabled and (activeUniverse.Id == "JJK" or activeUniverse.Id == "BlackClover") then
+		return activeUniverse.TotalRounds
+	end
 	return RoguelikeConfig.TotalRooms
 end
 
@@ -991,12 +1000,13 @@ local function resetPlayerRunState(player: Player)
 	CombatService.CleanupPlayer(player)
 end
 
-local startRound: (roundNum: number) -> ()
+local startRound: (roundNum: number, directVetto: boolean?) -> ()
 
 local function resetRunGlobalState()
 	EnemyService.ClearAll()
 	ShopNpcService.Despawn()
 	CombatUtil.ResetArenaBounds()
+	BlackCloverArena.Deactivate()
 	MapBuilder.SetupLighting()
 	resetNarutoArcProgress()
 	runState.Active = false
@@ -1512,7 +1522,7 @@ local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
 		else Config.Game.ArenaCenter + Vector3.new(0, 0, -24)
 	local centerPos = Config.Game.ArenaCenter
 
-	local function handleBossDefeated(goldReward: number, fragmentReward: number)
+	local function handleBossDefeated(goldReward: number, fragmentReward: number, xpReward: number?)
 		if not runState.Active or runState.Round ~= roundNum or runState.Phase ~= "Boss" then
 			return
 		end
@@ -1523,7 +1533,7 @@ local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
 			completeRunVictory()
 		else
 			local roomScale = 1 + (roundNum - 1) * Config.Hero.XpRoomScale
-			local bossXp = math.floor(Config.Hero.XpPerBossKill * roomScale)
+			local bossXp = xpReward or math.floor(Config.Hero.XpPerBossKill * roomScale)
 			for _, p in ipairs(Players:GetPlayers()) do
 				if isInRun(p) then
 					local st = getOrCreateState(p)
@@ -1543,7 +1553,24 @@ local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
 	local bossModel: Model
 	local displayName = bossId
 
-	if bossId == "Vorak" then
+	if bossId == "Vetto" then
+		displayName = VettoConfig.DisplayName
+		bossModel = EnemyService.SpawnVettoMiniBoss(bossPos, isInRun, function()
+			local rewards = VettoConfig.Rewards
+			handleBossDefeated(rewards.Gold, rewards.Fragments, rewards.Xp)
+		end)
+	elseif bossId == "Sukuna" then
+		displayName = "Sukuna · Rey de las Maldiciones"
+		bossModel = EnemyService.SpawnSukuna(bossPos, function()
+			handleBossDefeated(250, Config.Rounds.BossEnemy.FragmentReward)
+		end)
+		require(script.Parent.Enemies.Sukuna.SukunaService).Start(bossModel, isInRun)
+	elseif bossId == "DemonioBlanco" then
+		displayName = "Demonio blanco"
+		bossModel = EnemyService.SpawnDemonioBlanco(centerPos - Vector3.new(0, 6, 12), function()
+			handleBossDefeated(Config.Rounds.BossEnemy.GoldReward, Config.Rounds.BossEnemy.FragmentReward)
+		end)
+	elseif bossId == "Vorak" then
 		displayName = VorakConfig.Identity.DisplayName
 		bossModel = EnemyService.SpawnVorakBoss(
 			bossPos,
@@ -1632,10 +1659,22 @@ local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
 	})
 end
 
-startRound = function(roundNum: number)
+startRound = function(roundNum: number, directVetto: boolean?)
 	EnemyService.ClearAll()
 	ShopNpcService.Despawn()
-	local roomDef = RoguelikeConfig.GetRoom(roundNum) or RoguelikeConfig.GetRoom(1)
+	local scriptedBoss: string? = if directVetto then "Vetto" else nil
+	local scriptedFinal = false
+	if Config.DungeonPrototype.Enabled then
+		if activeUniverse.Id == "JJK" and roundNum == 3 then
+			scriptedBoss = "Sukuna"
+			scriptedFinal = true
+		elseif activeUniverse.Id == "BlackClover" then
+			scriptedBoss = if roundNum == 3 then "Vetto" elseif roundNum == 4 then "Megicula" elseif roundNum == 5 then "DemonioBlanco" else nil
+			scriptedFinal = roundNum == 5
+		end
+	end
+	local roomIndex = if scriptedBoss then (if scriptedFinal then RoguelikeConfig.TotalRooms else 4) else roundNum
+	local roomDef = RoguelikeConfig.GetRoom(roomIndex) or RoguelikeConfig.GetRoom(1)
 	if not roomDef then
 		return
 	end
@@ -1682,6 +1721,11 @@ startRound = function(roundNum: number)
 
 	setNextPortalEnabled(false)
 	activateZoneForRound(roundNum, activeUniverse.Id == "Naruto" and roundNum > 1)
+	if activeUniverse.Id == "BlackClover" then
+		BlackCloverArena.Activate()
+	else
+		BlackCloverArena.Deactivate()
+	end
 
 	-- 1. Salas de Tienda (3, 6 y 9)
 	if roomDef.Type == "Shop" then
@@ -1700,7 +1744,19 @@ startRound = function(roundNum: number)
 				end
 			end
 		end
-		local bossId = pickRandomBossId()
+		local bossId = scriptedBoss
+		if not bossId then
+			if isFinal and activeUniverse.Id == "JJK" then
+				bossId = "Sukuna"
+			elseif activeUniverse.Id == "BlackClover" and roundNum == 4 then
+				bossId = "Vetto"
+			elseif isFinal and activeUniverse.Id == "BlackClover" then
+				bossId = "DemonioBlanco"
+			else
+				bossId = pickRandomBossId()
+			end
+		end
+		runState.UsedBossIds[bossId] = true
 		spawnBossById(bossId, roundNum, isFinal)
 		startRoomTimer(roundNum)
 		return
@@ -1767,14 +1823,16 @@ startRound = function(roundNum: number)
 					elitesSpawned += 1
 				end
 				local demonVariant, demonPhase, demonDamageCycle = chooseMidRankDemon(thisRound, spawnAsElite)
-				local enemyModel = EnemyService.SpawnMidRankDemon(
-					demonVariant,
-					demonPhase,
-					getEnemySpawnPosForRound(thisRound),
-					demonDamageCycle * diff.EnemyDamageMult,
-					function(deadModel, _)
-						if not runState.Active or runState.Round ~= thisRound then
-							return
+				local function onEnemyDied(deadModel: Model, _: boolean)
+					if not runState.Active or runState.Round ~= thisRound then
+						return
+					end
+					runState.EnemiesKilled += 1
+					local isEliteDead = deadModel:GetAttribute("IsElite") == true
+					if isEliteDead and runState.ActiveMission and runState.ActiveMission.Type == "EliminateElites" then
+						runState.ActiveMission.Progress += 1
+						if runState.ActiveMission.Progress >= runState.ActiveMission.Target then
+							runState.ActiveMission.Completed = true
 						end
 						runState.EnemiesKilled += 1
 						local isEliteDead = deadModel:GetAttribute("IsElite") == true
@@ -1798,15 +1856,26 @@ startRound = function(roundNum: number)
 								grantRunXp(p, sharedKillXp)
 							end
 						end
+					end
 
-						if runState.EnemiesKilled >= runState.EnemiesToKill and runState.Phase == "Combat" then
-							completeCombatOrBossRoom(thisRound, false)
-						else
-							broadcastState()
-						end
-					end,
-					isInRun
-				)
+					if runState.EnemiesKilled >= runState.EnemiesToKill and runState.Phase == "Combat" then
+						completeCombatOrBossRoom(thisRound, false)
+					else
+						broadcastState()
+					end
+				end
+				local spawnPosition = getEnemySpawnPosForRound(thisRound)
+				local enemyModel = if activeUniverse.Id == "JJK"
+					then EnemyService.SpawnByArchetype("JJK_CursedSpirit_Common", thisRound, spawnPosition, onEnemyDied)
+					else EnemyService.SpawnMidRankDemon(demonVariant, demonPhase, spawnPosition, demonDamageCycle * diff.EnemyDamageMult, onEnemyDied, isInRun)
+				if not enemyModel then
+					runState.EnemiesSpawned -= 1
+					if spawnAsElite then
+						elitesSpawned -= 1
+					end
+					task.wait(Config.Rounds.SpawnInterval)
+					continue
+				end
 				if spawnAsElite then
 					enemyModel:SetAttribute("IsElite", true)
 				end
@@ -2126,6 +2195,52 @@ handleStageExitPortal = function(player: Player, sourceStageId: string)
 	startRound(1)
 end
 
+-- Portal directo del Lobby hacia Vetto (Minijefe de Mazmorra de Maná · Black Clover)
+mapRefs.VettoPrompt.Triggered:Connect(function(player: Player)
+	local st = getOrCreateState(player)
+	if st.InRun then return end
+	if runState.Active and (activeUniverse.Id ~= "BlackClover" or runState.Round ~= 3 or runState.Phase ~= "Boss") then
+		pushState(player, { BannerMessage = "Ya hay otra run activa en curso." })
+		return
+	end
+
+	selectedUniverseId = "BlackClover"
+	activeUniverse = Universes.BlackClover
+	runState.UniverseId = "BlackClover"
+	runState.TotalRounds = getTotalRounds()
+	if not runState.Active then
+		local diff = RoguelikeConfig.GetDifficulty("Normal")
+		runState.DifficultyId = diff.Id
+		runState.DifficultyDisplayName = diff.DisplayName
+		runState.ArcId = ""
+		runState.ArcDisplayName = ""
+	end
+	mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
+
+	player:SetAttribute("InDungeon", true)
+	st.InRun = true
+	if not Characters[st.CharacterId] or not Characters[st.CharacterId].KitModule then
+		st.CharacterId = Config.Hero.DefaultCharacterId
+	end
+	pendingRiftPlayers[player] = nil
+	zeroRunItemStats(st)
+	local diff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
+	st.ExtraLives = math.max(0, diff.StartingLives - 1)
+	ShopNpcService.ClearPlayer(player)
+
+	HeroRuntime.Start(player, st.CharacterId)
+	HeroRuntime.EnsureMinLevel(player, VettoConfig.DirectChallengeHeroLevel)
+	applyPlayerCharacterStats(player, true)
+	BlackCloverArena.Activate()
+	teleportPlayer(player, getActiveZoneEntryPos(3))
+
+	if not runState.Active then
+		startRound(3, true)
+	else
+		pushState(player)
+	end
+end)
+
 -- Pasar a la siguiente sala (desde portal o botón en tienda)
 handleNextRoundRequest = function(player: Player)
 	local st = getOrCreateState(player)
@@ -2160,6 +2275,7 @@ leavePreviewRemote.OnServerEvent:Connect(function(player: Player)
 	EnemyService.ClearAll()
 	ShopNpcService.Despawn()
 	CombatUtil.ResetArenaBounds()
+	BlackCloverArena.Deactivate()
 	MapBuilder.SetupLighting()
 	resetNarutoArcProgress()
 	runState.Active = false

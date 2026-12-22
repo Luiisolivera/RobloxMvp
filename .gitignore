@@ -37,3 +37,11 @@ __pycache__/
 Thumbs.db
 .vscode/
 .idea/
+
+# Exportaciones y datos crudos de trabajo en art/
+/art/**/*.zip
+/art/**/*.rgba
+
+# Diagnósticos de Studio y staging local
+/crashes/
+/tools/vetto_sync_stage/

@@ -15,9 +15,9 @@ local Universes: { [Types.UniverseId]: Types.UniverseThemeDef } = {
 		AccentNeonColor = Color3.fromRGB(145, 55, 255),
 		PillarColor = Color3.fromRGB(48, 44, 66),
 		FogColor = Color3.fromRGB(22, 16, 40),
-		TotalRounds = 5,
-		MiniBossRounds = { 2, 4 },
-		FinalBossRound = 5,
+		TotalRounds = 3,
+		MiniBossRounds = {},
+		FinalBossRound = 3,
 	},
 
 	DragonBall = {

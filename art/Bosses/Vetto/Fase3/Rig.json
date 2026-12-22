@@ -1,0 +1,88 @@
+{
+  "source": "615401f7320e20862f45111a51c4aacc103437c785234366cb6690f937f7c86f",
+  "parents": {
+    "Root": null,
+    "Pelvis": "Root",
+    "Torso": "Pelvis",
+    "Head": "Torso",
+    "Mane": "Head",
+    "Mane.R": "Mane",
+    "Mane.L": "Mane",
+    "UpperArm.R": "Torso",
+    "Forearm.R": "UpperArm.R",
+    "Hand.R": "Forearm.R",
+    "UpperArm.L": "Torso",
+    "Forearm.L": "UpperArm.L",
+    "Hand.L": "Forearm.L",
+    "Tabard": "Pelvis",
+    "Drape.R": "Pelvis",
+    "Thigh.R": "Pelvis",
+    "Shin.R": "Thigh.R",
+    "Foot.R": "Shin.R",
+    "Drape.L": "Pelvis",
+    "Thigh.L": "Pelvis",
+    "Shin.L": "Thigh.L",
+    "Foot.L": "Shin.L"
+  },
+  "frames": {
+    "Idle": 97,
+    "Walk": 43,
+    "Run": 27,
+    "Attack1": 37,
+    "Attack2": 67,
+    "Damage": 26,
+    "Death": 73
+  },
+  "events": {
+    "Walk": [
+      [
+        1,
+        "StepL"
+      ],
+      [
+        22,
+        "StepR"
+      ]
+    ],
+    "Run": [
+      [
+        1,
+        "StepL"
+      ],
+      [
+        14,
+        "StepR"
+      ]
+    ],
+    "Attack1": [
+      [
+        17,
+        "Impact"
+      ]
+    ],
+    "Attack2": [
+      [
+        24,
+        "Charge"
+      ],
+      [
+        38,
+        "Claw"
+      ]
+    ],
+    "Damage": [
+      [
+        5,
+        "Hit"
+      ]
+    ],
+    "Death": [
+      [
+        45,
+        "Fall"
+      ]
+    ]
+  },
+  "triangles": 15750,
+  "vertices": 8411
+}

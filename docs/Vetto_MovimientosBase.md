@@ -63,6 +63,6 @@ Este paquete construye la **Capa 1 (locomoción, movilidad y estados)** de Vetto
 
 ## Integración en la galería
 
-`GalleryVetto.luau` reproduce los 13 clips en orden sobre `VettoRig` (cuando `Config.Gallery.Enabled = true`). Al seleccionar Vetto aparecen controles para avanzar o retroceder el movimiento. Los IDs publicados se guardan en `MinibossBaseMotionConfig.luau`.
+`GalleryVetto.luau` reproduce los tres ataques de firma cuando hay animaciones disponibles y los 13 clips base sobre `VettoRig` (cuando `Config.Gallery.Enabled = true`). Al seleccionar Vetto aparecen controles para avanzar o retroceder el movimiento. Los IDs publicados se guardan en `MinibossBaseMotionConfig.luau`.
 
 Los clips actuales se publicaron inicialmente bajo una cuenta personal (`Aguerope06`). Queda pendiente republicarlos bajo el **Grupo / Universo compartido** (o conceder acceso al universo `10789141073` de *Salvando Dimensiones*) y sincronizar y verificar la galería en el lugar `71010396569731`. El proyecto local se genera con `python build_rbxlx.py`.

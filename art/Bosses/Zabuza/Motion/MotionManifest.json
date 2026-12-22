@@ -1,0 +1,100 @@
+{
+  "character": "Zabuza",
+  "sourceBlend": "art/Bosses/Zabuza/Zabuza.blend",
+  "sourceSha256": "3da8a3800fb1b9a5d0f7bb8bbf512e8b1f404be7be9185028cb0b176548ca1c5",
+  "outputBlend": "art/Bosses/Zabuza/Motion/ZabuzaMotion.blend",
+  "profile": {
+    "name": "shinobi_agile",
+    "speedScale": 1.15,
+    "leanBias": 0.0,
+    "crouchBias": 0.0,
+    "armSpread": 0.0,
+    "aggression": 1.1,
+    "guardAsym": 0.4
+  },
+  "fps": 30,
+  "bones": 17,
+  "rigName": "R6_17",
+  "height": 10.8711,
+  "footMeshesUsed": [
+    "Sandal.L",
+    "Sandal.R"
+  ],
+  "fbxExport": {
+    "enabled": true,
+    "axisForward": "Z",
+    "axisUp": "Y",
+    "applyScaleOptions": "FBX_SCALE_UNITS"
+  },
+  "parents": {
+    "Root": null,
+    "Spine": "Root",
+    "Head": "Spine",
+    "Mane": "Head",
+    "UpperArm.L": "Spine",
+    "Forearm.L": "UpperArm.L",
+    "Hand.L": "Forearm.L",
+    "UpperArm.R": "Spine",
+    "Forearm.R": "UpperArm.R",
+    "Hand.R": "Forearm.R",
+    "Mantle": "Root",
+    "Thigh.L": "Root",
+    "Shin.L": "Thigh.L",
+    "Foot.L": "Shin.L",
+    "Thigh.R": "Root",
+    "Shin.R": "Thigh.R",
+    "Foot.R": "Shin.R"
+  },
+  "clips": {
+    "Walk_Agile": {
+      "category": "Locomotion",
+      "priority": "Movement",
+      "looped": true,
+      "frames": 41,
+      "durationSeconds": 1.3333,
+      "events": [
+        {
+          "frame": 1,
+          "name": "StepL"
+        },
+        {
+          "frame": 21,
+          "name": "StepR"
+        }
+      ],
+      "sampleFrame": 11,
+      "description": "Caminata masculina ágil, erguida y serena para personajes no pesados (estilo shinobi/Madara).",
+      "loopError": 0.0,
+      "footZRange": [
+        -0.0,
+        0.0
+      ],
+      "file": "Animaciones/Walk_Agile.fbx"
+    },
+    "Run_Ninja": {
+      "category": "Locomotion",
+      "priority": "Movement",
+      "looped": true,
+      "frames": 25,
+      "durationSeconds": 0.8,
+      "events": [
+        {
+          "frame": 1,
+          "name": "StepL"
+        },
+        {
+          "frame": 13,
+          "name": "StepR"
+        }
+      ],
+      "sampleFrame": 10,
+      "description": "Carrera ninja estilo Naruto con inclinación frontal aerodinámica, ambos brazos proyectados hacia atrás y zancada aérea ágil.",
+      "loopError": 0.0,
+      "footZRange": [
+        -0.0,
+        0.73924
+      ],
+      "file": "Animaciones/Run_Ninja.fbx"
+    }
+  }
+}

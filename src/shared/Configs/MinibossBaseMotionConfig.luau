@@ -3,7 +3,7 @@
 -- Separa explícitamente la locomoción, movilidad y estados comunes de los
 -- ataques firma exclusivos (Paso 2), que se definen por personaje aparte.
 
-export type MotionCategory = "Locomotion" | "Mobility" | "State"
+export type MotionCategory = "Locomotion" | "Mobility" | "State" | "Attack"
 
 export type MotionMarker = {
 	Frame: number,
@@ -213,6 +213,124 @@ local BaseLibrary: { [string]: BaseClipDef } = {
 		Description = "Derrota con peso: cae de rodillas y se desploma hacia delante.",
 		FileName = "Death_Collapse.fbx",
 	},
+	-- Locomoción exclusiva femenina (preset: female / perfil: FemaleGraceful).
+	Walk_Female = {
+		Category = "Locomotion",
+		Priority = Enum.AnimationPriority.Movement,
+		Looped = true,
+		Frames = 41,
+		DurationSeconds = 1.3333,
+		Markers = {
+			{ Frame = 1, Name = "StepL" },
+			{ Frame = 21, Name = "StepR" },
+		},
+		Description = "Caminata femenina erguida y fluida con balanceo natural de cadera, braceo suave e inercia de cabello y túnica.",
+		FileName = "Walk_Female.fbx",
+	},
+	Run_Female = {
+		Category = "Locomotion",
+		Priority = Enum.AnimationPriority.Movement,
+		Looped = true,
+		Frames = 25,
+		DurationSeconds = 0.8,
+		Markers = {
+			{ Frame = 1, Name = "StepL" },
+			{ Frame = 13, Name = "StepR" },
+		},
+		Description = "Carrera femenina ágil con inclinación atlética, compresión elástica y zancada aérea estilizada.",
+		FileName = "Run_Female.fbx",
+	},
+	-- Locomoción masculina ágil / ninja (preset: agile_male / perfil: ShinobiAgile).
+	Walk_Agile = {
+		Category = "Locomotion",
+		Priority = Enum.AnimationPriority.Movement,
+		Looped = true,
+		Frames = 41,
+		DurationSeconds = 1.3333,
+		Markers = {
+			{ Frame = 1, Name = "StepL" },
+			{ Frame = 21, Name = "StepR" },
+		},
+		Description = "Caminata masculina ágil, erguida y serena para personajes no pesados (estilo shinobi/Madara).",
+		FileName = "Walk_Agile.fbx",
+	},
+	Run_Ninja = {
+		Category = "Locomotion",
+		Priority = Enum.AnimationPriority.Movement,
+		Looped = true,
+		Frames = 25,
+		DurationSeconds = 0.8,
+		Markers = {
+			{ Frame = 1, Name = "StepL" },
+			{ Frame = 13, Name = "StepR" },
+		},
+		Description = "Carrera ninja estilo Naruto con inclinación frontal aerodinámica, ambos brazos proyectados hacia atrás y zancada aérea ágil.",
+		FileName = "Run_Ninja.fbx",
+	},
+}
+
+-- Catálogo de ataques firma exclusivos (Paso 2).
+local AttackLibrary: { [string]: BaseClipDef } = {
+	Attack_BeastMagic = {
+		Category = "Attack",
+		Priority = Enum.AnimationPriority.Action2,
+		Looped = false,
+		Frames = 57,
+		DurationSeconds = 1.8667,
+		Markers = {
+			{ Frame = 9, Name = "CargaAura" },
+			{ Frame = 19, Name = "Telegraph" },
+			{ Frame = 32, Name = "Golpe" },
+			{ Frame = 46, Name = "Disipacion" },
+		},
+		Description = "Garra de Oso: carga de llama marrón en brazo derecho y zarpazo frontal de tres marcas de energía.",
+		FileName = "Attack_BeastMagic.fbx",
+	},
+	Attack_CurseGrip = {
+		Category = "Attack",
+		Priority = Enum.AnimationPriority.Action3,
+		Looped = false,
+		Frames = 53,
+		DurationSeconds = 1.7333,
+		Markers = {
+			{ Frame = 10, Name = "CurseCharge" },
+			{ Frame = 19, Name = "LungeGrab" },
+			{ Frame = 23, Name = "CrushImpact" },
+			{ Frame = 35, Name = "CurseSeal" },
+			{ Frame = 43, Name = "Release" },
+		},
+		Description = "Maldición al Contacto: agarre/aplastamiento doble que maldice y reduce curación.",
+		FileName = "Attack_CurseGrip.fbx",
+	},
+	Attack_MythicalBeast = {
+		Category = "Attack",
+		Priority = Enum.AnimationPriority.Action4,
+		Looped = false,
+		Frames = 71,
+		DurationSeconds = 2.3333,
+		Markers = {
+			{ Frame = 10, Name = "ThirdEyeOpen" },
+			{ Frame = 22, Name = "RuneCircles" },
+			{ Frame = 34, Name = "ChargePeak" },
+			{ Frame = 38, Name = "BeamUnleash" },
+			{ Frame = 46, Name = "BlastPulse" },
+			{ Frame = 56, Name = "Settle" },
+		},
+		Description = "Magia de Bestia Mítica: tercer ojo abierto, 2 círculos de runas y doble ráfaga.",
+		FileName = "Attack_MythicalBeast.fbx",
+	},
+}
+
+-- Texturas VFX subidas a Roblox para los 3 ataques de Vetto.
+local VettoVfxTextures: { [string]: string } = {
+	BeastAura = "rbxassetid://96504200872505",
+	ClawSlash = "rbxassetid://79766965150954",
+	CurseSigil = "rbxassetid://78827286091086",
+	RuneCircle = "rbxassetid://96187775004084",
+	SoftSmoke = "rbxassetid://93641063031325",
+	EnergySpark = "rbxassetid://97321187358747",
+	BearFlameFlipbook = "rbxassetid://139284497915162",
+	BearClawFlipbook = "rbxassetid://73949426204603",
 }
 
 -- Perfiles paramétricos para reutilizar el mismo lenguaje base con otros minibosses.
@@ -241,10 +359,116 @@ local Profiles: { [string]: ArchetypeProfileDef } = {
 		ArmSpread = -3.0,
 		Aggression = 1.25,
 	},
+	FemaleGraceful = {
+		Name = "female_graceful",
+		SpeedScale = 1.05,
+		LeanBias = 0.0,
+		CrouchBias = 0.0,
+		ArmSpread = 0.0,
+		Aggression = 1.0,
+	},
+	ShinobiAgile = {
+		Name = "shinobi_agile",
+		SpeedScale = 1.15,
+		LeanBias = 0.0,
+		CrouchBias = 0.0,
+		ArmSpread = 0.0,
+		Aggression = 1.1,
+	},
 }
 
 -- Vinculación por personaje. Los AnimationIds se rellenan tras subir los FBX en Roblox Studio.
 local Characters: { [string]: CharacterBaseBinding } = {
+	Choso = {
+		ModelSource = "art/Bosses/Choso/R15/ChosoR15.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = { "RightHand", "LeftHand" },
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = { PiercingBlood = "", Supernova = "" },
+	},
+	Uraume = {
+		ModelSource = "art/Bosses/Uraume/R15/UraumeR15.fbx",
+		Profile = "FemaleGraceful",
+		RigBones = 17,
+		FxAnchors = { "RightHand", "LeftHand" },
+		-- IDs pendientes de publicar en Roblox Studio (FBX listos en art/Bosses/Uraume/R15/Motion/Animaciones/).
+		AnimationIds = { Walk_Female = "", Run_Female = "" },
+		SignatureAttacks = {},
+	},
+	Kechizu = {
+		ModelSource = "art/Bosses/Kechizu/R15/KechizuR15.fbx",
+		Profile = "BeastBrawler",
+		RigBones = 17,
+		FxAnchors = { "UpperTorso", "RightHand" },
+		AnimationIds = { Walk_Stalk = "", Run_Predator = "" },
+		SignatureAttacks = { RotBite = "", RakingClaw = "" },
+	},
+	Eso = {
+		ModelSource = "art/Bosses/Eso/R15/EsoR15.fbx",
+		Profile = "BeastBrawler",
+		RigBones = 17,
+		FxAnchors = {},
+		-- La galería reproduce las pistas empaquetadas sin IDs publicados.
+		AnimationIds = { Walk_Stalk = "", Run_Predator = "" },
+		SignatureAttacks = { WingKing = "" },
+	},
+	Zabuza = {
+		ModelSource = "art/Bosses/Zabuza/Zabuza.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = {},
+	},
+	Kimimaro = {
+		ModelSource = "art/Bosses/Kimimaro/Kimimaro.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = {},
+	},
+	Hidan = {
+		ModelSource = "art/Bosses/Hidan/Hidan.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = {},
+	},
+	Kakuzu = {
+		ModelSource = "art/Bosses/Kakuzu/Kakuzu.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = {},
+	},
+	Obito = {
+		ModelSource = "art/Bosses/Obito/R15/ObitoR15.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = { "FX_Eye" },
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = { Attack_Kamui = "", Attack_Katon = "" },
+	},
+	Kabuto = {
+		ModelSource = "art/Bosses/Kabuto/R15/KabutoR15.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = {},
+	},
+	Deidara = {
+		ModelSource = "art/Bosses/Deidara/Deidara.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		AnimationIds = { Walk_Agile = "", Run_Ninja = "" },
+		SignatureAttacks = {},
+	},
 	Vetto = {
 		ModelSource = "art/Bosses/Vetto/MovimientosBase/Vetto_MovimientosBase.fbx",
 		Profile = "BeastBrawler",
@@ -265,7 +489,35 @@ local Characters: { [string]: CharacterBaseBinding } = {
 			Roar_Enrage = "rbxassetid://86676913925937",
 			Death_Collapse = "rbxassetid://92563850103427",
 		},
-		-- Vacío a propósito: los ataques fieles al anime se diseñan y animan en el Paso 2.
+		-- Paso 2: 3 ataques firma fieles al anime (IDs pendientes de subir en Roblox Studio).
+		SignatureAttacks = {
+			Attack_BeastMagic = "",
+			Attack_CurseGrip = "",
+			Attack_MythicalBeast = "",
+		},
+	},
+	Fana = {
+		ModelSource = "art/Bosses/Fana/Fana.fbx",
+		Profile = "FemaleGraceful",
+		RigBones = 17,
+		FxAnchors = {},
+		-- IDs pendientes de publicar en Roblox Studio (FBX listos en art/Bosses/Fana/MovimientosFemeninos/Animaciones/).
+		AnimationIds = {
+			Walk_Female = "",
+			Run_Female = "",
+		},
+		SignatureAttacks = {},
+	},
+	Madara = {
+		ModelSource = "art/Bosses/Madara/Madara.fbx",
+		Profile = "ShinobiAgile",
+		RigBones = 17,
+		FxAnchors = {},
+		-- IDs pendientes de publicar en Roblox Studio (FBX listos en art/Bosses/Madara/MovimientosAgiles/Animaciones/).
+		AnimationIds = {
+			Walk_Agile = "",
+			Run_Ninja = "",
+		},
 		SignatureAttacks = {},
 	},
 }
@@ -273,6 +525,8 @@ local Characters: { [string]: CharacterBaseBinding } = {
 local MinibossBaseMotionConfig = {
 	Fps = FPS,
 	BaseLibrary = BaseLibrary,
+	AttackLibrary = AttackLibrary,
+	VettoVfxTextures = VettoVfxTextures,
 	Profiles = Profiles,
 	Characters = Characters,
 }

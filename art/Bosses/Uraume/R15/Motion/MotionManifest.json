@@ -1,0 +1,100 @@
+{
+  "character": "UraumeR15",
+  "sourceBlend": "art/Bosses/Uraume/R15/UraumeR15.blend",
+  "sourceSha256": "b4fddc9faeda37d00567b6ecb7a24ed3bc52fdc8a36b882dd4f1735c9d957d51",
+  "outputBlend": "art/Bosses/Uraume/R15/Motion/UraumeR15Motion.blend",
+  "profile": {
+    "name": "female_graceful",
+    "speedScale": 1.05,
+    "leanBias": 0.0,
+    "crouchBias": 0.0,
+    "armSpread": 0.0,
+    "aggression": 1.0,
+    "guardAsym": 0.5
+  },
+  "fps": 30,
+  "bones": 17,
+  "rigName": "UraumeR15",
+  "height": 9.74,
+  "footMeshesUsed": [
+    "LeftFoot_Geo",
+    "RightFoot_Geo"
+  ],
+  "fbxExport": {
+    "enabled": true,
+    "axisForward": "-Z",
+    "axisUp": "Y",
+    "applyScaleOptions": "FBX_SCALE_UNITS"
+  },
+  "parents": {
+    "Root": null,
+    "HumanoidRootNode": "Root",
+    "LowerTorso": "HumanoidRootNode",
+    "UpperTorso": "LowerTorso",
+    "Head": "UpperTorso",
+    "LeftUpperArm": "UpperTorso",
+    "LeftLowerArm": "LeftUpperArm",
+    "LeftHand": "LeftLowerArm",
+    "RightUpperArm": "UpperTorso",
+    "RightLowerArm": "RightUpperArm",
+    "RightHand": "RightLowerArm",
+    "LeftUpperLeg": "LowerTorso",
+    "LeftLowerLeg": "LeftUpperLeg",
+    "LeftFoot": "LeftLowerLeg",
+    "RightUpperLeg": "LowerTorso",
+    "RightLowerLeg": "RightUpperLeg",
+    "RightFoot": "RightLowerLeg"
+  },
+  "clips": {
+    "Walk_Female": {
+      "category": "Locomotion",
+      "priority": "Movement",
+      "looped": true,
+      "frames": 41,
+      "durationSeconds": 1.3333,
+      "events": [
+        {
+          "frame": 1,
+          "name": "StepL"
+        },
+        {
+          "frame": 21,
+          "name": "StepR"
+        }
+      ],
+      "sampleFrame": 11,
+      "description": "Caminata femenina erguida y fluida con balanceo natural de cadera, braceo suave e inercia de cabello y túnica.",
+      "loopError": 0.0,
+      "footZRange": [
+        -0.0,
+        0.0
+      ],
+      "file": "Animaciones/Walk_Female.fbx"
+    },
+    "Run_Female": {
+      "category": "Locomotion",
+      "priority": "Movement",
+      "looped": true,
+      "frames": 25,
+      "durationSeconds": 0.8,
+      "events": [
+        {
+          "frame": 1,
+          "name": "StepL"
+        },
+        {
+          "frame": 13,
+          "name": "StepR"
+        }
+      ],
+      "sampleFrame": 10,
+      "description": "Carrera femenina ágil con inclinación atlética, compresión elástica y zancada aérea estilizada.",
+      "loopError": 0.0,
+      "footZRange": [
+        -0.0,
+        0.60388
+      ],
+      "file": "Animaciones/Run_Female.fbx"
+    }
+  }
+}

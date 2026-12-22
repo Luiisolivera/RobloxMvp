@@ -5,6 +5,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 if not RunService:IsStudio() then return end
 
+-- Este script solo se monta en el lugar de ensayo.
+local config = require(ReplicatedStorage.Shared.Configs.BossRelojConfig)
+config.Health += 4_000_000
+config.PhaseHealth = config.Health / 2
+config.Moves.TajoVacio.damage *= 2
+for index, damage in config.Moves.Meteoros.damage do
+	config.Moves.Meteoros.damage[index] = damage * 2
+end
+
 local Service = require(script.Parent.Enemies.BossReloj.BossRelojService)
 local CombatUtil = require(script.Parent.Services.Combat.CombatUtil)
 local remote = ReplicatedStorage.RelojPreviewAction
@@ -39,7 +48,7 @@ local function reset()
 	end, function(position)
 		remote:FireAllClients("Death", position)
 	end)
-	boss:SetAttribute("RelojStudioAttack", "Meteoros")
+	boss:SetAttribute("RelojStudioAttack", "TajoVacio")
 	workspace:SetAttribute("RelojPreviewVictory", false)
 end
 local function join(player)
@@ -73,9 +82,11 @@ remote.OnServerEvent:Connect(function(player, action)
 	local enemy = boss and boss.Parent and boss:FindFirstChildOfClass("Humanoid")
 	if not enemy or not root or not hum or hum.Health <= 0 then return end
 	if action == "Phase" then
-		enemy.Health = math.min(enemy.Health, 900)
+		enemy.Health = math.min(enemy.Health, config.PhaseHealth)
 	elseif action == "Meteors" then
 		boss:SetAttribute("RelojStudioAttack", "Meteoros")
+	elseif action == "VoidSlash" then
+		boss:SetAttribute("RelojStudioAttack", "TajoVacio")
 	elseif action == "Hit" and CombatUtil.IsInsideArena(root.Position) and (root.Position - floor).Magnitude <= 50 then
 		enemy:TakeDamage(90)
 		remote:FireClient(player, "HitFx", root.Position + Vector3.yAxis)
