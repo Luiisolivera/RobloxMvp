@@ -3,6 +3,9 @@
 -- Si en Studio no existe un modelo personalizado en ReplicatedStorage.Assets.Characters,
 -- genera y cachea la plantilla R15 correspondiente para que sobreviva a rebuilds de build_rbxlx.py y Git.
 
+local AssetService = game:GetService("AssetService")
+local EncodingService = game:GetService("EncodingService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -10,6 +13,16 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AssetRegistry = require(Shared:WaitForChild("AssetRegistry"))
 
 local CharacterModelBuilder = {}
+
+type MeshJoint = {
+	name: string,
+	parent: string,
+	motor: string,
+	pivot: { number },
+}
+
+-- Cerrojo por plantilla para evitar construir duplicados durante llamadas concurrentes
+local building: { [string]: boolean } = {}
 
 -- Crea una parte cosmética sin colisión ni peso físico para no afectar el combate
 local function makeCosmeticPart(className: string, name: string, size: Vector3, color: Color3): BasePart
@@ -980,31 +993,255 @@ local BUILDERS: { [string]: () -> Model } = {
 	BC_AntiMagic = buildAstaModel,
 }
 
--- Devuelve la plantilla 3D de ReplicatedStorage.Assets.Characters o la genera y cachea si falta
+-- Decodifica un recurso comprimido (Base64 + Zstd) dividido en StringValues numerados
+local function decodeMeshDataBuffer(folder: Instance, prefix: string): buffer
+	local countValue = folder:WaitForChild(prefix .. "Count") :: IntValue
+	local chunks: { string } = {}
+	for i = 0, countValue.Value - 1 do
+		local chunkValue = folder:WaitForChild(prefix .. "_" .. tostring(i)) :: StringValue
+		table.insert(chunks, chunkValue.Value)
+	end
+	return EncodingService:DecompressBuffer(
+		EncodingService:Base64Decode(buffer.fromstring(table.concat(chunks))),
+		Enum.CompressionAlgorithm.Zstd
+	)
+end
+
+-- Hornea un EditableMesh/EditableImage en contenido estático de sesión replicable a clientes y clonable
+local function bakeDataModelContent(object: EditableMesh | EditableImage): Content
+	local result, content = AssetService:CreateDataModelContentAsync(Content.fromObject(object))
+	assert(result == Enum.CreateContentResult.Success, "No se pudo hornear el recurso 3D del personaje")
+	return content
+end
+
+-- Reconstruye un modelo R15 jugable completo a partir de una carpeta <Nombre>MeshData
+local function buildMeshDataCharacterModel(templateName: string, dataFolder: Folder): Model
+	local rigValue = dataFolder:WaitForChild("Rig") :: StringValue
+	local joints = HttpService:JSONDecode(rigValue.Value) :: { MeshJoint }
+	local meshCount = (dataFolder:WaitForChild("MeshCount") :: IntValue).Value
+	assert(meshCount > 0 and meshCount == #joints, "La cantidad de mallas no coincide con el esqueleto R15")
+
+	local image = AssetService:CreateEditableImage({ Size = Vector2.new(1024, 1024) })
+	assert(image, "No se pudo crear EditableImage para el atlas del personaje")
+	image:WritePixelsBuffer(Vector2.zero, Vector2.new(1024, 1024), decodeMeshDataBuffer(dataFolder, "Atlas"))
+	local textureContent = bakeDataModelContent(image)
+	image:Destroy()
+
+	local model = Instance.new("Model")
+	model.Name = templateName
+
+	local parts: { MeshPart } = {}
+	local minY = math.huge
+
+	for batch = 0, meshCount - 1 do
+		local data = decodeMeshDataBuffer(dataFolder, "Mesh" .. tostring(batch))
+		local nv = buffer.readu32(data, 0)
+		local ni = buffer.readu32(data, 4)
+
+		local points: { Vector3 } = table.create(nv)
+		local low = Vector3.new(math.huge, math.huge, math.huge)
+		local high = -low
+
+		for i = 0, nv - 1 do
+			local offset = 8 + i * 20
+			local p = Vector3.new(
+				buffer.readf32(data, offset),
+				buffer.readf32(data, offset + 4),
+				buffer.readf32(data, offset + 8)
+			)
+			points[i + 1] = p
+			low = low:Min(p)
+			high = high:Max(p)
+		end
+
+		minY = math.min(minY, low.Y)
+		local center = (low + high) * 0.5
+
+		local mesh = AssetService:CreateEditableMesh()
+		assert(mesh, "No se pudo crear EditableMesh para una pieza R15")
+		local verts = table.create(nv)
+		local uvs = table.create(nv)
+
+		for i, p in ipairs(points) do
+			verts[i] = mesh:AddVertex(p - center)
+			local offset = 8 + (i - 1) * 20
+			uvs[i] = mesh:AddUV(Vector2.new(buffer.readf32(data, offset + 12), buffer.readf32(data, offset + 16)))
+		end
+
+		local start = 8 + nv * 20
+		for i = 0, ni - 1, 3 do
+			local a = buffer.readu32(data, start + i * 4) + 1
+			local b = buffer.readu32(data, start + (i + 1) * 4) + 1
+			local c = buffer.readu32(data, start + (i + 2) * 4) + 1
+			local face = mesh:AddFace(verts[a], verts[b], verts[c])
+			mesh:SetFaceUVs(face, { uvs[a], uvs[b], uvs[c] })
+			if i % 1200 == 0 then
+				task.wait()
+			end
+		end
+
+		local meshContent = bakeDataModelContent(mesh)
+		mesh:Destroy()
+
+		local part = AssetService:CreateMeshPartAsync(meshContent)
+		part.TextureContent = textureContent
+		part.Color = Color3.new(1, 1, 1)
+		part.Material = Enum.Material.SmoothPlastic
+		part.Size = (high - low):Max(Vector3.new(0.01, 0.01, 0.01))
+		-- La malla ya está orientada hacia -Z desde package_vessel.py; no se rota 180°
+		part.CFrame = CFrame.new(center)
+		part.Anchored = false
+		part.CanCollide = false
+		part.CanTouch = true
+		part.CanQuery = true
+		part.Massless = true
+		part.CastShadow = true
+		part.Parent = model
+		table.insert(parts, part)
+	end
+
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = Vector3.new(2, 2, 1)
+	root.Transparency = 1
+	root.Anchored = false
+	root.CanCollide = false
+	root.CanTouch = true
+	root.CanQuery = true
+	root.Massless = false
+	root.RootPriority = 127
+	root.TopSurface = Enum.SurfaceType.Smooth
+	root.BottomSurface = Enum.SurfaceType.Smooth
+
+	local lowerTorsoPivotY = minY + 3.0
+	for _, joint in ipairs(joints) do
+		if joint.parent == root.Name then
+			lowerTorsoPivotY = joint.pivot[2]
+			break
+		end
+	end
+
+	-- Mantiene la raíz a 3.0 studs sobre el suelo para alinear VFX y animaciones R15 estándar
+	local rootY = math.max(minY + 3.0, lowerTorsoPivotY)
+	root.CFrame = CFrame.new(0, rootY, 0)
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local byName: { [string]: BasePart } = {
+		HumanoidRootPart = root,
+	}
+
+	for i, joint in ipairs(joints) do
+		local part = parts[i]
+		part.Name = joint.name
+		if joint.name == "Head" or joint.name == "UpperTorso" or joint.name == "LowerTorso" then
+			part.CanCollide = true
+		end
+		byName[joint.name] = part
+	end
+
+	for i, joint in ipairs(joints) do
+		local parentPart = byName[joint.parent]
+		local childPart = parts[i]
+		assert(parentPart ~= nil, "Parte padre faltante en el rig R15: " .. tostring(joint.parent))
+		local p = joint.pivot
+		local pivotCF = CFrame.new(p[1], p[2], p[3])
+
+		local motor = Instance.new("Motor6D")
+		motor.Name = joint.motor
+		motor.Part0 = parentPart
+		motor.Part1 = childPart
+		motor.C0 = parentPart.CFrame:ToObjectSpace(pivotCF)
+		motor.C1 = childPart.CFrame:ToObjectSpace(pivotCF)
+		childPart.PivotOffset = motor.C1
+		motor.Parent = childPart
+	end
+
+	local humanoid = Instance.new("Humanoid")
+	humanoid.RigType = Enum.HumanoidRigType.R15
+	humanoid.HipHeight = math.max(0, (rootY - root.Size.Y * 0.5) - minY)
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.AutoRotate = true
+	humanoid.RequiresNeck = true
+	humanoid.Parent = model
+
+	local animator = Instance.new("Animator")
+	animator.Parent = humanoid
+
+	model:SetAttribute("MeshDataRig", true)
+	return model
+end
+
+-- Cachea la plantilla en ReplicatedStorage.Assets.Characters sin colisionar con subcarpetas homónimas (ej. JJK_VesselMeshData)
+local function cacheCharacterTemplate(templateName: string, model: Model)
+	local assetsRoot = AssetRegistry.EnsureAssetFolders()
+	local charsFolder = assetsRoot:FindFirstChild(AssetRegistry.Folders.Characters)
+	if not charsFolder then
+		return
+	end
+
+	local subFolder = charsFolder:FindFirstChild(templateName)
+	if subFolder and subFolder:IsA("Folder") then
+		model.Parent = subFolder
+	else
+		model.Parent = charsFolder
+	end
+end
+
+-- Devuelve la plantilla 3D de ReplicatedStorage.Assets.Characters o la construye desde *MeshData / respaldo procedural
 function CharacterModelBuilder.EnsureCharacterTemplate(templateName: string): Model?
 	local existing = AssetRegistry.GetCharacterTemplate(templateName)
 	if existing then
 		return existing
 	end
 
-	local builder = BUILDERS[templateName]
-	if not builder then
-		return nil
+	while building[templateName] do
+		task.wait()
 	end
 
-	local ok, result = pcall(builder)
-	if not ok or typeof(result) ~= "Instance" or not result:IsA("Model") then
-		warn("[CharacterModelBuilder] Error al construir modelo '" .. templateName .. "': " .. tostring(result))
-		return nil
+	existing = AssetRegistry.GetCharacterTemplate(templateName)
+	if existing then
+		return existing
 	end
 
-	local assetsRoot = AssetRegistry.EnsureAssetFolders()
-	local charsFolder = assetsRoot:FindFirstChild(AssetRegistry.Folders.Characters)
-	if charsFolder then
-		result.Parent = charsFolder
+	building[templateName] = true
+	local builtModel: Model? = nil
+
+	-- Prioridad 1: reconstruir rig R15 desde <templateName>MeshData si existe en Assets.Characters
+	local meshDataFolder = AssetRegistry.GetCharacterMeshData(templateName)
+	if meshDataFolder then
+		local okMesh, meshResult = pcall(buildMeshDataCharacterModel, templateName, meshDataFolder)
+		if okMesh and typeof(meshResult) == "Instance" and meshResult:IsA("Model") then
+			builtModel = meshResult
+		else
+			warn(
+				"[CharacterModelBuilder] Error al construir modelo MeshData '"
+					.. templateName
+					.. "' (activa Experience Settings > Security > Allow Mesh / Image APIs). Se usará respaldo procedural: "
+					.. tostring(meshResult)
+			)
+		end
 	end
 
-	return result
+	-- Prioridad 2: respaldo procedural blocky
+	if not builtModel then
+		local builder = BUILDERS[templateName]
+		if builder then
+			local okBuild, buildResult = pcall(builder)
+			if okBuild and typeof(buildResult) == "Instance" and buildResult:IsA("Model") then
+				builtModel = buildResult
+			else
+				warn("[CharacterModelBuilder] Error al construir modelo '" .. templateName .. "': " .. tostring(buildResult))
+			end
+		end
+	end
+
+	if builtModel then
+		cacheCharacterTemplate(templateName, builtModel)
+	end
+
+	building[templateName] = nil
+	return builtModel
 end
 
 return CharacterModelBuilder

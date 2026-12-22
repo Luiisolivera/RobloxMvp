@@ -31,7 +31,7 @@ local NAR_FoxNinja: Types.CharacterDef = {
 	BasicAttack = {
 		Id = "ChakraKunai",
 		Name = "Kunai de Chakra",
-		Damage = 25,
+		Damage = 21,
 		DamageType = "Physical",
 		Cooldown = 0.42,
 		Range = 42,
@@ -65,7 +65,7 @@ local NAR_FoxNinja: Types.CharacterDef = {
 			{ CloneCount = 1, CloneDamageRatio = 0.20, CloneHealthRatio = 0.10, Duration = 8.0, Cooldown = 11.0, ManaCost = 55 },
 			{ CloneCount = 2, CloneDamageRatio = 0.20, CloneHealthRatio = 0.10, Duration = 9.0, Cooldown = 10.5, ManaCost = 65 },
 			{ CloneCount = 3, CloneDamageRatio = 0.20, CloneHealthRatio = 0.10, Duration = 10.0, Cooldown = 10.0, ManaCost = 75 },
-			{ CloneCount = 4, CloneDamageRatio = 0.20, CloneHealthRatio = 0.10, Duration = 11.0, Cooldown = 9.0, ManaCost = 85 },
+			{ CloneCount = 4, CloneDamageRatio = 0.20, CloneHealthRatio = 0.10, Duration = 11.0, Cooldown = 11.5, ManaCost = 85 },
 		},
 	},
 	Skill2 = {
@@ -91,9 +91,9 @@ local NAR_FoxNinja: Types.CharacterDef = {
 		MaxRank = 3,
 		RequiredLevels = { 4, 8, 12 },
 		Ranks = {
-			{ PowerBoost = 0.35, AttackSpeedBoost = 0.25, WalkSpeedBonus = 4, Duration = 10.0, Cooldown = 42.0, ManaCost = 120 },
-			{ PowerBoost = 0.55, AttackSpeedBoost = 0.35, WalkSpeedBonus = 6, Duration = 12.0, Cooldown = 38.0, ManaCost = 140 },
-			{ PowerBoost = 0.80, AttackSpeedBoost = 0.50, WalkSpeedBonus = 8, Duration = 14.0, Cooldown = 34.0, ManaCost = 160 },
+			{ PowerBoost = 0.30, AttackSpeedBoost = 0.25, WalkSpeedBonus = 4, Duration = 10.0, Cooldown = 42.0, ManaCost = 120 },
+			{ PowerBoost = 0.48, AttackSpeedBoost = 0.35, WalkSpeedBonus = 6, Duration = 12.0, Cooldown = 38.0, ManaCost = 140 },
+			{ PowerBoost = 0.68, AttackSpeedBoost = 0.50, WalkSpeedBonus = 8, Duration = 14.0, Cooldown = 34.0, ManaCost = 160 },
 		},
 	},
 }

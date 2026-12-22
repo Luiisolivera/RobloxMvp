@@ -85,10 +85,10 @@ local vessel: Types.CharacterDef = {
 		Description = "Un básico acertado puede darte una carga de Útero maldito y potenciar ataque, defensa y regeneración de maná. Otro destello renueva el efecto.",
 		MaxRank = 4, RequiredLevels = { 1, 3, 5, 7 },
 		Ranks = {
-			{ ProcChance = 0.015, PowerBoost = 0.15, DefenseBoost = 0.15, ManaRegenBoost = 0.25, Duration = 2 },
-			{ ProcChance = 0.020, PowerBoost = 0.20, DefenseBoost = 0.20, ManaRegenBoost = 0.35, Duration = 2 },
-			{ ProcChance = 0.025, PowerBoost = 0.25, DefenseBoost = 0.25, ManaRegenBoost = 0.45, Duration = 2 },
-			{ ProcChance = 0.030, PowerBoost = 0.30, DefenseBoost = 0.30, ManaRegenBoost = 0.60, Duration = 2 },
+			{ ProcChance = 0.025, PowerBoost = 0.15, DefenseBoost = 0.15, ManaRegenBoost = 0.25, Duration = 3.5 },
+			{ ProcChance = 0.035, PowerBoost = 0.20, DefenseBoost = 0.20, ManaRegenBoost = 0.35, Duration = 3.5 },
+			{ ProcChance = 0.045, PowerBoost = 0.25, DefenseBoost = 0.25, ManaRegenBoost = 0.45, Duration = 3.5 },
+			{ ProcChance = 0.055, PowerBoost = 0.30, DefenseBoost = 0.30, ManaRegenBoost = 0.60, Duration = 3.5 },
 		},
 	},
 	Skill1 = {
@@ -107,7 +107,7 @@ local vessel: Types.CharacterDef = {
 		Id = "VesselPossession", Slot = "Ultimate", Name = "Posesión",
 		Description = "Cambias a cortes a distancia, Corte y Relicario. Tu vida máxima se reduce a la mitad y conservas tu porcentaje de vida y tus cargas.",
 		MaxRank = 3, RequiredLevels = { 4, 8, 12 },
-		Ranks = { possession(60), possession(55), possession(50) },
+		Ranks = { possession(54), possession(49), possession(44) },
 	},
 }
 

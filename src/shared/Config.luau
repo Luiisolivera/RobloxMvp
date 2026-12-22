@@ -57,10 +57,10 @@ Config.Hero = {
 	-- Experiencia: XP necesaria para pasar del nivel L al L+1 = Base + PerLevel * (L - 1)
 	XpToNextBase = 100,
 	XpToNextPerLevel = 15,
-	XpPerCommonKill = 40,
-	XpPerBossKill = 160,
-	XpPerRoomClear = 80,
-	XpRoomScale = 0.25, -- +25% de XP por cada antesala superada
+	XpPerCommonKill = 22,
+	XpPerBossKill = 130,
+	XpPerRoomClear = 65,
+	XpRoomScale = 0.15, -- +15% de XP por cada antesala superada
 	-- Nivel mínimo garantizado al limpiar cada sala de combate/minijefe (la 8ª deja a todos en nivel 15 para el Jefe Final)
 	MinLevelAfterRoom = {
 		[1] = 3,
@@ -94,7 +94,7 @@ Config.Rounds = {
 		WalkSpeed = 13,
 		AttackRange = 6.0,
 		AttackCooldown = 1.1,
-		GoldReward = 15,
+		GoldReward = 6,
 		Color = Color3.fromRGB(165, 55, 255),
 	},
 
@@ -107,7 +107,7 @@ Config.Rounds = {
 		WalkSpeed = 14.5,
 		AttackRange = 8.0,
 		AttackCooldown = 1.35,
-		GoldReward = 80,
+		GoldReward = 65,
 		FragmentReward = 25,
 		Color = Color3.fromRGB(255, 55, 75),
 	},

@@ -3,6 +3,7 @@ local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local config = require(ReplicatedStorage.Shared.Configs.GalleryConfig)
+local R15Builder = require(script.Parent.R15Builder)
 local GalleryMeshes = {}
 local cache: { [string]: Model } = {}
 local loading: { [string]: boolean } = {}
@@ -27,9 +28,16 @@ local function bake(object: EditableMesh | EditableImage): Content
 end
 
 local function build(id: string): Model
-	local source = ReplicatedStorage:FindFirstChild("GalleryModels")
-	assert(source, "Falta ReplicatedStorage.GalleryModels")
-	local folder = source:WaitForChild(id)
+	local folder: Instance
+	if id == "JJK_Vessel" then
+		folder = ReplicatedStorage.Assets.Characters.JJK_Vessel.JJK_VesselMeshData
+	elseif id == "JJK_VesselCloak" then
+		folder = ReplicatedStorage.Assets.Skins.JJK_VesselCloak.JJK_VesselCloakMeshData
+	elseif id == "NAR_FoxNinja" then
+		folder = ReplicatedStorage.Assets.Characters.NAR_FoxNinja.NAR_FoxyNinjaMeshData
+	else
+		folder = ReplicatedStorage:WaitForChild("GalleryModels"):WaitForChild(id)
+	end
 	local model = Instance.new("Model")
 	model.Name = id
 	local image = AssetService:CreateEditableImage({ Size = Vector2.new(1024, 1024) })
@@ -38,6 +46,8 @@ local function build(id: string): Model
 	local texture = bake(image)
 	image:Destroy()
 	local count = (folder:WaitForChild("MeshCount") :: IntValue).Value
+	local parts: {BasePart} = {}
+	local origin = CFrame.new(config.Center + Vector3.new(0, 2.12, -5))
 	for batch = 0, count - 1 do
 		local data = decode(folder, "Mesh" .. tostring(batch))
 		local nv, ni = buffer.readu32(data, 0), buffer.readu32(data, 4)
@@ -75,12 +85,18 @@ local function build(id: string): Model
 		part.TextureContent = texture
 		part.Name = "Malla" .. tostring(batch)
 		part.Size = (high-low):Max(Vector3.new(.01,.01,.01))
-		part.CFrame = CFrame.new(config.Center + Vector3.new(0, 2.12, -5) + center)
+		part.CFrame = origin * CFrame.new(center)
 		part.Anchored = true
 		part.CanCollide = false
 		part.CanTouch = false
 		part.CanQuery = false
 		part.Parent = model
+		table.insert(parts, part)
+	end
+	local rig = folder:FindFirstChild("Rig")
+	if rig and rig:IsA("StringValue") then
+		R15Builder.Attach(model, parts, origin, rig.Value)
+		model:PivotTo(origin * CFrame.Angles(0, math.pi, 0) * origin:ToObjectSpace(model:GetPivot()))
 	end
 	return model
 end

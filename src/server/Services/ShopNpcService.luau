@@ -16,8 +16,10 @@ local ShopNpcService = {}
 
 ShopNpcService.ITEMS_PER_PHASE = 4
 ShopNpcService.EXTRA_LIFE_ITEM_ID = "ExtraLife"
-ShopNpcService.EXTRA_LIFE_BASE_COST = 85
-ShopNpcService.EXTRA_LIFE_COST_STEP = 25
+ShopNpcService.BLOOD_PACT_ITEM_ID = "BloodPactLife"
+ShopNpcService.COOP_RESCUE_ITEM_ID = "CoopRescue"
+ShopNpcService.EXTRA_LIFE_BASE_COST = 220
+ShopNpcService.EXTRA_LIFE_COST_STEP = 90
 ShopNpcService.MAX_EXTRA_LIVES = 3
 
 local RARITY_WEIGHTS: { [string]: number } = {
@@ -73,10 +75,10 @@ end
 
 function ShopNpcService.ComputeExtraLifeCost(extraLivesBoughtRun: number): number
 	local shopDef = RoguelikeConfig.GetShop(activeShopTier)
-	if shopDef and shopDef.LifePrice > 0 then
-		return shopDef.LifePrice
-	end
-	return ShopNpcService.EXTRA_LIFE_BASE_COST + ShopNpcService.EXTRA_LIFE_COST_STEP * math.max(0, extraLivesBoughtRun)
+	local basePrice = if shopDef and shopDef.LifePrice > 0
+		then shopDef.LifePrice
+		else ShopNpcService.EXTRA_LIFE_BASE_COST
+	return basePrice + ShopNpcService.EXTRA_LIFE_COST_STEP * math.max(0, extraLivesBoughtRun)
 end
 
 -- Elimina el modelo físico del mercader si existe
@@ -383,7 +385,7 @@ local function rollItemIds(equippedItems: { string }, excludeIds: { string }?): 
 	return chosenItemIds
 end
 
-local function syncRerollFields(player: Player, offer: Types.ShopOfferState)
+local function syncRerollFields(player: Player, offer: Types.ShopOfferState, downedAlliesCount: number?)
 	local shopDef = RoguelikeConfig.GetShop(activeShopTier)
 	local maxRerolls = if shopDef then shopDef.MaxRerolls else 2
 	local rerollCost = if shopDef then shopDef.RerollPrice else 35
@@ -391,6 +393,14 @@ local function syncRerollFields(player: Player, offer: Types.ShopOfferState)
 	offer.ShopTier = activeShopTier
 	offer.RerollsRemaining = math.max(0, maxRerolls - used)
 	offer.RerollCost = rerollCost
+	offer.BloodPactCost = if shopDef then shopDef.BloodPactLifePrice else 75
+	offer.BloodPactPurchased = offer.PurchasedKeys[ShopNpcService.BLOOD_PACT_ITEM_ID] == true
+	offer.CoopRescueCost = if shopDef then shopDef.CoopRescuePrice else 140
+	if downedAlliesCount ~= nil then
+		offer.DownedAlliesCount = downedAlliesCount
+	elseif offer.DownedAlliesCount == nil then
+		offer.DownedAlliesCount = 0
+	end
 end
 
 -- Devuelve la oferta aleatoria del jugador para la fase actual (creándola si aún no existe)
@@ -400,13 +410,14 @@ function ShopNpcService.GetOrCreateOffer(
 	equippedItems: { string },
 	ownedAugments: { [string]: boolean },
 	extraLives: number,
-	extraLivesBoughtRun: number
+	extraLivesBoughtRun: number,
+	downedAlliesCount: number?
 ): Types.ShopOfferState
 	local existing = offersByPlayer[player]
 	if existing and existing.Round == activeRound then
 		existing.ExtraLifeCost = ShopNpcService.ComputeExtraLifeCost(extraLivesBoughtRun)
 		existing.ExtraLives = extraLives
-		syncRerollFields(player, existing)
+		syncRerollFields(player, existing, downedAlliesCount)
 		return existing
 	end
 
@@ -434,7 +445,7 @@ function ShopNpcService.GetOrCreateOffer(
 		ExtraLives = extraLives,
 		MaxExtraLives = ShopNpcService.MAX_EXTRA_LIVES,
 	}
-	syncRerollFields(player, offer)
+	syncRerollFields(player, offer, downedAlliesCount)
 	offersByPlayer[player] = offer
 	return offer
 end
@@ -446,7 +457,8 @@ function ShopNpcService.RerollOffer(
 	equippedItems: { string },
 	ownedAugments: { [string]: boolean },
 	extraLives: number,
-	extraLivesBoughtRun: number
+	extraLivesBoughtRun: number,
+	downedAlliesCount: number?
 ): (boolean, Types.ShopOfferState?, string?)
 	local offer = ShopNpcService.GetOrCreateOffer(
 		player,
@@ -454,7 +466,8 @@ function ShopNpcService.RerollOffer(
 		equippedItems,
 		ownedAugments,
 		extraLives,
-		extraLivesBoughtRun
+		extraLivesBoughtRun,
+		downedAlliesCount
 	)
 	local shopDef = RoguelikeConfig.GetShop(activeShopTier)
 	local maxRerolls = if shopDef then shopDef.MaxRerolls else 2
@@ -465,30 +478,61 @@ function ShopNpcService.RerollOffer(
 
 	rerollsUsedByPlayer[player] = used + 1
 
-	-- Conservar compra del aumento si ya se adquirió, y limpiar solo los ítems rotados
+	-- Conservar compra del aumento, Vida Extra y Pacto de Sangre, y limpiar solo los ítems rotados
 	local oldItemIds = offer.ItemIds
 	local nextPurchased: { [string]: boolean } = {}
 	if offer.AugmentId and offer.PurchasedKeys[offer.AugmentId] then
 		nextPurchased[offer.AugmentId] = true
 	end
+	if offer.PurchasedKeys[ShopNpcService.EXTRA_LIFE_ITEM_ID] then
+		nextPurchased[ShopNpcService.EXTRA_LIFE_ITEM_ID] = true
+	end
+	if offer.PurchasedKeys[ShopNpcService.BLOOD_PACT_ITEM_ID] then
+		nextPurchased[ShopNpcService.BLOOD_PACT_ITEM_ID] = true
+	end
 	offer.PurchasedKeys = nextPurchased
 	offer.ItemIds = rollItemIds(equippedItems, oldItemIds)
 	offer.ExtraLives = extraLives
 	offer.ExtraLifeCost = ShopNpcService.ComputeExtraLifeCost(extraLivesBoughtRun)
-	syncRerollFields(player, offer)
+	syncRerollFields(player, offer, downedAlliesCount)
 	return true, offer, nil
 end
 
 -- Valida si el jugador puede comprar un artículo específico en la oferta actual
-function ShopNpcService.CanBuy(player: Player, itemId: string, extraLives: number): (boolean, string?)
+function ShopNpcService.CanBuy(
+	player: Player,
+	itemId: string,
+	extraLives: number,
+	downedAlliesCount: number?
+): (boolean, string?)
 	local offer = offersByPlayer[player]
 	if not offer or offer.Round ~= activeRound then
 		return false, "No hay oferta activa del mercader."
 	end
 
 	if itemId == ShopNpcService.EXTRA_LIFE_ITEM_ID then
+		if offer.PurchasedKeys[ShopNpcService.EXTRA_LIFE_ITEM_ID] then
+			return false, "Solo puedes comprar 1 Vida Extra por tienda."
+		end
 		if extraLives >= ShopNpcService.MAX_EXTRA_LIVES then
 			return false, "Ya llevas el máximo de Vidas Extra."
+		end
+		return true, nil
+	end
+
+	if itemId == ShopNpcService.BLOOD_PACT_ITEM_ID then
+		if offer.PurchasedKeys[ShopNpcService.BLOOD_PACT_ITEM_ID] then
+			return false, "Ya aceptaste un Pacto de Sangre en esta tienda."
+		end
+		if extraLives >= ShopNpcService.MAX_EXTRA_LIVES then
+			return false, "Ya llevas el máximo de Vidas Extra."
+		end
+		return true, nil
+	end
+
+	if itemId == ShopNpcService.COOP_RESCUE_ITEM_ID then
+		if (downedAlliesCount or 0) <= 0 then
+			return false, "No hay aliados caídos para rescatar."
 		end
 		return true, nil
 	end
@@ -519,8 +563,11 @@ function ShopNpcService.MarkPurchased(
 	if not offer then
 		return
 	end
-	if itemId ~= ShopNpcService.EXTRA_LIFE_ITEM_ID then
+	if itemId ~= ShopNpcService.COOP_RESCUE_ITEM_ID then
 		offer.PurchasedKeys[itemId] = true
+	end
+	if itemId == ShopNpcService.BLOOD_PACT_ITEM_ID then
+		offer.BloodPactPurchased = true
 	end
 	offer.ExtraLives = newExtraLives
 	offer.ExtraLifeCost = ShopNpcService.ComputeExtraLifeCost(newExtraLivesBoughtRun)

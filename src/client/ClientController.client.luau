@@ -16,6 +16,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Types = require(Shared:WaitForChild("Types"))
 local MovementConfig = require(Shared:WaitForChild("MovementConfig"))
+local Pets = require(Shared:WaitForChild("Definitions"):WaitForChild("Pets"))
 
 local Controllers = script.Parent:WaitForChild("Controllers")
 local CameraController = require(Controllers:WaitForChild("CameraController"))
@@ -28,8 +29,10 @@ local UIController = require(Controllers:WaitForChild("UIController"))
 local VFXController = require(Controllers:WaitForChild("VFXController"))
 local HeroAnimationController = require(Controllers:WaitForChild("HeroAnimationController"))
 local PlayerMovement = require(Controllers:WaitForChild("PlayerMovement"))
+local AudioController = require(Controllers:WaitForChild("AudioController"))
 PlayerMovement.Start(player)
 HeroAnimationController.Start()
+AudioController.Init()
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local castAbilityRemote = remotes:WaitForChild("CastAbility") :: RemoteEvent
@@ -46,6 +49,8 @@ local openRiftSelectorRemote = remotes:WaitForChild("OpenRiftSelector") :: Remot
 local openMerchantShopRemote = remotes:WaitForChild("OpenMerchantShop") :: RemoteEvent
 local confirmRiftEntryRemote = remotes:WaitForChild("ConfirmRiftEntry") :: RemoteEvent
 local stateUpdateRemote = remotes:WaitForChild("GameStateUpdate") :: RemoteEvent
+local partyActionRemote = remotes:WaitForChild("PartyAction") :: RemoteEvent
+local lobbyStoreActionRemote = remotes:WaitForChild("LobbyStoreAction") :: RemoteEvent
 
 --------------------------------------------------------------------
 -- 1. CÁMARA CENITAL ISOMÉTRICA Y MARCADOR DE APUNTADO / OBJETIVO
@@ -205,6 +210,15 @@ hud = UIController.Mount(playerGui, {
 		return CameraController.CycleVisionPreset()
 	end,
 	OnToggleSprint = PlayerMovement.ToggleSprint,
+	OnPartyAction = function(action: string, arg1: string?)
+		partyActionRemote:FireServer(action, arg1)
+	end,
+	OnLobbyStoreAction = function(action: string, arg1: string?, arg2: string?)
+		lobbyStoreActionRemote:FireServer(action, arg1, arg2)
+	end,
+	OnToggleAudio = function(): boolean
+		return AudioController.ToggleMute()
+	end,
 })
 
 local holdingBasicAttack = false
@@ -284,17 +298,108 @@ abilityEffectRemote.OnClientEvent:Connect(function(kind: string, data: { [string
 			hud.ShowBanner(tostring(data.Reason))
 		end
 	else
+		local sfxPos = if typeof(data.Position) == "Vector3"
+			then (data.Position :: Vector3)
+			elseif typeof(data.Origin) == "Vector3" then (data.Origin :: Vector3)
+			else nil
+		if kind == "Hit" then
+			AudioController.PlaySFX(if data.Crit == true then "CritHit" else "Hit", sfxPos)
+		elseif kind == "Dash" then
+			AudioController.PlaySFX("Dash", sfxPos)
+		elseif kind == "Dodge" then
+			AudioController.PlaySFX("Dodge", sfxPos)
+		elseif kind == "ExtraLifeRevive" then
+			AudioController.PlaySFX("Revive", sfxPos)
+		elseif kind == "Cast" then
+			local slotName = tostring(data.Slot or "")
+			if slotName == "Ultimate" then
+				AudioController.PlaySFX("UltimateCast", sfxPos)
+			elseif slotName == "BasicAttack" or data.Kind == "BasicAttack" then
+				AudioController.PlaySFX("BasicCast", sfxPos)
+			else
+				AudioController.PlaySFX("SkillCast", sfxPos)
+			end
+		end
 		VFXController.HandleEffect(kind, data)
 		HeroAnimationController.HandleEffect(kind, data)
 	end
 end)
 
+local lastKnownPhase = ""
+local lastKnownLevel = 0
+
 stateUpdateRemote.OnClientEvent:Connect(function(state: { [string]: any })
 	if not state.InRun or state.CharacterId ~= "JJK_Vessel" then
 		nextVesselBasic = nil
 	end
+	local newPhase = tostring(state.Phase or "Lobby")
+	if newPhase ~= lastKnownPhase then
+		lastKnownPhase = newPhase
+		AudioController.SetMusicPhase(newPhase)
+		if newPhase == "Boss" then
+			AudioController.PlaySFX("BossAlert")
+		elseif newPhase == "RoomCleared" then
+			AudioController.PlaySFX("RoomClear")
+		end
+	end
+	if state.DefeatNotice then
+		AudioController.PlaySFX(if state.DefeatNotice.Victory then "Victory" else "Defeat")
+	end
+	local heroSnap = state.Hero :: Types.HeroSnapshot?
+	if heroSnap and heroSnap.Level then
+		if lastKnownLevel > 0 and heroSnap.Level > lastKnownLevel then
+			AudioController.PlaySFX("LevelUp")
+		end
+		lastKnownLevel = heroSnap.Level
+	elseif not state.InRun then
+		lastKnownLevel = 0
+	end
 	hud.ApplyServerState(state)
 end)
+
+-- Seguidor visual ligero de la Mascota equipada sobre el hombro del personaje
+local activePetVisual: Part? = nil
+local activePetVisualId = ""
+local activePetTime = 0
+
+local function updateEquippedPetVisual(dt: number, root: BasePart?)
+	local petId = tostring(player:GetAttribute("EquippedPetId") or "")
+	local petDef = if petId ~= "" then Pets.GetById(petId) else nil
+	if not petDef or not root then
+		if activePetVisual then
+			activePetVisual:Destroy()
+			activePetVisual = nil
+			activePetVisualId = ""
+		end
+		return
+	end
+	if not activePetVisual or activePetVisualId ~= petId or not activePetVisual.Parent then
+		if activePetVisual then
+			activePetVisual:Destroy()
+		end
+		local orb = Instance.new("Part")
+		orb.Name = "EquippedPetOrb"
+		orb.Shape = Enum.PartType.Ball
+		orb.Size = Vector3.new(1.15, 1.15, 1.15)
+		orb.Anchored = true
+		orb.CanCollide = false
+		orb.CastShadow = false
+		orb.Material = Enum.Material.Neon
+		orb.Color = petDef.PrimaryColor
+		orb.Parent = workspace
+		local light = Instance.new("PointLight")
+		light.Color = petDef.AccentColor
+		light.Brightness = 1.4
+		light.Range = 9
+		light.Parent = orb
+		activePetVisual = orb
+		activePetVisualId = petId
+	end
+	activePetTime += dt
+	local bob = math.sin(activePetTime * 3.1) * 0.45
+	local targetPos = root.CFrame:PointToWorldSpace(Vector3.new(2.6, 2.3 + bob, 1.2))
+	activePetVisual.Position = activePetVisual.Position:Lerp(targetPos, math.clamp(dt * 9, 0, 1))
+end
 
 openRiftSelectorRemote.OnClientEvent:Connect(function(payload: { [string]: any })
 	hud.OpenRiftSelector(payload)
@@ -361,6 +466,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			* VFXController.BossRelojCameraOffset(dt)
 			* VFXController.VesselCameraOffset(dt)
 	end
+	updateEquippedPetVisual(dt, root)
 
 	-- Mantener click izquierdo (PC) o botón ATQ (Celular) dispara ataques básicos al salir de cooldown
 	local wantsAutoAttack = holdingBasicAttack or hud.IsHoldingMobileAttack()

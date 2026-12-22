@@ -145,6 +145,13 @@ local function mergeAppearance(base: Types.AppearanceDef?, override: Types.Appea
 	return merged :: Types.AppearanceDef
 end
 
+-- Precarga en caché una plantilla 3D (por ejemplo *MeshData) antes de que los jugadores la seleccionen
+function AppearanceService.PrewarmCharacterTemplate(templateName: string)
+	if templateName ~= "" then
+		CharacterModelBuilder.EnsureCharacterTemplate(templateName)
+	end
+end
+
 -- Aplica la skin del personaje seleccionado al jugador (Modelo 3D en Assets o AppearanceBuilder)
 function AppearanceService.ApplyCharacterSkin(
 	player: Player,
@@ -173,6 +180,11 @@ function AppearanceService.ApplyCharacterSkin(
 	end
 	if not template and resolvedTemplateName and resolvedTemplateName ~= "" then
 		template = CharacterModelBuilder.EnsureCharacterTemplate(resolvedTemplateName)
+		-- EnsureCharacterTemplate puede ceder el hilo al hornear mallas MeshData
+		if not player.Parent then
+			return false
+		end
+		oldCharacter = player.Character
 	end
 
 	if template then
@@ -196,6 +208,12 @@ function AppearanceService.ApplyCharacterSkin(
 				if desc:IsA("BasePart") then
 					desc.Anchored = false
 				end
+			end
+
+			local cloneHum = clone:FindFirstChildOfClass("Humanoid")
+			if cloneHum and not cloneHum:FindFirstChildOfClass("Animator") then
+				local animator = Instance.new("Animator")
+				animator.Parent = cloneHum
 			end
 
 			local cloneRoot = clone:FindFirstChild("HumanoidRootPart") or clone.PrimaryPart

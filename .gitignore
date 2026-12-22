@@ -9,6 +9,14 @@ SalvandoDimensiones_Offline.rbxlx
 *.gltf
 *.fbx
 *.blend
+*.blend[0-9]*
+art/Characters/JJK_Vessel/.preview/
+art/Characters/JJK_Vessel/*.gif
+art/Characters/NAR_FoxNinja/.preview/
+art/Characters/NAR_FoxNinja/*.gif
+art/Skins/JJK_VesselCloak/.preview/
+art/Skins/JJK_VesselCloak/*.gif
+.vessel-log.txt
 
 # Places de prueba, videos de preview y binarios .rbxm duplicados en art/ (solo se versionan .rbxmx + metadatos/imágenes ligeros)
 art/**/*.rbxl

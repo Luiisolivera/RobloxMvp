@@ -3,6 +3,7 @@
 -- Propietario sugerido: Rol 1 (Arquitecto de Core, Red, Matchmaking y Progresión).
 
 local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
@@ -46,6 +47,11 @@ end
 
 -- Empareja automáticamente a un jugador en una sala pública disponible o crea una nueva
 function PartyService.QuickMatchmake(player: Player, preferredUniverse: Types.UniverseId?): Types.PartyInfo
+	local currentParty = PartyService.GetPlayerParty(player)
+	if currentParty and not currentParty.InRun and currentParty.Visibility == "Public" then
+		return currentParty
+	end
+
 	for _, party in pairs(activeParties) do
 		if not party.InRun and party.Visibility == "Public" and #party.MemberUserIds < party.MaxPlayers then
 			if not preferredUniverse or not party.SelectedUniverse or party.SelectedUniverse == preferredUniverse then
@@ -58,6 +64,30 @@ function PartyService.QuickMatchmake(player: Player, preferredUniverse: Types.Un
 	end
 
 	return PartyService.CreateParty(player, "Public", preferredUniverse)
+end
+
+-- Une a un jugador a una sala pública por su PartyId
+function PartyService.JoinPartyById(player: Player, partyId: string): (boolean, string)
+	local party = activeParties[partyId]
+	if not party then
+		return false, "La sala ya no existe."
+	end
+	if party.Visibility ~= "Public" then
+		return false, "Esta sala es privada; usa su código de invitación."
+	end
+	if party.InRun then
+		return false, "La sala ya inició su incursión."
+	end
+	if table.find(party.MemberUserIds, player.UserId) ~= nil then
+		return true, "Ya estás en esta sala."
+	end
+	if #party.MemberUserIds >= party.MaxPlayers then
+		return false, "La sala ya tiene 4 jugadores."
+	end
+	PartyService.LeaveParty(player)
+	table.insert(party.MemberUserIds, player.UserId)
+	playerToPartyId[player.UserId] = party.PartyId
+	return true, "Te uniste a la sala pública."
 end
 
 -- Une a un jugador a una sala privada mediante código de invitación
@@ -118,6 +148,58 @@ function PartyService.GetPublicParties(): { Types.PartyInfo }
 		end
 	end
 	return list
+end
+
+function PartyService.SetPartyInRun(partyId: string, inRun: boolean)
+	local party = activeParties[partyId]
+	if party then
+		party.InRun = inRun
+	end
+end
+
+function PartyService.GetPartyMembers(partyId: string): { Player }
+	local party = activeParties[partyId]
+	if not party then
+		return {}
+	end
+	local members: { Player } = {}
+	for _, userId in ipairs(party.MemberUserIds) do
+		local p = Players:GetPlayerByUserId(userId)
+		if p then
+			table.insert(members, p)
+		end
+	end
+	return members
+end
+
+function PartyService.SerializeParty(party: Types.PartyInfo): Types.PartySnapshot
+	local members: { Types.PartyMemberInfo } = {}
+	for _, userId in ipairs(party.MemberUserIds) do
+		local p = Players:GetPlayerByUserId(userId)
+		table.insert(members, {
+			UserId = userId,
+			Name = if p then p.DisplayName else ("Jugador " .. tostring(userId)),
+			IsLeader = userId == party.LeaderUserId,
+		})
+	end
+	return {
+		PartyId = party.PartyId,
+		LeaderUserId = party.LeaderUserId,
+		Visibility = party.Visibility,
+		InviteCode = party.InviteCode,
+		MaxPlayers = party.MaxPlayers,
+		SelectedUniverse = party.SelectedUniverse,
+		InRun = party.InRun,
+		Members = members,
+	}
+end
+
+function PartyService.GetPublicPartySnapshots(): { Types.PartySnapshot }
+	local snapshots: { Types.PartySnapshot } = {}
+	for _, party in ipairs(PartyService.GetPublicParties()) do
+		table.insert(snapshots, PartyService.SerializeParty(party))
+	end
+	return snapshots
 end
 
 return PartyService

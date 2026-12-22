@@ -9,6 +9,9 @@ local characters: { Entry } = {
 	{ Id = "Vetto", Name = "Vetto", Native = "VettoRig" },
 	{ Id = "Madara", Name = "Madara Uchiha", Native = "MadaraAsset" },
 	{ Id = "Fana", Name = "Fana", Native = "FanaAsset" },
+	{ Id = "JJK_Vessel", Name = "Recipiente maldito" },
+	{ Id = "JJK_VesselCloak", Name = "Recipiente maldito · Capa negra" },
+	{ Id = "NAR_FoxNinja", Name = "Shinobi del Zorro" },
 }
 return {
 	Center = Vector3.new(-120, 0, 0),

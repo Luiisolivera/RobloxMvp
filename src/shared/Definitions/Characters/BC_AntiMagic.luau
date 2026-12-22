@@ -34,7 +34,7 @@ local BC_AntiMagic: Types.CharacterDef = {
 	BasicAttack = {
 		Id = "AntiMagicSlash",
 		Name = "Tajo Antimagia",
-		Damage = 34,
+		Damage = 30,
 		DamageType = "Physical",
 		Cooldown = 0.48,
 		Range = 11,
@@ -71,7 +71,7 @@ local BC_AntiMagic: Types.CharacterDef = {
 			{ Damage = 36, Duration = 2.5, Radius = 11.0, TickInterval = 0.25, Cooldown = 8.5, ManaCost = 0 },
 			{ Damage = 52, Duration = 2.8, Radius = 12.0, TickInterval = 0.25, Cooldown = 8.0, ManaCost = 0 },
 			{ Damage = 68, Duration = 3.2, Radius = 13.0, TickInterval = 0.25, Cooldown = 7.5, ManaCost = 0 },
-			{ Damage = 88, Duration = 3.6, Radius = 14.5, TickInterval = 0.25, Cooldown = 6.5, ManaCost = 0 },
+			{ Damage = 76, Duration = 3.6, Radius = 14.5, TickInterval = 0.25, Cooldown = 6.5, ManaCost = 0 },
 		},
 	},
 	Skill2 = {
@@ -97,9 +97,9 @@ local BC_AntiMagic: Types.CharacterDef = {
 		MaxRank = 3,
 		RequiredLevels = { 4, 8, 12 },
 		Ranks = {
-			{ PowerBoost = 0.40, AttackSpeedBoost = 0.25, WalkSpeedBonus = 5, Duration = 10.0, Cooldown = 40.0, ManaCost = 0 },
-			{ PowerBoost = 0.60, AttackSpeedBoost = 0.35, WalkSpeedBonus = 7, Duration = 12.0, Cooldown = 36.0, ManaCost = 0 },
-			{ PowerBoost = 0.85, AttackSpeedBoost = 0.45, WalkSpeedBonus = 9, Duration = 14.0, Cooldown = 32.0, ManaCost = 0 },
+			{ PowerBoost = 0.35, AttackSpeedBoost = 0.25, WalkSpeedBonus = 5, Duration = 10.0, Cooldown = 44.0, ManaCost = 0 },
+			{ PowerBoost = 0.50, AttackSpeedBoost = 0.35, WalkSpeedBonus = 7, Duration = 12.0, Cooldown = 40.0, ManaCost = 0 },
+			{ PowerBoost = 0.72, AttackSpeedBoost = 0.45, WalkSpeedBonus = 9, Duration = 14.0, Cooldown = 36.0, ManaCost = 0 },
 		},
 	},
 }

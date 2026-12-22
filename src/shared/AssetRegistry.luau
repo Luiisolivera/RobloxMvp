@@ -116,6 +116,45 @@ function AssetRegistry.GetCharacterTemplate(templateName: string): Model?
 	return nil
 end
 
+-- Busca una carpeta <templateName>MeshData en ReplicatedStorage.Assets.Characters para reconstruir el rig en runtime
+function AssetRegistry.GetCharacterMeshData(templateName: string): Folder?
+	local root = ReplicatedStorage:FindFirstChild(AssetRegistry.Folders.Root)
+	if not root then
+		return nil
+	end
+
+	local charsFolder = root:FindFirstChild(AssetRegistry.Folders.Characters)
+	if not charsFolder then
+		return nil
+	end
+
+	local meshDataName = templateName .. "MeshData"
+
+	-- Prioridad 1: subcarpeta <templateName>/<templateName>MeshData
+	local subFolder = charsFolder:FindFirstChild(templateName)
+	if subFolder and subFolder:IsA("Folder") then
+		local nested = subFolder:FindFirstChild(meshDataName)
+		if nested and nested:IsA("Folder") then
+			return nested
+		end
+	end
+
+	-- Prioridad 2: hijo directo <templateName>MeshData
+	local direct = charsFolder:FindFirstChild(meshDataName)
+	if direct and direct:IsA("Folder") then
+		return direct
+	end
+
+	-- Prioridad 3: búsqueda recursiva en descendientes
+	for _, descendant in ipairs(charsFolder:GetDescendants()) do
+		if descendant.Name == meshDataName and descendant:IsA("Folder") then
+			return descendant
+		end
+	end
+
+	return nil
+end
+
 -- Busca un modelo de skin en ReplicatedStorage.Assets.Skins, luego en subcarpetas de Assets.Characters
 function AssetRegistry.GetSkinTemplate(templateName: string): Model?
 	local root = ReplicatedStorage:FindFirstChild(AssetRegistry.Folders.Root)

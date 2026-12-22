@@ -30,6 +30,9 @@ local Universes = require(Shared:WaitForChild("Definitions"):WaitForChild("Unive
 local RoguelikeConfig = require(Shared:WaitForChild("Configs"):WaitForChild("RoguelikeConfig"))
 
 local MinimapController = require(script.Parent:WaitForChild("MinimapController"))
+local UIFolder = script.Parent:WaitForChild("UI")
+local PartyModal = require(UIFolder:WaitForChild("PartyModal"))
+local LobbyStoreModal = require(UIFolder:WaitForChild("LobbyStoreModal"))
 
 local UIController = {}
 
@@ -67,6 +70,9 @@ export type UICallbacks = {
 	OnConfirmRiftEntry: ((universeId: string, characterId: string, skinId: string, arcId: string?, difficultyId: string?) -> ())?,
 	OnCycleVision: (() -> string)?,
 	OnToggleSprint: () -> boolean,
+	OnPartyAction: ((action: string, arg1: string?) -> ())?,
+	OnLobbyStoreAction: ((action: string, arg1: string?, arg2: string?) -> ())?,
+	OnToggleAudio: (() -> boolean)?,
 }
 
 type SkillWidgetRefs = {
@@ -661,6 +667,29 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	addCorner(sprintBtn, 8)
 	addStroke(sprintBtn, T.AccentBlue, 1, 0.5)
 
+	local audioToggleBtn = Instance.new("TextButton")
+	audioToggleBtn.Name = "AudioToggleBtn"
+	audioToggleBtn.LayoutOrder = 5
+	audioToggleBtn.Size = UDim2.fromOffset(178, 30)
+	audioToggleBtn.BackgroundColor3 = T.CardBackground
+	audioToggleBtn.BackgroundTransparency = 0.12
+	audioToggleBtn.BorderSizePixel = 0
+	audioToggleBtn.Text = "🔊 Audio: ON"
+	audioToggleBtn.TextColor3 = Color3.fromRGB(220, 238, 255)
+	audioToggleBtn.Font = Enum.Font.GothamBold
+	audioToggleBtn.TextSize = 11
+	audioToggleBtn.Selectable = true
+	audioToggleBtn.Parent = rightCluster
+	audioToggleBtn:AddTag("HudInteractive")
+	addCorner(audioToggleBtn, 8)
+	addStroke(audioToggleBtn, T.AccentCyan, 1, 0.55)
+	audioToggleBtn.Activated:Connect(function()
+		if callbacks.OnToggleAudio then
+			local muted = callbacks.OnToggleAudio()
+			audioToggleBtn.Text = if muted then "🔇 Audio: OFF" else "🔊 Audio: ON"
+		end
+	end)
+
 	local function setSprinting(enabled: boolean)
 		sprintBtn.Text = if enabled then "Caminar" else "Correr"
 		sprintBtn.BackgroundColor3 = if enabled then Color3.fromRGB(39, 90, 117) else T.CardBackground
@@ -683,6 +712,51 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	leftList.SortOrder = Enum.SortOrder.LayoutOrder
 	leftList.Padding = UDim.new(0, 6)
 	leftList.Parent = leftCluster
+
+	-- Botones rápidos de Lobby (Salas co-op y Tienda Permanente Gacha/Skins/Mascotas)
+	local lobbyActionsFrame = Instance.new("Frame")
+	lobbyActionsFrame.Name = "LobbyActionsBar"
+	lobbyActionsFrame.LayoutOrder = 0
+	lobbyActionsFrame.Size = UDim2.fromOffset(210, 74)
+	lobbyActionsFrame.BackgroundTransparency = 1
+	lobbyActionsFrame.Parent = leftCluster
+
+	local lobbyActionsLayout = Instance.new("UIListLayout")
+	lobbyActionsLayout.FillDirection = Enum.FillDirection.Vertical
+	lobbyActionsLayout.Padding = UDim.new(0, 6)
+	lobbyActionsLayout.Parent = lobbyActionsFrame
+
+	local partyOpenBtn = Instance.new("TextButton")
+	partyOpenBtn.Name = "OpenPartyBtn"
+	partyOpenBtn.Size = UDim2.new(1, 0, 0, 34)
+	partyOpenBtn.BackgroundColor3 = Color3.fromRGB(40, 72, 118)
+	partyOpenBtn.BackgroundTransparency = 0.08
+	partyOpenBtn.BorderSizePixel = 0
+	partyOpenBtn.Text = "👥 Salas Co-op (Party)"
+	partyOpenBtn.TextColor3 = Color3.fromRGB(240, 248, 255)
+	partyOpenBtn.Font = Enum.Font.GothamBold
+	partyOpenBtn.TextSize = 12
+	partyOpenBtn.Selectable = true
+	partyOpenBtn.Parent = lobbyActionsFrame
+	partyOpenBtn:AddTag("HudInteractive")
+	addCorner(partyOpenBtn, 8)
+	addStroke(partyOpenBtn, T.AccentCyan, 1.2, 0.35)
+
+	local storeOpenBtn = Instance.new("TextButton")
+	storeOpenBtn.Name = "OpenLobbyStoreBtn"
+	storeOpenBtn.Size = UDim2.new(1, 0, 0, 34)
+	storeOpenBtn.BackgroundColor3 = Color3.fromRGB(82, 44, 128)
+	storeOpenBtn.BackgroundTransparency = 0.08
+	storeOpenBtn.BorderSizePixel = 0
+	storeOpenBtn.Text = "✦ Gacha / Skins / Pets"
+	storeOpenBtn.TextColor3 = Color3.fromRGB(248, 236, 255)
+	storeOpenBtn.Font = Enum.Font.GothamBold
+	storeOpenBtn.TextSize = 12
+	storeOpenBtn.Selectable = true
+	storeOpenBtn.Parent = lobbyActionsFrame
+	storeOpenBtn:AddTag("HudInteractive")
+	addCorner(storeOpenBtn, 8)
+	addStroke(storeOpenBtn, T.AccentPurple, 1.2, 0.35)
 
 	-- Tarjeta de estado del Héroe exclusiva para Celular (libera el centro/abajo y no estorba al joystick izquierdo)
 	local mobileStatusCard = Instance.new("Frame")
@@ -1903,16 +1977,18 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		end
 
 		-- Tarjeta 2: Vida Extra (Corazón Dimensional)
-		local extraCost = if offer then offer.ExtraLifeCost else 85
+		local extraCost = if offer then offer.ExtraLifeCost else 220
 		local curLives = if offer then offer.ExtraLives else currentExtraLives
 		local maxLives = if offer then offer.MaxExtraLives else 3
 		local atMaxLives = curLives >= maxLives
-		local canBuyLife = currentGold >= extraCost and not atMaxLives
+		local lifeBoughtThisPhase = offer ~= nil and offer.PurchasedKeys ~= nil and offer.PurchasedKeys[EXTRA_LIFE_ITEM_ID] == true
+		local lifeUnavailable = atMaxLives or lifeBoughtThisPhase
+		local canBuyLife = currentGold >= extraCost and not lifeUnavailable
 
 		local lifeCard = Instance.new("TextButton")
 		lifeCard.LayoutOrder = 2
 		lifeCard.Size = UDim2.new(0, 0, 1, 0)
-		lifeCard.BackgroundColor3 = if atMaxLives
+		lifeCard.BackgroundColor3 = if lifeUnavailable
 			then Color3.fromRGB(34, 52, 46)
 			elseif canBuyLife then Color3.fromRGB(64, 28, 44)
 			else Color3.fromRGB(34, 24, 32)
@@ -1920,10 +1996,10 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		lifeCard.Text = ""
 		lifeCard.AutoButtonColor = canBuyLife
 		lifeCard.ZIndex = 22
-		lifeCard.Selectable = not atMaxLives
+		lifeCard.Selectable = not lifeUnavailable
 		lifeCard.Parent = augmentsContainer
 		addCorner(lifeCard, 10)
-		addStroke(lifeCard, Color3.fromRGB(255, 105, 145), 1.4, if atMaxLives then 0.25 else 0.3)
+		addStroke(lifeCard, Color3.fromRGB(255, 105, 145), 1.4, if lifeUnavailable then 0.25 else 0.3)
 
 		local lifeBadge = Instance.new("TextLabel")
 		lifeBadge.Size = UDim2.new(1, -16, 0, 16)
@@ -1970,16 +2046,177 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		lifePrice.Size = UDim2.new(1, -16, 0, 20)
 		lifePrice.BackgroundTransparency = 1
 		lifePrice.TextXAlignment = Enum.TextXAlignment.Right
-		lifePrice.Text = if atMaxLives then "MÁXIMO" else tostring(extraCost) .. " Oro"
-		lifePrice.TextColor3 = if atMaxLives then T.HealthFill elseif canBuyLife then T.GoldText else Color3.fromRGB(165, 150, 125)
+		lifePrice.Text = if atMaxLives
+			then "MÁXIMO"
+			elseif lifeBoughtThisPhase then "AGOTADA (1/TIENDA)"
+			else tostring(extraCost) .. " Oro"
+		lifePrice.TextColor3 = if lifeUnavailable then T.HealthFill elseif canBuyLife then T.GoldText else Color3.fromRGB(165, 150, 125)
 		lifePrice.Font = Enum.Font.GothamBold
 		lifePrice.TextSize = 13
 		lifePrice.ZIndex = 23
 		lifePrice.Parent = lifeCard
 
-		if not atMaxLives then
+		if not lifeUnavailable then
 			lifeCard.Activated:Connect(function()
 				callbacks.OnBuyItem(EXTRA_LIFE_ITEM_ID)
+			end)
+		end
+
+		-- Tarjeta 3: Pacto de Sangre (+1 Vida más barata con maldición)
+		if offer and offer.BloodPactCost ~= nil then
+			local pactCost = offer.BloodPactCost
+			local pactBought = offer.BloodPactPurchased == true
+			local pactUnavailable = pactBought or atMaxLives
+			local canBuyPact = currentGold >= pactCost and not pactUnavailable
+
+			local pactCard = Instance.new("TextButton")
+			pactCard.LayoutOrder = 3
+			pactCard.Size = UDim2.new(0, 0, 1, 0)
+			pactCard.BackgroundColor3 = if pactUnavailable
+				then Color3.fromRGB(36, 30, 36)
+				elseif canBuyPact then Color3.fromRGB(78, 22, 34)
+				else Color3.fromRGB(38, 22, 28)
+			pactCard.BorderSizePixel = 0
+			pactCard.Text = ""
+			pactCard.AutoButtonColor = canBuyPact
+			pactCard.ZIndex = 22
+			pactCard.Selectable = not pactUnavailable
+			pactCard.Parent = augmentsContainer
+			addCorner(pactCard, 10)
+			addStroke(pactCard, Color3.fromRGB(255, 65, 95), 1.4, if pactUnavailable then 0.5 else 0.25)
+
+			local pBadge = Instance.new("TextLabel")
+			pBadge.Size = UDim2.new(1, -16, 0, 16)
+			pBadge.Position = UDim2.fromOffset(8, 6)
+			pBadge.BackgroundTransparency = 1
+			pBadge.TextXAlignment = Enum.TextXAlignment.Left
+			pBadge.Text = "PACTO CORRUPTO"
+			pBadge.TextColor3 = Color3.fromRGB(255, 110, 130)
+			pBadge.Font = Enum.Font.GothamBold
+			pBadge.TextSize = 10
+			pBadge.ZIndex = 23
+			pBadge.Parent = pactCard
+
+			local pTitle = Instance.new("TextLabel")
+			pTitle.Size = UDim2.new(1, -16, 0, 20)
+			pTitle.Position = UDim2.fromOffset(8, 22)
+			pTitle.BackgroundTransparency = 1
+			pTitle.TextXAlignment = Enum.TextXAlignment.Left
+			pTitle.Text = "Pacto de Sangre (+1 Vida)"
+			pTitle.TextColor3 = Color3.fromRGB(255, 232, 236)
+			pTitle.Font = Enum.Font.GothamBold
+			pTitle.TextSize = 12
+			pTitle.TextTruncate = Enum.TextTruncate.AtEnd
+			pTitle.ZIndex = 23
+			pTitle.Parent = pactCard
+
+			local pDesc = Instance.new("TextLabel")
+			pDesc.Size = UDim2.new(1, -16, 1, -68)
+			pDesc.Position = UDim2.fromOffset(8, 44)
+			pDesc.BackgroundTransparency = 1
+			pDesc.TextXAlignment = Enum.TextXAlignment.Left
+			pDesc.TextYAlignment = Enum.TextYAlignment.Top
+			pDesc.Text = "+1 Vida Extra a cambio de una maldición (-HP máx. o -Daño) por el resto de la run."
+			pDesc.TextWrapped = true
+			pDesc.TextColor3 = Color3.fromRGB(235, 200, 210)
+			pDesc.Font = Enum.Font.Gotham
+			pDesc.TextSize = 10
+			pDesc.ZIndex = 23
+			pDesc.Parent = pactCard
+
+			local pPrice = Instance.new("TextLabel")
+			pPrice.AnchorPoint = Vector2.new(0.5, 1)
+			pPrice.Position = UDim2.new(0.5, 0, 1, -6)
+			pPrice.Size = UDim2.new(1, -16, 0, 20)
+			pPrice.BackgroundTransparency = 1
+			pPrice.TextXAlignment = Enum.TextXAlignment.Right
+			pPrice.Text = if atMaxLives
+				then "MÁXIMO"
+				elseif pactBought then "SELLADO"
+				else tostring(pactCost) .. " Oro"
+			pPrice.TextColor3 = if pactUnavailable then Color3.fromRGB(160, 130, 140) elseif canBuyPact then T.GoldText else Color3.fromRGB(165, 150, 125)
+			pPrice.Font = Enum.Font.GothamBold
+			pPrice.TextSize = 13
+			pPrice.ZIndex = 23
+			pPrice.Parent = pactCard
+
+			if not pactUnavailable then
+				pactCard.Activated:Connect(function()
+					callbacks.OnBuyItem("BloodPactLife")
+				end)
+			end
+		end
+
+		-- Tarjeta 4 (Co-op): Sello de Rescate cuando hay aliados en modo espectador
+		if offer and (offer.DownedAlliesCount or 0) > 0 and offer.CoopRescueCost ~= nil then
+			local rescueCost = offer.CoopRescueCost
+			local canRescue = currentGold >= rescueCost
+			local rescueCard = Instance.new("TextButton")
+			rescueCard.LayoutOrder = 4
+			rescueCard.Size = UDim2.new(0, 0, 1, 0)
+			rescueCard.BackgroundColor3 = if canRescue then Color3.fromRGB(32, 74, 72) else Color3.fromRGB(28, 40, 42)
+			rescueCard.BorderSizePixel = 0
+			rescueCard.Text = ""
+			rescueCard.AutoButtonColor = canRescue
+			rescueCard.ZIndex = 22
+			rescueCard.Selectable = true
+			rescueCard.Parent = augmentsContainer
+			addCorner(rescueCard, 10)
+			addStroke(rescueCard, Color3.fromRGB(95, 235, 210), 1.4, 0.25)
+
+			local rBadge = Instance.new("TextLabel")
+			rBadge.Size = UDim2.new(1, -16, 0, 16)
+			rBadge.Position = UDim2.fromOffset(8, 6)
+			rBadge.BackgroundTransparency = 1
+			rBadge.TextXAlignment = Enum.TextXAlignment.Left
+			rBadge.Text = string.format("CO-OP · %d CAÍDO(S)", offer.DownedAlliesCount or 1)
+			rBadge.TextColor3 = Color3.fromRGB(130, 245, 225)
+			rBadge.Font = Enum.Font.GothamBold
+			rBadge.TextSize = 10
+			rBadge.ZIndex = 23
+			rBadge.Parent = rescueCard
+
+			local rTitle = Instance.new("TextLabel")
+			rTitle.Size = UDim2.new(1, -16, 0, 20)
+			rTitle.Position = UDim2.fromOffset(8, 22)
+			rTitle.BackgroundTransparency = 1
+			rTitle.TextXAlignment = Enum.TextXAlignment.Left
+			rTitle.Text = "Sello de Rescate"
+			rTitle.TextColor3 = Color3.fromRGB(235, 255, 250)
+			rTitle.Font = Enum.Font.GothamBold
+			rTitle.TextSize = 13
+			rTitle.ZIndex = 23
+			rTitle.Parent = rescueCard
+
+			local rDesc = Instance.new("TextLabel")
+			rDesc.Size = UDim2.new(1, -16, 1, -68)
+			rDesc.Position = UDim2.fromOffset(8, 44)
+			rDesc.BackgroundTransparency = 1
+			rDesc.TextXAlignment = Enum.TextXAlignment.Left
+			rDesc.TextYAlignment = Enum.TextYAlignment.Top
+			rDesc.Text = "Revive con 1 vida y 85% HP a un aliado caído."
+			rDesc.TextWrapped = true
+			rDesc.TextColor3 = Color3.fromRGB(205, 236, 230)
+			rDesc.Font = Enum.Font.Gotham
+			rDesc.TextSize = 10
+			rDesc.ZIndex = 23
+			rDesc.Parent = rescueCard
+
+			local rPrice = Instance.new("TextLabel")
+			rPrice.AnchorPoint = Vector2.new(0.5, 1)
+			rPrice.Position = UDim2.new(0.5, 0, 1, -6)
+			rPrice.Size = UDim2.new(1, -16, 0, 20)
+			rPrice.BackgroundTransparency = 1
+			rPrice.TextXAlignment = Enum.TextXAlignment.Right
+			rPrice.Text = tostring(rescueCost) .. " Oro"
+			rPrice.TextColor3 = if canRescue then T.GoldText else Color3.fromRGB(165, 150, 125)
+			rPrice.Font = Enum.Font.GothamBold
+			rPrice.TextSize = 13
+			rPrice.ZIndex = 23
+			rPrice.Parent = rescueCard
+
+			rescueCard.Activated:Connect(function()
+				callbacks.OnBuyItem("CoopRescue")
 			end)
 		end
 
@@ -2924,13 +3161,41 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		end
 	end)
 
+	local partyModal = PartyModal.Mount(screenGui, function(action: string, arg1: string?)
+		if callbacks.OnPartyAction then
+			callbacks.OnPartyAction(action, arg1)
+		end
+	end)
+
+	local lobbyStoreModal = LobbyStoreModal.Mount(screenGui, function(action: string, arg1: string?, arg2: string?)
+		if callbacks.OnLobbyStoreAction then
+			callbacks.OnLobbyStoreAction(action, arg1, arg2)
+		end
+	end)
+
+	partyOpenBtn.Activated:Connect(function()
+		lobbyStoreModal.Close()
+		closeRiftModal()
+		partyModal.Open()
+	end)
+
+	storeOpenBtn.Activated:Connect(function()
+		partyModal.Close()
+		closeRiftModal()
+		lobbyStoreModal.Open()
+	end)
+
 	-- Soporte de botón B en mando para cerrar el modal o volver atrás (`roblox-ui` Cross-platform input)
 	UserInputService.InputBegan:Connect(function(inp: InputObject, gameProcessed: boolean)
 		if gameProcessed then
 			return
 		end
 		if inp.KeyCode == Enum.KeyCode.ButtonB then
-			if riftModal.Visible then
+			if partyModal.IsOpen() then
+				partyModal.Close()
+			elseif lobbyStoreModal.IsOpen() then
+				lobbyStoreModal.Close()
+			elseif riftModal.Visible then
 				if riftStep == "Hero" and not riftRunActive then
 					showRiftStep("Map")
 				else
@@ -3265,7 +3530,11 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	end)
 	local handle: HUDHandle = {
 		IsModalOpen = function(): boolean
-			return shopFrame.Visible or noticeFrame.Visible or riftModal.Visible
+			return shopFrame.Visible
+				or noticeFrame.Visible
+				or riftModal.Visible
+				or partyModal.IsOpen()
+				or lobbyStoreModal.IsOpen()
 		end,
 
 		IsHoldingMobileAttack = function(): boolean
@@ -3307,7 +3576,11 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			end
 		end,
 
-		CloseMerchantShop = closeMerchantPanel,
+		CloseMerchantShop = function()
+			closeMerchantPanel()
+			partyModal.Close()
+			lobbyStoreModal.Close()
+		end,
 
 		ToggleMinimapExpanded = function()
 			minimap.ToggleExpanded()
@@ -3349,6 +3622,23 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			currentCooldownMult = (state.CooldownMult :: number?) or 1.0
 			currentEquippedItems = (state.EquippedItems :: { string }?) or {}
 			currentHero = state.Hero :: Types.HeroSnapshot?
+			lobbyActionsFrame.Visible = not currentInRun
+
+			partyModal.Update(
+				state.Party :: Types.PartySnapshot?,
+				state.PublicParties :: { Types.PartySnapshot }?
+			)
+			lobbyStoreModal.Update(
+				state.Profile :: Types.PublicProfileSnapshot?,
+				state.LobbyStoreNotice :: { [string]: any }?
+			)
+
+			if currentInRun and partyModal.IsOpen() then
+				partyModal.Close()
+			end
+			if currentInRun and lobbyStoreModal.IsOpen() then
+				lobbyStoreModal.Close()
+			end
 
 			goldLabel.Text = if isCompactMobile
 				then ("Oro: " .. tostring(currentGold))
@@ -3367,19 +3657,39 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 			if state.DefeatNotice then
 				local d = state.DefeatNotice
+				local arcLine = if typeof(d.ArcDisplayName) == "string" and d.ArcDisplayName ~= ""
+					then (d.ArcDisplayName .. " · ")
+					else ""
+				local diffLine = if typeof(d.DifficultyDisplayName) == "string" and d.DifficultyDisplayName ~= ""
+					then tostring(d.DifficultyDisplayName)
+					else "Normal"
+				local totalR = tonumber(d.TotalRounds) or 10
+				local earnedF = tonumber(d.FragmentsEarned) or 0
+				local bestR = tonumber(d.BestRound) or (tonumber(d.ReachedRound) or 1)
 				if d.Victory then
 					noticeFrame.BackgroundColor3 = Color3.fromRGB(20, 38, 34)
 					noticeText.Text = string.format(
-						"¡VICTORIA DIMENSIONAL!\n\nDerrotaste al Jefe Final con tu héroe al máximo.\nFragmentos Permanentes totales: %d.",
-						d.FragmentsKept or 0
+						"¡VICTORIA DIMENSIONAL!\n\n%s[%s] · Sala %d / %d\n+%d Frag. ganados (Total: %d)\nMejor Sala: %d",
+						arcLine,
+						diffLine,
+						d.ReachedRound or totalR,
+						totalR,
+						earnedF,
+						d.FragmentsKept or 0,
+						bestR
 					)
 				else
 					noticeFrame.BackgroundColor3 = Color3.fromRGB(32, 16, 24)
 					noticeText.Text = string.format(
-						"¡HAS CAÍDO EN LA SALA %d!\n\nPerdiste %d de Oro y el progreso temporal de esta run.\nConservas %d Fragmentos Permanentes.",
+						"¡HAS CAÍDO EN LA SALA %d / %d!\n\n%s[%s] · Oro perdido: %d\n+%d Frag. ganados (Total: %d) · Mejor: %d",
 						d.ReachedRound or 1,
+						totalR,
+						arcLine,
+						diffLine,
 						d.LostGold or 0,
-						d.FragmentsKept or 0
+						earnedF,
+						d.FragmentsKept or 0,
+						bestR
 					)
 				end
 				noticeFrame.Visible = true
@@ -3441,7 +3751,12 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				end
 			end
 
-			if not currentInRun or phase == "Lobby" then
+			if state.Downed == true and currentInRun then
+				phaseLabel.Text = "ESPECTADOR — Esperando rescate"
+				progressFill.BackgroundColor3 = Color3.fromRGB(95, 110, 145)
+				progressFill.Size = UDim2.fromScale(1, 1)
+				progressText.Text = "Un aliado puede rescatarte en la Tienda o al vencer un Minijefe"
+			elseif not currentInRun or phase == "Lobby" then
 				phaseLabel.Text = if isCompactMobile
 					then "LOBBY — Cruza la Grieta"
 					else "LOBBY — Acércate a la Grieta para comenzar"

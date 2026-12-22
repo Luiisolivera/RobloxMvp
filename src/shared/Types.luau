@@ -324,6 +324,10 @@ export type ShopOfferState = {
 	ExtraLifeCost: number,
 	ExtraLives: number,
 	MaxExtraLives: number,
+	BloodPactCost: number?,
+	BloodPactPurchased: boolean?,
+	CoopRescueCost: number?,
+	DownedAlliesCount: number?,
 }
 
 -- Aumentos estilo Dota 2: mejoras específicas de un héroe compradas en la Tienda Entre Salas con Oro
@@ -404,7 +408,45 @@ export type ActiveZoneInfo = {
 	ExitPos: Vector3?,
 }
 
+export type PetDef = {
+	Id: string,
+	Name: string,
+	Rarity: "Rare" | "Epic" | "Legendary" | "Mythic",
+	FragmentCost: number,
+	Description: string,
+	PrimaryColor: Color3,
+	AccentColor: Color3,
+}
+
 export type PartyVisibility = "Public" | "Private"
+
+export type PartyMemberInfo = {
+	UserId: number,
+	Name: string,
+	IsLeader: boolean,
+}
+
+export type PartySnapshot = {
+	PartyId: string,
+	LeaderUserId: number,
+	Visibility: PartyVisibility,
+	InviteCode: string?,
+	MaxPlayers: number,
+	SelectedUniverse: UniverseId?,
+	InRun: boolean,
+	Members: { PartyMemberInfo },
+}
+
+export type PublicProfileSnapshot = {
+	Fragments: number,
+	BestRound: number,
+	GachaCost: number,
+	UnlockedCharacters: { [string]: boolean },
+	UnlockedSkins: { [string]: boolean },
+	EquippedSkins: { [string]: string },
+	UnlockedPets: { [string]: boolean },
+	EquippedPetId: string?,
+}
 
 export type PartyInfo = {
 	PartyId: string,

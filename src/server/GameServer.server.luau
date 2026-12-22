@@ -32,6 +32,8 @@ local CombatUtil = require(Services:WaitForChild("Combat"):WaitForChild("CombatU
 local HeroRuntime = require(Services:WaitForChild("Combat"):WaitForChild("HeroRuntime"))
 local ShopNpcService = require(Services:WaitForChild("ShopNpcService"))
 local MissionService = require(Services:WaitForChild("MissionService"))
+local PartyService = require(Services:WaitForChild("PartyService"))
+local ProgressionService = require(Services:WaitForChild("ProgressionService"))
 local MapsFolder = script.Parent:WaitForChild("Maps")
 local NarutoFolder = MapsFolder:WaitForChild("Naruto")
 local NarutoLayout = require(NarutoFolder:WaitForChild("NarutoLayout"))
@@ -39,6 +41,7 @@ local NarutoStage = require(NarutoFolder:WaitForChild("NarutoStage"))
 
 -- Inicializar carpetas de assets predefinidos sin sobrescribir modelos existentes en Studio
 AssetRegistry.EnsureAssetFolders()
+task.spawn(AppearanceService.PrewarmCharacterTemplate, "JJK_Vessel")
 
 -- Crear carpeta de Remotes
 local remotes = Instance.new("Folder")
@@ -101,6 +104,14 @@ local stateUpdateRemote = Instance.new("RemoteEvent")
 stateUpdateRemote.Name = "GameStateUpdate"
 stateUpdateRemote.Parent = remotes
 
+local partyActionRemote = Instance.new("RemoteEvent")
+partyActionRemote.Name = "PartyAction"
+partyActionRemote.Parent = remotes
+
+local lobbyStoreActionRemote = Instance.new("RemoteEvent")
+lobbyStoreActionRemote.Name = "LobbyStoreAction"
+lobbyStoreActionRemote.Parent = remotes
+
 -- Construir mapa base (Lobby + Arena JJK)
 local mapRefs = MapBuilder.Build()
 
@@ -154,14 +165,31 @@ type PlayerState = {
 	ActiveRoomAttackSpeedBonus: number,
 	EquippedItems: { string },
 	BestRound: number,
+	Downed: boolean,
+	CurseMaxHpMult: number,
+	CurseDamageMult: number,
+	EquippedPetId: string?,
+	RunFragmentsEarned: number,
 }
 
 local playerStates: { [Player]: PlayerState } = {}
 local pendingRiftPlayers: { [Player]: boolean } = {}
+local activeRunPartyId: string? = nil
 
+-- Devuelve true si el jugador está activo y vivo en la run (excluye espectadores Downed)
 local function isInRun(player: Player): boolean
 	local state = playerStates[player]
-	return state ~= nil and state.InRun
+	return state ~= nil and state.InRun and not state.Downed
+end
+
+local function countDownedAllies(excludePlayer: Player?): number
+	local count = 0
+	for p, pst in pairs(playerStates) do
+		if p ~= excludePlayer and pst.InRun and pst.Downed then
+			count += 1
+		end
+	end
+	return count
 end
 
 local function getTotalRounds(): number
@@ -285,6 +313,10 @@ local function zeroRunItemStats(st: PlayerState)
 	st.ActiveRoomDamageBonus = 0
 	st.ActiveRoomAttackSpeedBonus = 0
 	st.EquippedItems = {}
+	st.Downed = false
+	st.CurseMaxHpMult = 0
+	st.CurseDamageMult = 0
+	st.RunFragmentsEarned = 0
 end
 
 local function getOrCreateState(player: Player): PlayerState
@@ -329,10 +361,28 @@ local function getOrCreateState(player: Player): PlayerState
 			ActiveRoomAttackSpeedBonus = 0,
 			EquippedItems = {},
 			BestRound = 0,
+			Downed = false,
+			CurseMaxHpMult = 0,
+			CurseDamageMult = 0,
+			EquippedPetId = nil,
+			RunFragmentsEarned = 0,
 		}
 		playerStates[player] = st
 	end
 	return st
+end
+
+local function awardFragments(player: Player, amount: number)
+	if amount <= 0 then
+		return
+	end
+	local st = getOrCreateState(player)
+	local rounded = math.floor(amount + 0.5)
+	if rounded <= 0 then
+		return
+	end
+	st.RunFragmentsEarned += rounded
+	st.Fragments = ProgressionService.AddFragments(player, rounded)
 end
 
 local function isMiniBossRound(roundNum: number): boolean
@@ -376,21 +426,28 @@ local function pushState(player: Player, extra: { [string]: any }?)
 			st.EquippedItems,
 			ownedAugs,
 			st.ExtraLives,
-			st.ExtraLivesBoughtRun
+			st.ExtraLivesBoughtRun,
+			countDownedAllies(player)
 		)
 	end
+	local playerParty = PartyService.GetPlayerParty(player)
 	local payload: { [string]: any } = {
 		InRun = st.InRun,
+		Downed = st.Downed,
+		DownedAlliesCount = countDownedAllies(player),
 		CharacterId = st.CharacterId,
 		SkinId = if activeSkin then activeSkin.Id else "",
 		RunGold = st.RunGold,
 		Fragments = st.Fragments,
-		DamageMult = st.DamageMult + st.ActiveRoomDamageBonus,
+		DamageMult = math.max(0.4, st.DamageMult + st.ActiveRoomDamageBonus + st.CurseDamageMult),
 		CooldownMult = st.CooldownMult,
 		ExtraLives = st.ExtraLives,
 		ShopOffer = currentOffer,
 		EquippedItems = st.EquippedItems,
 		BestRound = st.BestRound,
+		Profile = ProgressionService.GetPublicSnapshot(player),
+		Party = if playerParty then PartyService.SerializeParty(playerParty) else nil,
+		PublicParties = if not st.InRun then PartyService.GetPublicPartySnapshots() else nil,
 		Phase = runState.Phase,
 		Round = runState.Round,
 		TotalRounds = runState.TotalRounds,
@@ -453,10 +510,14 @@ local function applyPlayerCharacterStats(player: Player, fullHeal: boolean)
 	end
 	-- El nivel y los objetos modifican la vida real incluso durante Posesión.
 	newMax *= (hum:GetAttribute("MaxHealthScale") :: number?) or 1
+	if st.CurseMaxHpMult ~= 0 then
+		newMax = math.max(40, math.floor(newMax * math.max(0.45, 1 + st.CurseMaxHpMult) + 0.5))
+	end
 	hum.MaxHealth = newMax
 	hum:SetAttribute("MoveBonus", st.WalkSpeedBonus)
 	hum:SetAttribute("ExtraLives", st.ExtraLives)
 	char:SetAttribute("ItemDodgeChance", math.min(0.50, st.DodgeChanceBonus))
+	player:SetAttribute("EquippedPetId", st.EquippedPetId or "")
 	player:SetAttribute("ItemMaxManaBonus", st.MaxManaBonus)
 	player:SetAttribute("ItemManaRegenBonus", st.ManaRegenBonus)
 	player:SetAttribute("ItemHealthRegenFlat", st.HealthRegenFlat)
@@ -543,9 +604,9 @@ CombatService.Init(abilityEffectRemote, function(player: Player): CombatService.
 		return nil
 	end
 	return {
-		InRun = st.InRun,
-		CombatOpen = runState.Phase == "Combat" or runState.Phase == "Boss",
-		DamageMult = st.DamageMult + st.ActiveRoomDamageBonus,
+		InRun = st.InRun and not st.Downed,
+		CombatOpen = (runState.Phase == "Combat" or runState.Phase == "Boss") and not st.Downed,
+		DamageMult = math.max(0.4, st.DamageMult + st.ActiveRoomDamageBonus + st.CurseDamageMult),
 		CooldownMult = st.CooldownMult,
 		PhysicalDamageMult = st.PhysicalDamageMult,
 		SpecialDamageMult = st.SpecialDamageMult,
@@ -816,28 +877,110 @@ local function resetRunGlobalState()
 	runState.BossMaxHealth = 0
 	runState.BossName = ""
 	runState.IsFinalBoss = false
+	if activeRunPartyId then
+		PartyService.SetPartyInRun(activeRunPartyId, false)
+		activeRunPartyId = nil
+	end
 	setNextPortalEnabled(false)
 	mapRefs.RiftPrompt.ObjectText = "Grieta Dimensional"
+end
+
+local function reviveDownedPlayer(target: Player, message: string)
+	local pst = playerStates[target]
+	if not pst or not pst.InRun or not pst.Downed then
+		return
+	end
+	pst.Downed = false
+	pst.ExtraLives = 0
+	target:SetAttribute("IsDowned", false)
+	applyPlayerCharacterStats(target, false)
+	local char = target.Character
+	if char then
+		char:SetAttribute("InvulnerableUntil", os.clock() + RoguelikeConfig.Lives.RespawnInvulnerabilitySeconds)
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum:SetAttribute("ExtraLives", 0)
+			hum.Health = math.max(1, math.floor(hum.MaxHealth * RoguelikeConfig.Lives.RespawnHealthRatio + 0.5))
+		end
+	end
+	teleportPlayer(target, getActiveZoneEntryPos(math.max(1, runState.Round)))
+	pushState(target, { BannerMessage = message })
 end
 
 local function endRunDefeat(player: Player, leaving: boolean?)
 	local st = getOrCreateState(player)
 	local lostGold = st.RunGold
 	local reachedRound = runState.Round
+	local arcLabel = runState.ArcDisplayName
+	local diffLabel = runState.DifficultyDisplayName
+	local totalRounds = runState.TotalRounds
 
-	resetPlayerRunState(player)
-
-	-- Verificar si queda algún jugador vivo en la run
-	local anyAliveInRun = false
+	-- Verificar si queda algún OTRO jugador vivo en la run (modo espectador / rescate co-op)
+	local anyOtherAlive = false
 	for _, p in ipairs(Players:GetPlayers()) do
-		local pst = playerStates[p]
-		if pst and pst.InRun then
-			anyAliveInRun = true
-			break
+		if p ~= player then
+			local pst = playerStates[p]
+			if pst and pst.InRun and not pst.Downed then
+				anyOtherAlive = true
+				break
+			end
 		end
 	end
 
-	if not anyAliveInRun then
+	if not leaving and anyOtherAlive then
+		st.Downed = true
+		player:SetAttribute("IsDowned", true)
+		CombatService.CleanupPlayer(player)
+		pushState(player, {
+			BannerMessage = "Caíste sin vidas. Esperando rescate en Tienda o victoria contra Minijefe.",
+		})
+		broadcastState()
+		return
+	end
+
+	if not leaving then
+		if reachedRound > st.BestRound then
+			st.BestRound = reachedRound
+			ProgressionService.UpdateBestRound(player, reachedRound)
+		end
+		ProgressionService.SaveProfile(player)
+	end
+
+	local earned = st.RunFragmentsEarned
+	resetPlayerRunState(player)
+	player:SetAttribute("IsDowned", false)
+
+	if not anyOtherAlive then
+		-- Limpiar también a los aliados que seguían esperando rescate en modo espectador
+		for _, other in ipairs(Players:GetPlayers()) do
+			local ost = playerStates[other]
+			if other ~= player and ost and ost.InRun then
+				local oLostGold = ost.RunGold
+				local oEarned = ost.RunFragmentsEarned
+				if reachedRound > ost.BestRound then
+					ost.BestRound = reachedRound
+					ProgressionService.UpdateBestRound(other, reachedRound)
+				end
+				ProgressionService.SaveProfile(other)
+				resetPlayerRunState(other)
+				other:SetAttribute("IsDowned", false)
+				applyPlayerCharacterStats(other, true)
+				teleportPlayer(other, Config.Game.LobbyPosition + Vector3.new(0, 0, 10))
+				pushState(other, {
+					DefeatNotice = {
+						Victory = false,
+						ReachedRound = reachedRound,
+						TotalRounds = totalRounds,
+						LostGold = oLostGold,
+						FragmentsEarned = oEarned,
+						FragmentsKept = ost.Fragments,
+						BestRound = ost.BestRound,
+						ArcDisplayName = arcLabel,
+						DifficultyDisplayName = diffLabel,
+					},
+				})
+			end
+		end
 		resetRunGlobalState()
 	end
 
@@ -846,14 +989,22 @@ local function endRunDefeat(player: Player, leaving: boolean?)
 		DefeatNotice = {
 			Victory = false,
 			ReachedRound = reachedRound,
+			TotalRounds = totalRounds,
 			LostGold = lostGold,
+			FragmentsEarned = earned,
 			FragmentsKept = st.Fragments,
+			BestRound = st.BestRound,
+			ArcDisplayName = arcLabel,
+			DifficultyDisplayName = diffLabel,
 		},
 	})
 end
 
 local function completeRunVictory()
 	local finalRound = runState.Round
+	local totalRounds = runState.TotalRounds
+	local arcLabel = runState.ArcDisplayName
+	local diffLabel = runState.DifficultyDisplayName
 	local diff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
 	local victoryFragments = math.floor(Config.Rounds.BossEnemy.FragmentReward * 2 * diff.FragmentRewardMult + 0.5)
 	resetRunGlobalState()
@@ -861,19 +1012,28 @@ local function completeRunVictory()
 	for _, player in ipairs(Players:GetPlayers()) do
 		local st = getOrCreateState(player)
 		if st.InRun then
-			st.Fragments += victoryFragments
+			awardFragments(player, victoryFragments)
 			if finalRound > st.BestRound then
 				st.BestRound = finalRound
+				ProgressionService.UpdateBestRound(player, finalRound)
 			end
+			local earned = st.RunFragmentsEarned
+			ProgressionService.SaveProfile(player)
 			resetPlayerRunState(player)
+			player:SetAttribute("IsDowned", false)
 			applyPlayerCharacterStats(player, true)
 			teleportPlayer(player, Config.Game.LobbyPosition + Vector3.new(0, 0, 10))
 			pushState(player, {
 				DefeatNotice = {
 					Victory = true,
 					ReachedRound = finalRound,
+					TotalRounds = totalRounds,
 					LostGold = 0,
+					FragmentsEarned = earned,
 					FragmentsKept = st.Fragments,
+					BestRound = st.BestRound,
+					ArcDisplayName = arcLabel,
+					DifficultyDisplayName = diffLabel,
 				},
 			})
 		end
@@ -961,24 +1121,27 @@ local function computeAndGrantRoomMastery(roundNum: number, wasBoss: boolean): M
 		if st.InRun then
 			if roundNum > st.BestRound then
 				st.BestRound = roundNum
+				ProgressionService.UpdateBestRound(player, roundNum)
 			end
-			if goldReward > 0 then
+			if goldReward > 0 and not st.Downed then
 				grantRunGold(player, goldReward)
 			end
 			if fragReward > 0 then
-				st.Fragments += fragReward
+				awardFragments(player, fragReward)
 			end
 			st.ActiveRoomDamageBonus = 0
 			st.ActiveRoomAttackSpeedBonus = 0
-			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-			if hum then
-				hum:SetAttribute("ShieldHP", 0)
-				hum:SetAttribute("MaxShieldHP", 0)
-			end
-			CombatService.ResetKit(player, false)
-			grantRunXp(player, clearXp)
-			if minLevel then
-				HeroRuntime.EnsureMinLevel(player, minLevel)
+			if not st.Downed then
+				local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+				if hum then
+					hum:SetAttribute("ShieldHP", 0)
+					hum:SetAttribute("MaxShieldHP", 0)
+				end
+				CombatService.ResetKit(player, false)
+				grantRunXp(player, clearXp)
+				if minLevel then
+					HeroRuntime.EnsureMinLevel(player, minLevel)
+				end
 			end
 		end
 	end
@@ -1015,6 +1178,14 @@ local function completeCombatOrBossRoom(roundNum: number, wasBoss: boolean)
 	end
 
 	local mastery = computeAndGrantRoomMastery(roundNum, wasBoss)
+	if wasBoss and RoguelikeConfig.Lives.CoopAutoReviveOnMiniBossClear then
+		for _, p in ipairs(Players:GetPlayers()) do
+			local pst = playerStates[p]
+			if pst and pst.InRun and pst.Downed then
+				reviveDownedPlayer(p, "¡Fuiste revivido al derrotar al Minijefe!")
+			end
+		end
+	end
 	setNextPortalEnabled(true)
 
 	local nextRoomDef = RoguelikeConfig.GetRoom(roundNum + 1)
@@ -1080,7 +1251,8 @@ local function enterShopRoom(roundNum: number, roomDef: RoguelikeConfig.RoomDef)
 			pst.EquippedItems,
 			ownedAugs,
 			pst.ExtraLives,
-			pst.ExtraLivesBoughtRun
+			pst.ExtraLivesBoughtRun,
+			countDownedAllies(interactingPlayer)
 		)
 		pushState(interactingPlayer)
 		openMerchantShopRemote:FireClient(interactingPlayer, offer)
@@ -1106,6 +1278,19 @@ local function startRoomTimer(roundNum: number)
 				runState.RoomTimeRemaining = math.max(0, runState.RoomTimeRemaining - 1)
 				if runState.RoomTimeRemaining == 0 and not runState.TimedOut then
 					runState.TimedOut = true
+					for _, enemy in ipairs(EnemyService.GetActiveEnemies()) do
+						enemy:SetAttribute("TimedOutFrenzy", diff.TimeoutFrenzyMult)
+					end
+					if diff.TimeoutPenalty == "LoseLifeAndDrain" then
+						for _, player in ipairs(Players:GetPlayers()) do
+							if isInRun(player) and player.Character then
+								local hum = player.Character:FindFirstChildOfClass("Humanoid")
+								if hum and hum.Health > 0 then
+									CombatUtil.ApplyEnemyDamage(hum, hum.MaxHealth + 10, "Special")
+								end
+							end
+						end
+					end
 					broadcastState({ BannerMessage = "¡TIEMPO AGOTADO! Penalización dimensional activa." })
 				elseif runState.RoomTimeRemaining % 5 == 0 or runState.RoomTimeRemaining <= 15 then
 					broadcastState()
@@ -1203,7 +1388,7 @@ local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
 						grantRunGold(p, goldReward)
 					end
 					if fragmentReward > 0 then
-						st.Fragments += math.floor(fragmentReward * diff.FragmentRewardMult + 0.5)
+						awardFragments(p, math.floor(fragmentReward * diff.FragmentRewardMult + 0.5))
 					end
 					grantRunXp(p, bossXp)
 				end
@@ -1223,7 +1408,7 @@ local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
 				local st = getOrCreateState(player)
 				if st.InRun then
 					grantRunGold(player, rewards.Gold)
-					st.Fragments += math.floor(rewards.Fragments * diff.FragmentRewardMult + 0.5)
+					awardFragments(player, math.floor(rewards.Fragments * diff.FragmentRewardMult + 0.5))
 				end
 			end,
 			function(_, _)
@@ -1238,7 +1423,7 @@ local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
 				local st = getOrCreateState(player)
 				if st.InRun then
 					grantRunGold(player, rewards.Gold)
-					st.Fragments += math.floor(rewards.Fragments * diff.FragmentRewardMult + 0.5)
+					awardFragments(player, math.floor(rewards.Fragments * diff.FragmentRewardMult + 0.5))
 				end
 			end,
 			function(_, _)
@@ -1455,12 +1640,18 @@ startRound = function(roundNum: number)
 								runState.ActiveMission.Completed = true
 							end
 						end
-						local gold = (deadModel:GetAttribute("GoldReward") :: number?) or Config.Rounds.CommonEnemy.GoldReward
+						local playerCount = math.max(1, countActiveRunPlayers())
+						local rawGold = (deadModel:GetAttribute("GoldReward") :: number?) or Config.Rounds.CommonEnemy.GoldReward
+						if isEliteDead then
+							rawGold = math.floor(rawGold * 2)
+						end
+						local sharedGold = math.max(2, math.floor(rawGold / playerCount + 0.5))
+						local sharedKillXp = math.max(6, math.floor(killXp / playerCount + 0.5))
 						for _, p in ipairs(Players:GetPlayers()) do
 							local pst = getOrCreateState(p)
 							if pst.InRun then
-								grantRunGold(p, gold)
-								grantRunXp(p, killXp)
+								grantRunGold(p, sharedGold)
+								grantRunXp(p, sharedKillXp)
 							end
 						end
 
@@ -1508,6 +1699,7 @@ selectCharacterRemote.OnServerEvent:Connect(function(player: Player, rawCharId: 
 		return
 	end
 	st.CharacterId = charId
+	ProgressionService.SetEquippedCharacter(player, charId)
 	syncPlayerSkinAttribute(player, st)
 	AppearanceService.ApplyCharacterSkin(player, charDef, getActiveSkin(st))
 	applyPlayerCharacterStats(player, true)
@@ -1537,7 +1729,12 @@ selectSkinRemote.OnServerEvent:Connect(function(player: Player, rawSkinId: unkno
 		if not skinDef or skinDef.CharacterId ~= st.CharacterId then
 			return
 		end
+		if not ProgressionService.IsSkinUnlocked(player, skinDef.Id) then
+			pushState(player, { BannerMessage = "Desbloquea esta skin en la Tienda del Lobby con Fragmentos." })
+			return
+		end
 		st.EquippedSkins[st.CharacterId] = skinDef.Id
+		ProgressionService.EquipSkin(player, st.CharacterId, skinDef.Id)
 		bannerLabel = skinDef.Name
 	end
 
@@ -1585,6 +1782,49 @@ mapRefs.RiftPrompt.Triggered:Connect(function(player: Player)
 	})
 end)
 
+-- Ingresa a un jugador individual al estado de run activa
+local function enterPlayerIntoRun(member: Player, targetRound: number)
+	local mst = getOrCreateState(member)
+	if mst.InRun then
+		return
+	end
+	if not Characters[mst.CharacterId] or not Characters[mst.CharacterId].KitModule then
+		mst.CharacterId = Config.Hero.DefaultCharacterId
+	end
+	member:SetAttribute("InDungeon", true)
+	member:SetAttribute("IsDowned", false)
+	mst.InRun = true
+	zeroRunItemStats(mst)
+	local startDiff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
+	mst.ExtraLives = math.max(0, startDiff.StartingLives - 1)
+	ShopNpcService.ClearPlayer(member)
+
+	syncPlayerSkinAttribute(member, mst)
+	local charDef = Characters[mst.CharacterId]
+	local currentChar = member.Character
+	local expectedKey = getAppearanceKey(mst)
+	if
+		charDef
+		and (
+			not currentChar
+			or (currentChar:GetAttribute("CustomCharacterId") ~= expectedKey
+				and currentChar:GetAttribute("AppliedAppearanceId") ~= expectedKey)
+		)
+	then
+		AppearanceService.ApplyCharacterSkin(member, charDef, getActiveSkin(mst))
+	end
+
+	HeroRuntime.Start(member, mst.CharacterId)
+	if runState.Active and targetRound > 1 then
+		local prevMin = Config.Hero.MinLevelAfterRoom[targetRound - 1]
+		if prevMin then
+			HeroRuntime.EnsureMinLevel(member, prevMin)
+		end
+	end
+	applyPlayerCharacterStats(member, true)
+	teleportPlayer(member, getActiveZoneEntryPos(targetRound))
+end
+
 -- Confirmar mapa, arco, dificultad, héroe y skin desde el modal de la Grieta para iniciar o unirse a la run
 confirmRiftEntryRemote.OnServerEvent:Connect(function(
 	player: Player,
@@ -1603,8 +1843,9 @@ confirmRiftEntryRemote.OnServerEvent:Connect(function(
 		return
 	end
 
+	local wasRunActive = runState.Active
 	-- Solo permite elegir mapa, arco y dificultad si no hay una run ya activa
-	if not runState.Active then
+	if not wasRunActive then
 		if typeof(rawUniverseId) ~= "string" then
 			return
 		end
@@ -1634,20 +1875,21 @@ confirmRiftEntryRemote.OnServerEvent:Connect(function(
 		local requestedDef = Characters[charId]
 		if requestedDef and requestedDef.KitModule then
 			st.CharacterId = charId
+			ProgressionService.SetEquippedCharacter(player, charId)
 		end
 	end
 	if not Characters[st.CharacterId] or not Characters[st.CharacterId].KitModule then
 		st.CharacterId = Config.Hero.DefaultCharacterId
 	end
 
-	-- Validar selección de skin para el héroe elegido
+	-- Validar selección de skin desbloqueada para el héroe elegido
 	if typeof(rawSkinId) == "string" then
 		local skinId = rawSkinId :: string
 		if skinId == "" then
 			st.EquippedSkins[st.CharacterId] = nil
 		else
 			local skinDef = Skins.GetById(skinId)
-			if skinDef and skinDef.CharacterId == st.CharacterId then
+			if skinDef and skinDef.CharacterId == st.CharacterId and ProgressionService.IsSkinUnlocked(player, skinDef.Id) then
 				st.EquippedSkins[st.CharacterId] = skinDef.Id
 			end
 		end
@@ -1655,50 +1897,31 @@ confirmRiftEntryRemote.OnServerEvent:Connect(function(
 
 	pendingRiftPlayers[player] = nil
 
-	player:SetAttribute("InDungeon", true)
-	st.InRun = true
-	zeroRunItemStats(st)
-	local startDiff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
-	st.ExtraLives = math.max(0, startDiff.StartingLives - 1)
-	ShopNpcService.ClearPlayer(player)
-
-	syncPlayerSkinAttribute(player, st)
-	local charDef = Characters[st.CharacterId]
-	local currentChar = player.Character
-	local expectedKey = getAppearanceKey(st)
-	if
-		charDef
-		and (
-			not currentChar
-			or (currentChar:GetAttribute("CustomCharacterId") ~= expectedKey
-				and currentChar:GetAttribute("AppliedAppearanceId") ~= expectedKey)
-		)
-	then
-		AppearanceService.ApplyCharacterSkin(player, charDef, getActiveSkin(st))
-	end
-
-	HeroRuntime.Start(player, st.CharacterId)
-	-- Si se une a una run en curso, nivelarlo al piso mínimo correspondiente
-	if runState.Active and runState.Round > 1 then
-		local prevMin = Config.Hero.MinLevelAfterRoom[runState.Round - 1]
-		if prevMin then
-			HeroRuntime.EnsureMinLevel(player, prevMin)
-		end
-	end
-
-	applyPlayerCharacterStats(player, true)
-
 	if activeUniverse.Id == "Naruto" then
 		ensureNarutoStage()
 		NarutoStage.ApplyLighting()
 	end
-
 	mapRefs.RiftPrompt.ObjectText = "En curso: " .. activeUniverse.DisplayName
 
-	local targetRound = if runState.Active then runState.Round else 1
-	teleportPlayer(player, getActiveZoneEntryPos(targetRound))
+	local targetRound = if wasRunActive then runState.Round else 1
+	enterPlayerIntoRun(player, targetRound)
 
-	if not runState.Active then
+	-- Si inicia una run nueva y pertenece a una party, arrastrar a sus compañeros del Lobby
+	if not wasRunActive then
+		local party = PartyService.GetPlayerParty(player)
+		if party then
+			activeRunPartyId = party.PartyId
+			PartyService.SetPartyInRun(party.PartyId, true)
+			for _, member in ipairs(PartyService.GetPartyMembers(party.PartyId)) do
+				if member ~= player then
+					local mst = getOrCreateState(member)
+					if not mst.InRun then
+						pendingRiftPlayers[member] = nil
+						enterPlayerIntoRun(member, 1)
+					end
+				end
+			end
+		end
 		startRound(1)
 	else
 		pushState(player)
@@ -1809,16 +2032,18 @@ buyShopItemRemote.OnServerEvent:Connect(function(player: Player, rawItemId: unkn
 	end
 	local heroState = HeroRuntime.Get(player)
 	local ownedAugs = if heroState then heroState.Augments else {}
+	local downedCount = countDownedAllies(player)
 	local offer = ShopNpcService.GetOrCreateOffer(
 		player,
 		st.CharacterId,
 		st.EquippedItems,
 		ownedAugs,
 		st.ExtraLives,
-		st.ExtraLivesBoughtRun
+		st.ExtraLivesBoughtRun,
+		downedCount
 	)
 
-	local canBuy, denyReason = ShopNpcService.CanBuy(player, itemId, st.ExtraLives)
+	local canBuy, denyReason = ShopNpcService.CanBuy(player, itemId, st.ExtraLives, downedCount)
 	if not canBuy then
 		if denyReason then
 			pushState(player, { BannerMessage = denyReason })
@@ -1838,6 +2063,56 @@ buyShopItemRemote.OnServerEvent:Connect(function(player: Player, rawItemId: unkn
 		ShopNpcService.MarkPurchased(player, itemId, st.ExtraLives, st.ExtraLivesBoughtRun)
 		applyPlayerCharacterStats(player, false)
 		pushState(player, { BannerMessage = string.format("¡Vida Extra comprada! Total: %d.", st.ExtraLives) })
+		return
+	end
+
+	-- 0B. Pacto de Sangre (+1 Vida a cambio de una maldición de run)
+	if itemId == ShopNpcService.BLOOD_PACT_ITEM_ID then
+		local pactCost = offer.BloodPactCost or 75
+		if st.RunGold < pactCost then
+			pushState(player, { BannerMessage = "Oro insuficiente para el Pacto de Sangre." })
+			return
+		end
+		st.RunGold -= pactCost
+		st.ExtraLives += 1
+		st.ExtraLivesBoughtRun += 1
+		local curses = RoguelikeConfig.Lives.BloodPactCurses
+		local picked = curses[math.random(1, #curses)]
+		if picked.MaxHpMult then
+			st.CurseMaxHpMult += picked.MaxHpMult
+		end
+		if picked.DamageMult then
+			st.CurseDamageMult += picked.DamageMult
+		end
+		ShopNpcService.MarkPurchased(player, itemId, st.ExtraLives, st.ExtraLivesBoughtRun)
+		applyPlayerCharacterStats(player, false)
+		pushState(player, { BannerMessage = string.format("¡Pacto de Sangre! +1 Vida · %s", picked.Description) })
+		return
+	end
+
+	-- 0C. Sello de Rescate Co-op (revive a un aliado en estado Downed)
+	if itemId == ShopNpcService.COOP_RESCUE_ITEM_ID then
+		local rescueCost = offer.CoopRescueCost or 140
+		if st.RunGold < rescueCost then
+			pushState(player, { BannerMessage = "Oro insuficiente para el Sello de Rescate." })
+			return
+		end
+		local rescued: Player? = nil
+		for _, other in ipairs(Players:GetPlayers()) do
+			local ost = playerStates[other]
+			if other ~= player and ost and ost.InRun and ost.Downed then
+				rescued = other
+				break
+			end
+		end
+		if not rescued then
+			pushState(player, { BannerMessage = "No hay aliados caídos para rescatar." })
+			return
+		end
+		st.RunGold -= rescueCost
+		ShopNpcService.MarkPurchased(player, itemId, st.ExtraLives, st.ExtraLivesBoughtRun)
+		reviveDownedPlayer(rescued, string.format("¡%s te ha rescatado con un Sello de Rescate!", player.DisplayName))
+		broadcastState({ BannerMessage = string.format("¡%s rescató a %s!", player.DisplayName, rescued.DisplayName) })
 		return
 	end
 
@@ -2022,6 +2297,129 @@ castAbilityRemote.OnServerEvent:Connect(function(player: Player, rawSlot: unknow
 	CombatService.HandleCast(player, rawSlot, rawAim)
 end)
 
+-- Acciones de Salas / Party (pública, privada con código, matchmaking de 4 jugadores)
+partyActionRemote.OnServerEvent:Connect(function(player: Player, rawAction: unknown, rawArg1: unknown)
+	if typeof(rawAction) ~= "string" then
+		return
+	end
+	local action = rawAction :: string
+	local arg1 = if typeof(rawArg1) == "string" then (rawArg1 :: string) else ""
+	local st = getOrCreateState(player)
+	if st.InRun and action ~= "Leave" then
+		pushState(player, { BannerMessage = "No puedes gestionar salas durante una run." })
+		return
+	end
+
+	if action == "CreatePublic" then
+		PartyService.CreateParty(player, "Public", selectedUniverseId)
+		broadcastState({ BannerMessage = "Sala pública creada (" .. player.DisplayName .. ")." })
+	elseif action == "CreatePrivate" then
+		local party = PartyService.CreateParty(player, "Private", selectedUniverseId)
+		pushState(player, { BannerMessage = "Sala privada creada. Código: " .. tostring(party.InviteCode or "") })
+		broadcastState()
+	elseif action == "QuickMatchmake" then
+		local party = PartyService.QuickMatchmake(player, selectedUniverseId)
+		broadcastState({ BannerMessage = string.format("Emparejado en sala (%d/%d).", #party.MemberUserIds, party.MaxPlayers) })
+	elseif action == "JoinByCode" then
+		local ok, msg = PartyService.JoinByCode(player, arg1)
+		pushState(player, { BannerMessage = msg })
+		if ok then
+			broadcastState()
+		end
+	elseif action == "JoinPublic" then
+		local ok, msg = PartyService.JoinPartyById(player, arg1)
+		pushState(player, { BannerMessage = msg })
+		if ok then
+			broadcastState()
+		end
+	elseif action == "Leave" then
+		PartyService.LeaveParty(player)
+		broadcastState({ BannerMessage = "Saliste de la sala." })
+	elseif action == "ListPublic" then
+		pushState(player)
+	end
+end)
+
+-- Tienda permanente del Lobby: Gacha de personajes, Skins y Mascotas con Fragmentos
+lobbyStoreActionRemote.OnServerEvent:Connect(function(player: Player, rawAction: unknown, rawArg1: unknown, rawArg2: unknown)
+	if typeof(rawAction) ~= "string" then
+		return
+	end
+	local action = rawAction :: string
+	local arg1 = if typeof(rawArg1) == "string" then (rawArg1 :: string) else ""
+	local arg2 = if typeof(rawArg2) == "string" then (rawArg2 :: string) else ""
+	local st = getOrCreateState(player)
+	if st.InRun then
+		pushState(player, { BannerMessage = "La tienda del Lobby solo está disponible fuera de combate." })
+		return
+	end
+
+	if action == "RollGacha" then
+		local ok, msg, rolledId = ProgressionService.RollCharacterGacha(player)
+		local profile = ProgressionService.GetProfile(player)
+		st.Fragments = profile.Fragments
+		pushState(player, {
+			BannerMessage = msg,
+			LobbyStoreNotice = { Kind = "Gacha", Ok = ok, Message = msg, RolledId = rolledId },
+		})
+	elseif action == "BuySkin" then
+		local ok, msg = ProgressionService.BuySkin(player, arg1)
+		local profile = ProgressionService.GetProfile(player)
+		st.Fragments = profile.Fragments
+		st.EquippedSkins = table.clone(profile.EquippedSkins)
+		if ok then
+			local skinDef = Skins.GetById(arg1)
+			if skinDef and skinDef.CharacterId == st.CharacterId then
+				syncPlayerSkinAttribute(player, st)
+				local cDef = Characters[st.CharacterId]
+				if cDef then
+					AppearanceService.ApplyCharacterSkin(player, cDef, getActiveSkin(st))
+				end
+			end
+		end
+		pushState(player, {
+			BannerMessage = msg,
+			LobbyStoreNotice = { Kind = "Skin", Ok = ok, Message = msg },
+		})
+	elseif action == "EquipSkin" then
+		local ok, msg = ProgressionService.EquipSkin(player, arg1, arg2)
+		local profile = ProgressionService.GetProfile(player)
+		st.EquippedSkins = table.clone(profile.EquippedSkins)
+		if ok and arg1 == st.CharacterId then
+			syncPlayerSkinAttribute(player, st)
+			local cDef = Characters[st.CharacterId]
+			if cDef then
+				AppearanceService.ApplyCharacterSkin(player, cDef, getActiveSkin(st))
+			end
+		end
+		pushState(player, {
+			BannerMessage = msg,
+			LobbyStoreNotice = { Kind = "Skin", Ok = ok, Message = msg },
+		})
+	elseif action == "BuyPet" then
+		local ok, msg = ProgressionService.BuyPet(player, arg1)
+		local profile = ProgressionService.GetProfile(player)
+		st.Fragments = profile.Fragments
+		st.EquippedPetId = profile.EquippedPetId
+		player:SetAttribute("EquippedPetId", st.EquippedPetId or "")
+		pushState(player, {
+			BannerMessage = msg,
+			LobbyStoreNotice = { Kind = "Pet", Ok = ok, Message = msg },
+		})
+	elseif action == "EquipPet" then
+		local ok, msg = ProgressionService.EquipPet(player, if arg1 == "" then nil else arg1)
+		local profile = ProgressionService.GetProfile(player)
+		st.EquippedPetId = profile.EquippedPetId
+		player:SetAttribute("EquippedPetId", st.EquippedPetId or "")
+		pushState(player, {
+			BannerMessage = msg,
+			LobbyStoreNotice = { Kind = "Pet", Ok = ok, Message = msg },
+		})
+	elseif action == "SyncProfile" then
+		pushState(player)
+	end
+end)
+
 -- Subida de rango de habilidad con puntos estilo Dota (Ctrl + Q/E/R/F o botón '+')
 levelUpAbilityRemote.OnServerEvent:Connect(function(player: Player, rawSlot: unknown)
 	CombatService.HandleLevelUp(player, rawSlot)
@@ -2048,7 +2446,12 @@ local function onCharacterAdded(player: Player, char: Model)
 	end
 
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if root and not st.InRun then
+	if root and st.InRun and st.Downed then
+		-- Mantener al jugador caído en modo espectador seguro hasta ser rescatado
+		char:SetAttribute("InvulnerableUntil", math.huge)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = CFrame.new(Config.Game.LobbyPosition + Vector3.new(0, 0, -18))
+	elseif root and not st.InRun then
 		-- Si el personaje apareció antes de que MapBuilder creara LobbyFloor/LobbySpawn, colocarlo sobre el spawn
 		if root.Position.Y < 1 or root.Position.Y > 40 then
 			root.AssemblyLinearVelocity = Vector3.zero
@@ -2107,7 +2510,18 @@ local function onCharacterAdded(player: Player, char: Model)
 end
 
 local function onPlayerAdded(player: Player)
-	getOrCreateState(player)
+	local profile = ProgressionService.LoadProfile(player)
+	local st = getOrCreateState(player)
+	st.Fragments = profile.Fragments
+	st.BestRound = profile.BestRound
+	st.EquippedSkins = table.clone(profile.EquippedSkins)
+	st.EquippedPetId = profile.EquippedPetId
+	if Characters[profile.EquippedCharacterId] and Characters[profile.EquippedCharacterId].KitModule then
+		st.CharacterId = profile.EquippedCharacterId
+	end
+	player:SetAttribute("EquippedPetId", st.EquippedPetId or "")
+	player:SetAttribute("IsDowned", false)
+
 	player.CharacterAdded:Connect(function(char: Model)
 		onCharacterAdded(player, char)
 	end)
@@ -2123,11 +2537,17 @@ end
 
 Players.PlayerRemoving:Connect(function(player: Player)
 	pendingRiftPlayers[player] = nil
+	PartyService.LeaveParty(player)
 	ShopNpcService.ClearPlayer(player)
-	if isInRun(player) then
+	if isInRun(player) or (playerStates[player] and playerStates[player].InRun) then
 		endRunDefeat(player, true)
 	else
 		resetPlayerRunState(player)
 	end
+	ProgressionService.UnloadProfile(player)
 	playerStates[player] = nil
+end)
+
+game:BindToClose(function()
+	ProgressionService.SaveAllProfiles()
 end)
