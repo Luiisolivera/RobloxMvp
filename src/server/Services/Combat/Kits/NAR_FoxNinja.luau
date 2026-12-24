@@ -3,7 +3,7 @@
 --   Innata   — Vitalidad del Zorro: regeneración de vida que escala con cada nivel (aplicada en HeroRuntime).
 --   Pasiva   — Sustitución: 5% / 10% / 12% / 16% de probabilidad de esquivar ataques con un tronco + humo.
 --   Skill1   — Clones de Sombra: invoca 1/2/3/4 clones con 10% de tu Vida Máx y 20% de tu daño actual.
---   Skill2   — Rasengan: embiste en un vector arrastrando a los enemigos y explota al final en radio compacto.
+--   Skill2   — Rasengan: embiste hasta el primer enemigo y libera una onda de daño en área.
 --   Ultimate — Modo Kurama: +35%/+55%/+80% de potencia en habilidades, clones y básicos + cadencia y velocidad.
 -- Propietario: Rol 2 (Combate, Héroes e Ítems Anime).
 
@@ -275,8 +275,48 @@ function Kit.Skill1(ctx: KitTypes.CastContext)
 end
 
 --------------------------------------------------------------------
--- SKILL2: RASENGAN (embestida en vector + arrastre + explosión compacta)
+-- SKILL2: RASENGAN (embestida + impacto al contacto + onda expansiva)
 --------------------------------------------------------------------
+-- Busca el primer contacto en todo el tramo recorrido, incluso entre fotogramas.
+local function findRasenganContact(enemies: { Model }, from: Vector3, to: Vector3): Vector3?
+	local segment = CombatUtil.Flat(to - from)
+	local length = segment.Magnitude
+	local direction = if length > 1e-4 then segment / length else Vector3.zero
+	local firstDistance = math.huge
+	local firstCenterDistance = math.huge
+	local impactPosition: Vector3? = nil
+
+	for _, enemy in ipairs(enemies) do
+		local root = CombatUtil.GetRoot(enemy)
+		if root and CombatUtil.IsAlive(enemy) then
+			local offset = CombatUtil.Flat(root.Position - from)
+			local radius = 3.2 + (if CombatUtil.IsBoss(enemy) then CombatUtil.BOSS_HIT_BONUS else 0)
+			local centerDistance = offset.Magnitude
+			local contactDistance: number? = nil
+			if centerDistance <= radius then
+				contactDistance = 0
+			elseif length > 1e-4 then
+				local projection = offset:Dot(direction)
+				local perpendicularSquared = math.max(0, offset:Dot(offset) - projection * projection)
+				if perpendicularSquared <= radius * radius then
+					local entry = projection - math.sqrt(radius * radius - perpendicularSquared)
+					if entry >= 0 and entry <= length then
+						contactDistance = entry
+					end
+				end
+			end
+
+			if contactDistance ~= nil and (contactDistance < firstDistance
+				or (contactDistance == firstDistance and centerDistance < firstCenterDistance)) then
+				firstDistance = contactDistance
+				firstCenterDistance = centerDistance
+				impactPosition = root.Position
+			end
+		end
+	end
+	return impactPosition
+end
+
 function Kit.Skill2(ctx: KitTypes.CastContext)
 	local rd = ctx.RankDef
 	local range = rd.Range or 28
@@ -288,17 +328,8 @@ function Kit.Skill2(ctx: KitTypes.CastContext)
 
 	local dir = ctx.AimDirection
 	local startPos = ctx.Root.Position
-	local targetEndPos = CombatUtil.ClampToArena(startPos + dir * range, 4)
-	local actualRange = math.max(1, CombatUtil.FlatDistance(startPos, targetEndPos))
+	local windup = 0.32
 	local chargeDuration = 0.36
-	local sweepRadius = 5.5
-
-	local right = dir:Cross(Vector3.new(0, 1, 0))
-	if right.Magnitude < 0.05 then
-		right = Vector3.new(1, 0, 0)
-	else
-		right = right.Unit
-	end
 
 	ctx.FireEffect("Cast", {
 		AbilityId = ctx.AbilityId,
@@ -306,71 +337,52 @@ function Kit.Skill2(ctx: KitTypes.CastContext)
 		CasterUserId = ctx.Player.UserId,
 		Origin = startPos,
 		Direction = dir,
+		StartedAt = workspace:GetServerTimeNow(),
+		Windup = windup,
 		Duration = chargeDuration,
 		Odama = hasOdama,
 	})
 
-	local dragged: { Model } = {}
-	local draggedSet: { [Model]: number } = {}
-	local draggedDrives: { [Model]: LinearVelocity } = {}
 	local chargeDrive = CombatUtil.CreateHorizontalDrive(ctx.Root, "RasenganDrive")
+	chargeDrive.PlaneVelocity = Vector2.zero
+	task.wait(windup)
+	if not ctx.IsActive() or not chargeDrive.Parent then
+		chargeDrive:Destroy()
+		ctx.FireEffect("Cancel", { AbilityId = ctx.AbilityId, CastId = ctx.CastId, CasterUserId = ctx.Player.UserId })
+		return
+	end
+	startPos = ctx.Root.Position
+	local targetEndPos = CombatUtil.ClampToArena(startPos + dir * range, 4)
 	local chargeVelocity = (targetEndPos - startPos) / chargeDuration
-	chargeDrive.PlaneVelocity = Vector2.new(chargeVelocity.X, chargeVelocity.Z)
 	local elapsed = 0
-	local currentPos = startPos
+	local previousPos = startPos
+	local explodePos = findRasenganContact(ctx.GetEnemies(), startPos, startPos)
+	if not explodePos then
+		chargeDrive.PlaneVelocity = Vector2.new(chargeVelocity.X, chargeVelocity.Z)
+	end
 
-	while elapsed < chargeDuration and ctx.IsActive() do
+	while not explodePos and elapsed < chargeDuration and ctx.IsActive() do
 		local dt = RunService.Heartbeat:Wait()
 		elapsed += dt
-		currentPos = ctx.Root.Position
-
-		-- Capturar enemigos en el vector de carga; si chocamos con un Jefe, detonar ahí mismo
-		local hitBoss = false
-		for _, enemy in ipairs(CombatUtil.GetEnemiesInRadius(ctx.GetEnemies(), currentPos, sweepRadius)) do
-			if CombatUtil.IsBoss(enemy) then
-				hitBoss = true
-			elseif not draggedSet[enemy] then
-				table.insert(dragged, enemy)
-				draggedSet[enemy] = #dragged
-			end
-		end
-
-		-- Arrastrar frente a Naruto a todos los enemigos capturados en el vector
-		for idx, enemy in ipairs(dragged) do
-			if CombatUtil.IsAlive(enemy) then
-				local eRoot = CombatUtil.GetRoot(enemy)
-				if eRoot then
-					local lateral = ((idx - 1) % 3 - 1) * 1.8
-					local carryPos = CombatUtil.ClampToArena(currentPos + dir * 3.4 + right * lateral, 3.5)
-					enemy:SetAttribute("DisplacedUntil", os.clock() + 0.22)
-					local drive = draggedDrives[enemy]
-					if not drive then
-						drive = CombatUtil.CreateHorizontalDrive(eRoot, "RasenganCarryDrive")
-						draggedDrives[enemy] = drive
-					end
-					local velocity = CombatUtil.Flat(carryPos - eRoot.Position) * 12
-					if velocity.Magnitude > 85 then
-						velocity = velocity.Unit * 85
-					end
-					drive.PlaneVelocity = Vector2.new(velocity.X, velocity.Z)
-				end
-			end
-		end
-
-		if hitBoss then
+		if not ctx.IsActive() then
 			break
 		end
+		local currentPos = ctx.Root.Position
+		explodePos = findRasenganContact(ctx.GetEnemies(), previousPos, currentPos)
+		previousPos = currentPos
 	end
 	chargeDrive:Destroy()
-	for _, drive in pairs(draggedDrives) do
-		drive:Destroy()
+	if ctx.Root.Parent and ctx.IsActive() then
+		local velocity = ctx.Root.AssemblyLinearVelocity
+		ctx.Root.AssemblyLinearVelocity = Vector3.new(0, velocity.Y, 0)
 	end
-	if not ctx.IsActive() then
+	if not ctx.IsActive() or not explodePos then
+		ctx.FireEffect("Cancel", { AbilityId = ctx.AbilityId, CastId = ctx.CastId, CasterUserId = ctx.Player.UserId })
 		return
 	end
 
-	local explodePos = currentPos + dir * (math.min(3.2, actualRange * 0.2))
 	ctx.FireEffect("Impact", {
+		CasterUserId = ctx.Player.UserId,
 		AbilityId = ctx.AbilityId,
 		CastId = ctx.CastId,
 		Position = explodePos,
@@ -378,21 +390,18 @@ function Kit.Skill2(ctx: KitTypes.CastContext)
 		Odama = hasOdama,
 	})
 
-	-- Dañar y empujar en espiral a todos los arrastrados + los que estén dentro del radio de explosión
+	-- La onda aplica un solo golpe por enemigo y empuja desde su centro.
 	local damaged: { [Model]: boolean } = {}
-	for _, enemy in ipairs(dragged) do
-		if CombatUtil.IsAlive(enemy) and not damaged[enemy] then
-			damaged[enemy] = true
-			if ctx.DealDamage(enemy, damage) then
-				StatusEffects.Knockback(enemy, currentPos, knockback, 0.26)
-			end
-		end
-	end
 	for _, enemy in ipairs(CombatUtil.GetEnemiesInRadius(ctx.GetEnemies(), explodePos, explosionRadius)) do
 		if not damaged[enemy] then
 			damaged[enemy] = true
 			if ctx.DealDamage(enemy, damage) then
-				StatusEffects.Knockback(enemy, explodePos, knockback, 0.26)
+				local root = CombatUtil.GetRoot(enemy)
+				local pushOrigin = explodePos
+				if root and CombatUtil.FlatDistance(root.Position, explodePos) < 0.1 then
+					pushOrigin = explodePos - dir
+				end
+				StatusEffects.Knockback(enemy, pushOrigin, knockback, 0.26)
 			end
 		end
 	end

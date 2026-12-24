@@ -20,6 +20,7 @@ export type HeroAnimatorModule = {
 local HeroAnimationController = {}
 
 local HeroesFolder = script.Parent:WaitForChild("Animations"):WaitForChild("Heroes")
+local FoxMotion = require(HeroesFolder:WaitForChild("NAR_FoxNinja"))
 local HERO_ANIMATORS: { [string]: HeroAnimatorModule } = {
 	BC_AntiMagic = require(HeroesFolder:WaitForChild("BC_AntiMagic")) :: HeroAnimatorModule,
 }
@@ -249,6 +250,11 @@ function HeroAnimationController.HandleEffect(kind: string, data: { [string]: an
 		return
 	end
 	local entry = trackedPlayers[caster]
+	-- Solo se sustituyen las poses durante la habilidad. Se conserva el ataque básico.
+	if data.AbilityId == "Rasengan" then
+		FoxMotion.HandleEffect(caster, kind, data)
+		return
+	end
 	if entry and entry.Rig then
 		entry.Rig:OnEffect(kind, data)
 	end

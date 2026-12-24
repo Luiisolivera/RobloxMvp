@@ -18,6 +18,7 @@ local CombatFolder = script.Parent.Parent
 local KitTypes = require(CombatFolder:WaitForChild("KitTypes"))
 local CombatUtil = require(CombatFolder:WaitForChild("CombatUtil"))
 local StatusEffects = require(CombatFolder:WaitForChild("StatusEffects"))
+local UnionAppearance = require(CombatFolder.Parent:WaitForChild("AntiMagicUnionAppearance"))
 
 local AUGMENT_HURRICANE = "AntiMagic_BlackHurricane"
 local AUGMENT_RELENTLESS_HORN = "AntiMagic_RelentlessHorn"
@@ -166,6 +167,7 @@ function Kit.Skill1(ctx: KitTypes.CastContext)
 		CastId = ctx.CastId,
 		CasterUserId = ctx.Player.UserId,
 		Radius = initialRadius,
+		StartedAt = workspace:GetServerTimeNow(),
 		Duration = duration,
 		Union = isUnion,
 	})
@@ -331,6 +333,7 @@ function Kit.Ultimate(ctx: KitTypes.CastContext)
 	ctx.ApplyPowerBuff(duration, powerBoost, atkSpeedBoost, 1.0)
 	ctx.Character:SetAttribute("ActiveBuffId", "DevilUnion")
 	ctx.Character:SetAttribute("MagicImmune", true)
+	task.spawn(UnionAppearance.Apply, ctx.Character)
 
 	local myToken = (unionTokens[ctx.Player] or 0) + 1
 	unionTokens[ctx.Player] = myToken

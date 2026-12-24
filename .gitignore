@@ -16,6 +16,12 @@ art/Characters/NAR_FoxNinja/.preview/
 art/Characters/NAR_FoxNinja/*.gif
 art/Skins/JJK_VesselCloak/.preview/
 art/Skins/JJK_VesselCloak/*.gif
+art/Characters/BC_AntiMagic/.preview/
+art/Characters/BC_AntiMagic/*.gif
+art/Skins/BC_AntiMagic/.preview/
+art/Skins/BC_AntiMagic_AlterForm/.preview/
+art/Skins/BC_AntiMagic_AlterForm/*.gif
+art/Skins/BC_AntiMagic/*.gif
 .vessel-log.txt
 
 # Places de prueba, videos de preview y binarios .rbxm duplicados en art/ (solo se versionan .rbxmx + metadatos/imágenes ligeros)
@@ -45,3 +51,4 @@ Thumbs.db
 # Diagnósticos de Studio y staging local
 /crashes/
 /tools/vetto_sync_stage/
+/archive/

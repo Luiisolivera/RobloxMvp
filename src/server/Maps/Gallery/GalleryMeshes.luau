@@ -31,8 +31,10 @@ local function build(id: string): Model
 	local folder: Instance
 	if id == "JJK_Vessel" then
 		folder = ReplicatedStorage.Assets.Characters.JJK_Vessel.JJK_VesselMeshData
-	elseif id == "JJK_VesselCloak" then
-		folder = ReplicatedStorage.Assets.Skins.JJK_VesselCloak.JJK_VesselCloakMeshData
+	elseif id == "BC_AntiMagic" then
+		folder = ReplicatedStorage.Assets.Characters.BC_AntiMagic.BC_AntiMagicMeshData
+	elseif id == "BC_AntiMagic_AlterForm" then
+		folder = ReplicatedStorage.Assets.Skins.BC_AntiMagic_AlterForm.BC_AntiMagic_AlterFormMeshData
 	elseif id == "NAR_FoxNinja" then
 		folder = ReplicatedStorage.Assets.Characters.NAR_FoxNinja.NAR_FoxyNinjaMeshData
 	else
@@ -96,7 +98,18 @@ local function build(id: string): Model
 	local rig = folder:FindFirstChild("Rig")
 	if rig and rig:IsA("StringValue") then
 		R15Builder.Attach(model, parts, origin, rig.Value)
+		local clips = folder:FindFirstChild("GalleryClips")
+		if clips then
+			clips:Clone().Parent = model
+			model:SetAttribute("GalleryTPose", true)
+			model:SetAttribute("GalleryR15", true)
+		end
 		model:PivotTo(origin * CFrame.Angles(0, math.pi, 0) * origin:ToObjectSpace(model:GetPivot()))
+	elseif R15Builder.Supports(id) then
+		model:Destroy()
+		local result = R15Builder.Create(id)
+		assert(result, "No se pudo crear el rig R15 de " .. id)
+		return result
 	end
 	return model
 end

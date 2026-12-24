@@ -420,15 +420,12 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 		end
 	elseif abilityId == "Rasengan" then
 		if kind == "Cast" then
-			FoxNinjaVFX.SpawnRasenganCharge(
-				data.CasterUserId or 0,
-				data.Origin,
-				data.Direction,
-				data.Duration or 0.36,
-				data.Odama == true
-			)
-		elseif kind == "Impact" then
-			FoxNinjaVFX.SpawnRasenganImpact(data.Position, data.Radius or 9.5, data.Odama == true)
+			FoxNinjaVFX.SpawnRasenganCharge(data)
+		elseif kind == "Impact" or kind == "Cancel" then
+			FoxNinjaVFX.EndRasenganCharge(data.CasterUserId, data.CastId)
+			if kind == "Impact" then
+				FoxNinjaVFX.SpawnRasenganImpact(data.Position, data.Radius or 9.5, data.Odama == true)
+			end
 		end
 	elseif abilityId == "KuramaMode" and kind == "Cast" then
 		FoxNinjaVFX.SpawnKuramaActivation(data.Position)
@@ -454,7 +451,8 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 			data.CasterUserId or 0,
 			data.Radius or 11,
 			data.Duration or 2.5,
-			data.Union == true
+			data.Union == true,
+			data.StartedAt
 		)
 	elseif abilityId == "BullThrust" then
 		if kind == "Cast" then

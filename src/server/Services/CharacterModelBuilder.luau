@@ -625,6 +625,10 @@ end
 
 -- Construye el modelo 3D R15 Blocky de Asta (BC_AntiMagic) fiel a la referencia (la espada la articula el animador)
 local function buildAstaModel(): Model
+	local meshData = AssetRegistry.GetCharacterMeshData("BC_AntiMagic")
+	if meshData then
+		return buildMeshDataCharacterModel("BC_AntiMagic", meshData)
+	end
 	local SKIN_COLOR = Color3.fromRGB(244, 212, 178)
 	local TUNIC_WHITE = Color3.fromRGB(236, 234, 228)
 	local TUNIC_FOLD = Color3.fromRGB(178, 178, 184)
@@ -927,6 +931,10 @@ end
 
 -- Plantilla propia para cambiar desde otro rig sin heredar sus accesorios soldados.
 local function buildVesselModel(): Model
+	local meshData = AssetRegistry.GetCharacterMeshData("JJK_Vessel")
+	if meshData then
+		return buildMeshDataCharacterModel("JJK_Vessel", meshData)
+	end
 	local skins = require(ReplicatedStorage.Shared.Definitions.Skins)
 	local skin = assert(skins.GetDefaultForCharacter("JJK_Vessel"))
 	local look = assert(skin.Appearance)
@@ -1242,6 +1250,28 @@ function CharacterModelBuilder.EnsureCharacterTemplate(templateName: string): Mo
 
 	building[templateName] = nil
 	return builtModel
+end
+
+-- Reconstruye la forma alternativa desde Skins conservando la plantilla base.
+local unionTemplate: Model? = nil
+local buildingUnion = false
+function CharacterModelBuilder.EnsureAntiMagicUnionTemplate(): Model?
+	while buildingUnion do task.wait() end
+	if unionTemplate then return unionTemplate end
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local skins = assets and assets:FindFirstChild("Skins")
+	local folder = skins and skins:FindFirstChild("BC_AntiMagic_AlterForm")
+	local data = folder and folder:FindFirstChild("BC_AntiMagic_AlterFormMeshData")
+	if not data or not data:IsA("Folder") then return nil end
+	buildingUnion = true
+	local ok, result = pcall(buildMeshDataCharacterModel, "BC_AntiMagic_AlterForm", data)
+	buildingUnion = false
+	if ok then
+		unionTemplate = result
+	else
+		warn("[Unión] No se pudo preparar la forma alternativa: " .. tostring(result))
+	end
+	return unionTemplate
 end
 
 return CharacterModelBuilder

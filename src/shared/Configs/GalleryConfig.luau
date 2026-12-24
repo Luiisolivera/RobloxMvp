@@ -25,8 +25,9 @@ local characters: { Entry } = {
 	{ Id = "HornedFighter", Name = "Hanami · Jujutsu Kaisen (R15)", Height = 9 },
 	{ Id = "Choso", Name = "Choso · Jujutsu Kaisen (R15)", Height = 9 },
 	{ Id = "Uraume", Name = "Uraume · Jujutsu Kaisen (R15)", Height = 9 },
-	{ Id = "JJK_Vessel", Name = "Recipiente maldito" },
-	{ Id = "JJK_VesselCloak", Name = "Recipiente maldito · Capa negra" },
+	{ Id = "JJK_Vessel", Name = "Recipiente maldito", Height = 9 },
+	{ Id = "BC_AntiMagic", Name = "Anulador de Magia · Capa negra", Height = 9 },
+	{ Id = "BC_AntiMagic_AlterForm", Name = "Anulador de Magia · Forma de antimagia", Height = 9 },
 	{ Id = "NAR_FoxNinja", Name = "Shinobi del Zorro" },
 }
 return {

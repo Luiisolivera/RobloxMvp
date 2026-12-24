@@ -194,7 +194,17 @@ local function spawnConfiguredEnemy(
 		elseif archetypeId == ObitoConfig.Id
 		then require(EnemiesFolder.Obito.ObitoBuilder).GetTemplate()
 		elseif templateName and templateName ~= ""
-		then AssetRegistry.GetEnemyTemplate(templateName)
+		then (function(): Model?
+			local found = AssetRegistry.GetEnemyTemplate(templateName)
+			if found then
+				return found
+			end
+			local stored = game:GetService("ServerStorage"):FindFirstChild(templateName)
+			if stored and stored:IsA("Model") then
+				return stored
+			end
+			return nil
+		end)()
 		elseif not isBoss then getCommonEnemyTemplate()
 		else nil
 

@@ -8,6 +8,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
 
 local CameraController = require(script.Parent.Parent.Parent:WaitForChild("CameraController"))
 
@@ -143,98 +144,191 @@ end
 --------------------------------------------------------------------
 -- RASENGAN: Esfera espiral en mano durante la carga + explosión de viento
 --------------------------------------------------------------------
-function FoxNinjaVFX.SpawnRasenganCharge(
-	casterUserId: number,
-	origin: Vector3,
-	direction: Vector3,
-	duration: number,
-	odama: boolean
-)
-	local size = if odama then 4.2 else 2.8
-	local orb = makePart(
-		"RasenganHandOrb",
-		Enum.PartType.Ball,
-		Vector3.new(size, size, size),
-		Color3.fromRGB(75, 205, 255),
-		Enum.Material.Neon,
-		0.08
-	)
-	orb.Position = origin + direction * 2.5
+local charges: {[number]: {id: number, stop: () -> ()}} = {}
 
-	local inner = makePart(
-		"RasenganCore",
-		Enum.PartType.Ball,
-		Vector3.new(size * 0.55, size * 0.55, size * 0.55),
-		Color3.fromRGB(235, 250, 255),
-		Enum.Material.Neon,
-		0.05
-	)
-	inner.Position = orb.Position
+function FoxNinjaVFX.EndRasenganCharge(userId: number, castId: number)
+	local charge = charges[userId]
+	if charge and charge.id == castId then charge.stop() end
+end
 
-	local caster = Players:GetPlayerByUserId(casterUserId)
-	local endsAt = os.clock() + duration
-	task.spawn(function()
-		while os.clock() < endsAt and orb.Parent do
-			local char = caster and caster.Character
-			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if root then
-				local handPos = root.Position + root.CFrame.LookVector * 2.6 + root.CFrame.RightVector * 1.1
-				orb.Position = handPos
-				inner.Position = handPos
-			end
-			RunService.RenderStepped:Wait()
+function FoxNinjaVFX.SpawnRasenganCharge(data: {[string]: any})
+	local userId: number = data.CasterUserId
+	local previous = charges[userId]
+	if previous then previous.stop() end
+	local player = Players:GetPlayerByUserId(userId)
+	local char = player and player.Character
+	if not player or not char then return end
+	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hand or not hand:IsA("BasePart") or not hum then return end
+
+	local center = Instance.new("Attachment")
+	center.Name = "RasenganCore"
+	center.Parent = hand
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(42, 163, 255)
+	light.Range = 7
+	light.Brightness = 0
+	light.Parent = center
+
+	-- Capas de luz ancladas a la palma y arcos que giran en tres planos.
+	local layers: {ParticleEmitter} = {}
+	local function glow(color: Color3, opacity: number)
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Texture = if #layers == 1 then "rbxasset://textures/particles/forcefield_vortex_main.dds"
+			else "rbxasset://textures/particles/forcefield_glow_main.dds"
+		emitter.LockedToPart = true
+		emitter.Speed = NumberRange.new(0)
+		emitter.Lifetime = NumberRange.new(0.12)
+		emitter.Rate = 32
+		emitter.Rotation = NumberRange.new(0, 360)
+		emitter.RotSpeed = NumberRange.new(-200, 200)
+		emitter.LightInfluence = 0
+		emitter.LightEmission = 0.45
+		emitter.Color = ColorSequence.new(color)
+		emitter.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1 - opacity),
+			NumberSequenceKeypoint.new(0.55, 1 - opacity),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		emitter.Size = NumberSequence.new(0.1)
+		emitter.Parent = center
+		emitter:Emit(2)
+		table.insert(layers, emitter)
+	end
+	glow(Color3.fromRGB(0, 72, 255), 0.62)
+	glow(Color3.fromRGB(0, 183, 255), 0.88)
+	glow(Color3.fromRGB(195, 250, 255), 0.97)
+	local arcs: {Beam} = {}
+	local points: {Attachment} = {}
+	for i = 1, 3 do
+		local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+		a.Parent, b.Parent = hand, hand
+		table.insert(points, a)
+		table.insert(points, b)
+		for half = 1, 2 do
+			local beam = Instance.new("Beam")
+			beam.Attachment0 = if half == 1 then a else b
+			beam.Attachment1 = if half == 1 then b else a
+			beam.FaceCamera = true
+			beam.Segments = 12
+			beam.LightEmission = 0.8
+			beam.Color = ColorSequence.new(Color3.fromRGB(30, 119, 255), Color3.fromRGB(156, 251, 255))
+			beam.Width0, beam.Width1 = 0.02, 0.09
+			beam.Parent = center
+			table.insert(arcs, beam)
 		end
-		if orb.Parent then
-			orb:Destroy()
+	end
+	local connection: RBXScriptConnection
+	local function stop()
+		connection:Disconnect()
+		center:Destroy()
+		for _, point in points do point:Destroy() end
+		charges[userId] = nil
+	end
+	charges[userId] = {id = data.CastId, stop = stop}
+	local sizes = {4.6, 2.9, 1.5}
+	connection = RunService.RenderStepped:Connect(function()
+		local t = math.max(0, workspace:GetServerTimeNow() - data.StartedAt)
+		if not hand.Parent or player.Character ~= char or hum.Health <= 0 or t > data.Windup + data.Duration + 0.15 then
+			stop()
+			return
 		end
-		if inner.Parent then
-			inner:Destroy()
+		local power = math.clamp(t / data.Windup, 0, 1)
+		local radius = (if data.Odama then 1.75 else 1.08) * (0.12 + 0.88 * power) * (1 + 0.035 * math.sin(t * 45))
+		center.Position = Vector3.new(0, -hand.Size.Y * 0.45 - radius * 0.65, 0)
+		light.Brightness = power * 1.8
+		for i, layer in layers do layer.Size = NumberSequence.new(radius * sizes[i]) end
+		for i = 1, 3 do
+			local cf = center.CFrame * CFrame.Angles(i * 1.07 + t * 7, t * 12, i + t * 10)
+			points[2*i-1].CFrame = cf * CFrame.new(0, radius, 0)
+			points[2*i].CFrame = cf * CFrame.new(0, -radius, 0) * CFrame.Angles(0, 0, math.pi)
+		end
+		for _, beam in arcs do
+			beam.CurveSize0, beam.CurveSize1 = radius * 4/3, radius * 4/3
 		end
 	end)
 end
 
 function FoxNinjaVFX.SpawnRasenganImpact(position: Vector3, radius: number, odama: boolean)
-	local sphere = makePart(
-		"RasenganExplosion",
-		Enum.PartType.Ball,
-		Vector3.new(2.2, 2.2, 2.2),
-		Color3.fromRGB(65, 195, 255),
-		Enum.Material.Neon,
-		0.12
-	)
-	sphere.Position = position
+	-- Soporte invisible de las partículas. El efecto se dibuja por capas.
+	local host = makePart("RasenganShockwave", Enum.PartType.Block, Vector3.one,
+		Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, 1)
+	host.Position = position
+	host.CanQuery = false
+	host.CanTouch = false
 
-	local spiralRing = makePart(
-		"RasenganSpiralRing",
-		Enum.PartType.Cylinder,
-		Vector3.new(0.28, 2.5, 2.5),
-		Color3.fromRGB(205, 245, 255),
-		Enum.Material.Neon,
-		0.2
-	)
-	spiralRing.CFrame = CFrame.new(position.X, position.Y - 2.3, position.Z) * CFrame.Angles(0, 0, math.rad(90))
+	local ground = Instance.new("Attachment")
+	ground.Position = Vector3.new(0, -2.3, 0)
+	ground.Parent = host
 
-	CameraController.TriggerScreenShake(if odama then 1.25 else 0.75, 0.24)
+	local diameter = radius * 2
+	local function emitRing(texture: string, tint: Color3, duration: number, sizeScale: number)
+		local ring = Instance.new("ParticleEmitter")
+		ring.Texture = texture
+		ring.Enabled = false
+		ring.Rate = 0
+		ring.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
+		ring.EmissionDirection = Enum.NormalId.Top
+		ring.Speed = NumberRange.new(0.001)
+		ring.Lifetime = NumberRange.new(duration)
+		ring.LightInfluence = 0
+		ring.LightEmission = 0.65
+		ring.Color = ColorSequence.new(tint)
+		ring.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 2),
+			NumberSequenceKeypoint.new(0.45, diameter * sizeScale * 0.78),
+			NumberSequenceKeypoint.new(1, diameter * sizeScale),
+		})
+		ring.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.1),
+			NumberSequenceKeypoint.new(0.7, 0.22),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		ring.Parent = ground
+		ring:Emit(1)
+	end
 
-	local d = radius * 2
-	local expand = TweenService:Create(
-		sphere,
-		TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(d, d, d), Transparency = 1 }
-	)
-	local ringOut = TweenService:Create(
-		spiralRing,
-		TweenInfo.new(0.34, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(0.28, d * 1.2, d * 1.2), Transparency = 1 }
-	)
-	expand:Play()
-	ringOut:Play()
-	expand.Completed:Connect(function()
-		sphere:Destroy()
-	end)
-	ringOut.Completed:Connect(function()
-		spiralRing:Destroy()
-	end)
+	emitRing("rbxasset://textures/particles/explosion01_shockwave_main.dds",
+		Color3.fromRGB(33, 143, 255), 0.42, 1)
+	emitRing("rbxasset://textures/particles/forcefield_vortex_main.dds",
+		Color3.fromRGB(183, 246, 255), 0.34, 0.98)
+
+	-- Destello breve en el punto de contacto y chispas que salen en todas direcciones.
+	local flash = Instance.new("ParticleEmitter")
+	flash.Texture = "rbxasset://textures/particles/forcefield_glow_main.dds"
+	flash.Enabled = false
+	flash.Rate = 0
+	flash.Lifetime = NumberRange.new(0.18)
+	flash.Speed = NumberRange.new(0)
+	flash.LightEmission = 0.85
+	flash.LightInfluence = 0
+	flash.Color = ColorSequence.new(Color3.fromRGB(188, 247, 255), Color3.fromRGB(35, 135, 255))
+	flash.Size = NumberSequence.new(diameter * 0.2, diameter * 0.58)
+	flash.Transparency = NumberSequence.new(0.05, 1)
+	flash.Parent = host
+	flash:Emit(1)
+
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Enabled = false
+	sparks.Rate = 0
+	sparks.Speed = NumberRange.new(radius * 1.2, radius * 2.9)
+	sparks.Lifetime = NumberRange.new(0.2, 0.42)
+	sparks.EmissionDirection = Enum.NormalId.Top
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.Orientation = Enum.ParticleOrientation.VelocityParallel
+	sparks.Drag = 4
+	sparks.LightInfluence = 0
+	sparks.LightEmission = 0.8
+	sparks.Color = ColorSequence.new(Color3.fromRGB(151, 242, 255), Color3.fromRGB(38, 135, 255))
+	sparks.Size = NumberSequence.new(0.55, 0)
+	sparks.Transparency = NumberSequence.new(0, 1)
+	sparks.Parent = host
+	sparks:Emit(if odama then 28 else 18)
+
+	CameraController.ShakeOnce(if odama then 1.25 else 0.75, 12, 0.02, 0.24, position)
+	Debris:AddItem(host, 0.65)
 end
 
 --------------------------------------------------------------------

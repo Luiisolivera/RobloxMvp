@@ -66,9 +66,6 @@ function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, VettoPrompt: Proximi
 	lobbyFolder.Parent = mapFolder
 
 	local lobbyCenter = Config.Game.LobbyPosition - Vector3.new(0, 6, 0)
-	if Config.Gallery.Enabled then
-		require(script.Parent.Maps.Gallery.Gallery).Build(lobbyFolder, lobbyCenter, mapFolder)
-	end
 
 	createPart({
 		Name = "LobbyFloor",
@@ -98,6 +95,12 @@ function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, VettoPrompt: Proximi
 	spawnLoc.Material = Enum.Material.SmoothPlastic
 	spawnLoc.Neutral = true
 	spawnLoc.Parent = lobbyFolder
+
+	if Config.Gallery.Enabled then
+		task.spawn(function()
+			require(script.Parent.Maps.Gallery.Gallery).Build(lobbyFolder, lobbyCenter, mapFolder)
+		end)
+	end
 
 	-- Grieta Espacio-Temporal (Portal de entrada)
 	local riftPos = lobbyCenter + Vector3.new(0, 7.5, 16)

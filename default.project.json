@@ -150,6 +150,9 @@
         },
         "DeidaraR15": {
           "$path": "art/Bosses/Deidara/R15/DeidaraR15MeshData.rbxmx"
+        },
+        "NarutoR15": {
+          "$path": "art/Characters/NAR_FoxNinja/NAR_FoxyNinjaMeshData.rbxmx"
         }
       }
     },

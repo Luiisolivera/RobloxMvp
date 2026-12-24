@@ -22,6 +22,7 @@ local Skins = require(Shared:WaitForChild("Definitions"):WaitForChild("Skins"))
 local Items = require(Shared:WaitForChild("Definitions"):WaitForChild("Items"))
 local Augments = require(Shared:WaitForChild("Definitions"):WaitForChild("Augments"))
 local Universes = require(Shared:WaitForChild("Definitions"):WaitForChild("Universes"))
+local Enemies = require(Shared:WaitForChild("Definitions"):WaitForChild("Enemies"))
 local MidRankDemonConfig = require(Configs:WaitForChild("MidRankDemonConfig"))
 
 local MapBuilder = require(script.Parent:WaitForChild("MapBuilder"))
@@ -197,10 +198,40 @@ local function countDownedAllies(excludePlayer: Player?): number
 end
 
 local function getTotalRounds(): number
-	if Config.DungeonPrototype.Enabled and (activeUniverse.Id == "JJK" or activeUniverse.Id == "BlackClover") then
-		return activeUniverse.TotalRounds
+	return activeUniverse.TotalRounds or RoguelikeConfig.TotalRooms
+end
+
+-- Mapeo de cada etapa del arco de Naruto hacia su arquetipo de minijefe/jefe en Definitions/Enemies
+local NARUTO_STAGE_BOSSES: { [string]: string } = {
+	Zabuza = "Naruto_Zabuza_MiniBoss",
+	Kimimaro = "Naruto_Kimimaro_MiniBoss",
+	Gaara = "Naruto_Gaara_Boss",
+	Deidara = "Naruto_Deidara_MiniBoss",
+	HidanKakuzu = "Naruto_HidanKakuzu_MiniBoss",
+	Naruto = "Naruto_Pain_Boss",
+	Kabuto = "Naruto_Kabuto_MiniBoss",
+	Obito = "Naruto_Obito_MiniBoss",
+	Madara = "Naruto_Madara_Boss",
+}
+
+-- Selección de enemigos comunes temáticos según la etapa del arco de Naruto
+local function chooseNarutoCommonArchetype(stageOrder: number, isElite: boolean): string
+	if isElite then
+		return if stageOrder >= 6 then "Naruto_WhiteZetsu_Common" else "Naruto_SoundNinja_Common"
 	end
-	return RoguelikeConfig.TotalRooms
+	if stageOrder <= 3 then
+		return if math.random() < 0.7 then "Naruto_RogueShinobi_Common" else "Naruto_SoundNinja_Common"
+	elseif stageOrder <= 6 then
+		local r = math.random()
+		if r < 0.4 then
+			return "Naruto_RogueShinobi_Common"
+		elseif r < 0.8 then
+			return "Naruto_SoundNinja_Common"
+		end
+		return "Naruto_WhiteZetsu_Common"
+	else
+		return if math.random() < 0.6 then "Naruto_WhiteZetsu_Common" else "Naruto_SoundNinja_Common"
+	end
 end
 
 local function getDefaultArc(universeDef: Types.UniverseThemeDef): Types.ArcDef?
@@ -656,9 +687,25 @@ end
 local function teleportPlayer(player: Player, pos: Vector3)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if root then
-		root.CFrame = CFrame.new(pos + Vector3.new(math.random(-4, 4), 2, math.random(-4, 4)))
+	if not char or not root then
+		return
 	end
+	local targetXZ = pos + Vector3.new(math.random(-3, 3), 0, math.random(-3, 3))
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	local exclude: { Instance } = { char }
+	local enemiesFolder = workspace:FindFirstChild("ActiveEnemies")
+	if enemiesFolder then
+		table.insert(exclude, enemiesFolder)
+	end
+	rayParams.FilterDescendantsInstances = exclude
+	local hit = workspace:Raycast(Vector3.new(targetXZ.X, pos.Y + 12, targetXZ.Z), Vector3.new(0, -40, 0), rayParams)
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local footOffset = (if hum and hum.HipHeight > 0 then hum.HipHeight else 2.0) + root.Size.Y * 0.5 + 0.1
+	local finalY = if hit then hit.Position.Y + footOffset else pos.Y + 0.5
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	char:PivotTo(CFrame.new(targetXZ.X, finalY, targetXZ.Z))
 end
 
 local narutoArcState = {
@@ -1325,6 +1372,14 @@ local function completeCombatOrBossRoom(roundNum: number, wasBoss: boolean)
 		local zoneId = stageDef.GetZoneIdForRound(roundNum)
 		stageDef.SetZoneGatesLocked(stageModel, zoneId, roundNum > 1, false)
 		runState.ActiveZone = stageDef.GetZoneBounds(zoneId, true)
+		if roundNum < activeUniverse.FinalBossRound then
+			local cleared = narutoArcState.ChambersCleared[stageDef.Id]
+			if not cleared then
+				cleared = {}
+				narutoArcState.ChambersCleared[stageDef.Id] = cleared
+			end
+			cleared[roundNum] = true
+		end
 	end
 
 	local mastery = computeAndGrantRoomMastery(roundNum, wasBoss)
@@ -1372,6 +1427,14 @@ local function enterShopRoom(roundNum: number, roomDef: RoguelikeConfig.RoomDef)
 		local zoneId = stageDef.GetZoneIdForRound(roundNum)
 		stageDef.SetZoneGatesLocked(stageModel, zoneId, roundNum > 1, false)
 		runState.ActiveZone = stageDef.GetZoneBounds(zoneId, true)
+		if roundNum < activeUniverse.FinalBossRound then
+			local cleared = narutoArcState.ChambersCleared[stageDef.Id]
+			if not cleared then
+				cleared = {}
+				narutoArcState.ChambersCleared[stageDef.Id] = cleared
+			end
+			cleared[roundNum] = true
+		end
 	end
 
 	setNextPortalEnabled(true)
@@ -1528,6 +1591,36 @@ local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
 		end
 		runState.EnemiesKilled = 1
 		runState.BossHealth = 0
+		if activeUniverse.Id == "Naruto" then
+			local stageDef = getActiveArcStageDef()
+			narutoArcState.BossDefeated[stageDef.Id] = true
+			if stageDef.NextStageId == nil then
+				computeAndGrantRoomMastery(roundNum, true)
+				completeRunVictory()
+			else
+				local roomScale = 1 + (roundNum - 1) * Config.Hero.XpRoomScale
+				local bossXp = xpReward or math.floor(Config.Hero.XpPerBossKill * roomScale)
+				for _, p in ipairs(Players:GetPlayers()) do
+					if isInRun(p) then
+						if goldReward > 0 then
+							grantRunGold(p, goldReward)
+						end
+						if fragmentReward > 0 then
+							awardFragments(p, math.floor(fragmentReward * diff.FragmentRewardMult + 0.5))
+						end
+						grantRunXp(p, bossXp)
+					end
+				end
+				NarutoArcRegistry.NotifyBossDefeated(stageDef.Id)
+				completeCombatOrBossRoom(roundNum, true)
+				local nextDef = NarutoArcRegistry.GetStage(stageDef.NextStageId)
+				local nextName = if nextDef then nextDef.DisplayName else "siguiente escenario"
+				broadcastState({
+					BannerMessage = string.format("¡%s derrotado! Portal abierto hacia %s.", stageDef.BossLabel, nextName),
+				})
+			end
+			return
+		end
 		if isFinal then
 			computeAndGrantRoomMastery(roundNum, true)
 			completeRunVictory()
@@ -1622,6 +1715,17 @@ local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
 				handleBossDefeated(settings.Gold, settings.Fragments)
 			end)
 		end
+	elseif Enemies[bossId] then
+		local archDef = Enemies[bossId]
+		displayName = archDef.Name
+		local spawned = EnemyService.SpawnByArchetype(bossId, roundNum, bossPos, function(_, _)
+			handleBossDefeated(archDef.GoldReward, archDef.FragmentReward)
+		end)
+		if not spawned then
+			warn("[GameServer] No se pudo spawnear el jefe de arquetipo: " .. tostring(bossId))
+			return
+		end
+		bossModel = spawned
 	else
 		local demonVariant, demonPhase, demonDamageCycle = chooseMidRankDemon(roundNum, true)
 		displayName = string.format("Demonio %s — Fase %d", if demonVariant == "Archer" then "Arquero" else "Cuerpo a Cuerpo", demonPhase)
@@ -1659,6 +1763,74 @@ local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
 	})
 end
 
+-- Construye la definición de sala dependiendo del universo activo (BlackClover=10, JJK/DB=5, Naruto=5 cámaras x 9 etapas)
+local function getRoomDefinitionForUniverse(roundNum: number): RoguelikeConfig.RoomDef?
+	local total = getTotalRounds()
+	if total == RoguelikeConfig.TotalRooms then
+		return RoguelikeConfig.GetRoom(roundNum) or RoguelikeConfig.GetRoom(1)
+	end
+	if activeUniverse.Id == "Naruto" then
+		local stageDef = getActiveArcStageDef()
+		if roundNum >= activeUniverse.FinalBossRound then
+			local isStageMainBoss = stageDef.BossKind == "Boss"
+			return {
+				Index = roundNum,
+				Type = if isStageMainBoss then "FinalBoss" else "MiniBoss",
+				Name = stageDef.BossArenaLabel,
+				ShopTier = nil,
+				GuaranteedElites = 0,
+				SideMissionEligible = false,
+				TimeLimitSeconds = 180,
+				TargetMasteryPoints = 1400 + stageDef.Order * 100,
+			}
+		end
+		return {
+			Index = roundNum,
+			Type = "Combat",
+			Name = string.format("%s · Cámara %d", stageDef.DisplayName, roundNum),
+			ShopTier = nil,
+			GuaranteedElites = if roundNum >= 3 then math.min(2, 1 + math.floor(stageDef.Order / 4)) else 0,
+			SideMissionEligible = (roundNum >= 2),
+			TimeLimitSeconds = 110,
+			TargetMasteryPoints = 900 + stageDef.Order * 80,
+		}
+	end
+	if roundNum >= activeUniverse.FinalBossRound then
+		return {
+			Index = roundNum,
+			Type = "FinalBoss",
+			Name = string.format("%s — Jefe Final", activeUniverse.DisplayName),
+			ShopTier = nil,
+			GuaranteedElites = 0,
+			SideMissionEligible = false,
+			TimeLimitSeconds = 180,
+			TargetMasteryPoints = 1600,
+		}
+	end
+	if isMiniBossRound(roundNum) then
+		return {
+			Index = roundNum,
+			Type = "MiniBoss",
+			Name = string.format("%s — Minijefe (Sala %d)", activeUniverse.DisplayName, roundNum),
+			ShopTier = nil,
+			GuaranteedElites = 0,
+			SideMissionEligible = false,
+			TimeLimitSeconds = 160,
+			TargetMasteryPoints = 1300,
+		}
+	end
+	return {
+		Index = roundNum,
+		Type = "Combat",
+		Name = string.format("%s — Sala %d", activeUniverse.DisplayName, roundNum),
+		ShopTier = nil,
+		GuaranteedElites = if roundNum >= 3 then 1 else 0,
+		SideMissionEligible = (roundNum >= 2),
+		TimeLimitSeconds = 110,
+		TargetMasteryPoints = 1000,
+	}
+end
+
 startRound = function(roundNum: number, directVetto: boolean?)
 	EnemyService.ClearAll()
 	ShopNpcService.Despawn()
@@ -1673,8 +1845,9 @@ startRound = function(roundNum: number, directVetto: boolean?)
 			scriptedFinal = roundNum == 5
 		end
 	end
-	local roomIndex = if scriptedBoss then (if scriptedFinal then RoguelikeConfig.TotalRooms else 4) else roundNum
-	local roomDef = RoguelikeConfig.GetRoom(roomIndex) or RoguelikeConfig.GetRoom(1)
+	local roomDef = if scriptedBoss
+		then (RoguelikeConfig.GetRoom(if scriptedFinal then RoguelikeConfig.TotalRooms else 4) or RoguelikeConfig.GetRoom(1))
+		else getRoomDefinitionForUniverse(roundNum)
 	if not roomDef then
 		return
 	end
@@ -1746,7 +1919,10 @@ startRound = function(roundNum: number, directVetto: boolean?)
 		end
 		local bossId = scriptedBoss
 		if not bossId then
-			if isFinal and activeUniverse.Id == "JJK" then
+			if activeUniverse.Id == "Naruto" then
+				local stageDef = getActiveArcStageDef()
+				bossId = NARUTO_STAGE_BOSSES[stageDef.Id] or "Naruto_Pain_Boss"
+			elseif isFinal and activeUniverse.Id == "JJK" then
 				bossId = "Sukuna"
 			elseif activeUniverse.Id == "BlackClover" and roundNum == 4 then
 				bossId = "Vetto"
@@ -1834,27 +2010,19 @@ startRound = function(roundNum: number, directVetto: boolean?)
 						if runState.ActiveMission.Progress >= runState.ActiveMission.Target then
 							runState.ActiveMission.Completed = true
 						end
-						runState.EnemiesKilled += 1
-						local isEliteDead = deadModel:GetAttribute("IsElite") == true
-						if isEliteDead and runState.ActiveMission and runState.ActiveMission.Type == "EliminateElites" then
-							runState.ActiveMission.Progress += 1
-							if runState.ActiveMission.Progress >= runState.ActiveMission.Target then
-								runState.ActiveMission.Completed = true
-							end
-						end
-						local playerCount = math.max(1, countActiveRunPlayers())
-						local rawGold = (deadModel:GetAttribute("GoldReward") :: number?) or Config.Rounds.CommonEnemy.GoldReward
-						if isEliteDead then
-							rawGold = math.floor(rawGold * 2)
-						end
-						local sharedGold = math.max(2, math.floor(rawGold / playerCount + 0.5))
-						local sharedKillXp = math.max(6, math.floor(killXp / playerCount + 0.5))
-						for _, p in ipairs(Players:GetPlayers()) do
-							local pst = getOrCreateState(p)
-							if pst.InRun then
-								grantRunGold(p, sharedGold)
-								grantRunXp(p, sharedKillXp)
-							end
+					end
+					local playerCount = math.max(1, countActiveRunPlayers())
+					local rawGold = (deadModel:GetAttribute("GoldReward") :: number?) or Config.Rounds.CommonEnemy.GoldReward
+					if isEliteDead then
+						rawGold = math.floor(rawGold * 2)
+					end
+					local sharedGold = math.max(2, math.floor(rawGold / playerCount + 0.5))
+					local sharedKillXp = math.max(6, math.floor(killXp / playerCount + 0.5))
+					for _, p in ipairs(Players:GetPlayers()) do
+						local pst = getOrCreateState(p)
+						if pst.InRun then
+							grantRunGold(p, sharedGold)
+							grantRunXp(p, sharedKillXp)
 						end
 					end
 
@@ -1865,9 +2033,17 @@ startRound = function(roundNum: number, directVetto: boolean?)
 					end
 				end
 				local spawnPosition = getEnemySpawnPosForRound(thisRound)
-				local enemyModel = if activeUniverse.Id == "JJK"
-					then EnemyService.SpawnByArchetype("JJK_CursedSpirit_Common", thisRound, spawnPosition, onEnemyDied)
-					else EnemyService.SpawnMidRankDemon(demonVariant, demonPhase, spawnPosition, demonDamageCycle * diff.EnemyDamageMult, onEnemyDied, isInRun)
+				local enemyModel: Model?
+				if activeUniverse.Id == "Naruto" then
+					local stageDef = getActiveArcStageDef()
+					local effectiveRound = math.max(thisRound, stageDef.Order + (thisRound - 1))
+					local archetypeId = chooseNarutoCommonArchetype(stageDef.Order, spawnAsElite)
+					enemyModel = EnemyService.SpawnByArchetype(archetypeId, effectiveRound, spawnPosition, onEnemyDied)
+				elseif activeUniverse.Id == "JJK" then
+					enemyModel = EnemyService.SpawnByArchetype("JJK_CursedSpirit_Common", thisRound, spawnPosition, onEnemyDied)
+				else
+					enemyModel = EnemyService.SpawnMidRankDemon(demonVariant, demonPhase, spawnPosition, demonDamageCycle * diff.EnemyDamageMult, onEnemyDied, isInRun)
+				end
 				if not enemyModel then
 					runState.EnemiesSpawned -= 1
 					if spawnAsElite then
@@ -2035,6 +2211,9 @@ local function enterPlayerIntoRun(member: Player, targetRound: number)
 		end
 	end
 	applyPlayerCharacterStats(member, true)
+	if activeUniverse.Id == "Naruto" then
+		ensureActiveArcStage()
+	end
 	teleportPlayer(member, getActiveZoneEntryPos(targetRound))
 end
 
@@ -2249,6 +2428,13 @@ handleNextRoundRequest = function(player: Player)
 	end
 	local nextRoom = runState.Round + 1
 	if nextRoom > getTotalRounds() then
+		if activeUniverse.Id == "Naruto" then
+			local stageDef = getActiveArcStageDef()
+			if narutoArcState.BossDefeated[stageDef.Id] then
+				handleStageExitPortal(player, stageDef.Id)
+				return
+			end
+		end
 		completeRunVictory()
 		return
 	end
@@ -2745,6 +2931,29 @@ local function onCharacterAdded(player: Player, char: Model)
 	task.wait(0.1)
 	local st = getOrCreateState(player)
 	syncPlayerSkinAttribute(player, st)
+
+	local lobbySpawnSurface = Vector3.new(
+		Config.Game.LobbyPosition.X,
+		Config.Game.LobbyPosition.Y - 5,
+		Config.Game.LobbyPosition.Z - 18
+	)
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root and st.InRun and st.Downed then
+		-- Mantener al jugador caído en modo espectador seguro hasta ser rescatado
+		char:SetAttribute("InvulnerableUntil", math.huge)
+		teleportPlayer(player, lobbySpawnSurface)
+	elseif root and not st.InRun then
+		-- Aterrizar sobre LobbySpawn si el personaje apareció en el aire o lejos del Lobby antes de aplicar la skin
+		if
+			root.Position.Y < 0.5
+			or root.Position.Y > 10
+			or math.abs(root.Position.X - Config.Game.LobbyPosition.X) > 36
+			or math.abs(root.Position.Z - Config.Game.LobbyPosition.Z) > 36
+		then
+			teleportPlayer(player, lobbySpawnSurface)
+		end
+	end
+
 	local charDef = Characters[st.CharacterId]
 	local expectedKey = getAppearanceKey(st)
 	if
@@ -2758,20 +2967,6 @@ local function onCharacterAdded(player: Player, char: Model)
 				applyPlayerCharacterStats(player, true)
 			end
 		end)
-	end
-
-	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if root and st.InRun and st.Downed then
-		-- Mantener al jugador caído en modo espectador seguro hasta ser rescatado
-		char:SetAttribute("InvulnerableUntil", math.huge)
-		root.AssemblyLinearVelocity = Vector3.zero
-		root.CFrame = CFrame.new(Config.Game.LobbyPosition + Vector3.new(0, 0, -18))
-	elseif root and not st.InRun then
-		-- Si el personaje apareció antes de que MapBuilder creara LobbyFloor/LobbySpawn, colocarlo sobre el spawn
-		if root.Position.Y < 1 or root.Position.Y > 40 then
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.CFrame = CFrame.new(Config.Game.LobbyPosition + Vector3.new(0, 0, -18))
-		end
 	end
 	applyPlayerCharacterStats(player, true)
 	pushState(player)

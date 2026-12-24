@@ -1,0 +1,4 @@
+interface:
+  display_name: "Animación de poderes de Roblox"
+  short_description: "Coreografía de combate y efectos sincronizados"
+  default_prompt: "Usa $roblox-power-animation para animar una embestida de viento con golpe de palma y mostrarme una vista previa local."

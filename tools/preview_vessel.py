@@ -15,19 +15,23 @@ def add(parent,cls,name,source=None):
 rs=add(root,'ReplicatedStorage','ReplicatedStorage')
 assets=add(rs,'Folder','Assets')
 ss=add(root,'ServerScriptService','ServerScriptService')
-for category,name in [('Characters','NAR_FoxyNinja')] if fox else [('Characters','JJK_Vessel'),('Skins','JJK_VesselCloak')]:
-    folder='NAR_FoxNinja' if fox else name
+for category,name in ([('Characters','NAR_FoxyNinja')] if fox else [('Characters','BC_AntiMagic'),('Skins','BC_AntiMagic')]):
+    folder='NAR_FoxNinja' if fox else ('BC_AntiMagic' if category=='Characters' else 'BC_AntiMagic')
     base=Path('art')/category/folder
-    add(add(assets,'Folder',category),'Folder',folder).append(ET.parse(base/(name+'MeshData.rbxmx')).getroot()[0])
+    target=add(add(assets,'Folder',category),'Folder',folder)
+    meshFolder='NAR_FoxyNinja' if fox else ('BC_AntiMagic' if category=='Characters' else 'BC_AntiMagicCloak')
+    target.append(ET.parse(base/(meshFolder+'MeshData.rbxmx')).getroot()[0])
     clips=json.loads((base/'.preview/clips.json').read_text())
     for key,n in [('AgileStride',24),('NinjaSprint',16)]:
         clips[key]=clips[key][:n]
-    ET.SubElement(add(ss,'StringValue',folder)[0],'string',name='Value').text=json.dumps(clips)
+    clipFolder=add(add(add(assets,'Folder',category),'Folder',folder),'Folder','GalleryClips')
+    for key in ['AgileStride','NinjaSprint']:
+        ET.SubElement(add(clipFolder,'StringValue',key)[0],'string',name='Value').text=json.dumps(clips[key])
 add(add(add(rs,'Folder','Shared'),'Folder','Configs'),'ModuleScript','GalleryConfig',Path('src/shared/Configs/GalleryConfig.luau').read_text(encoding='utf8'))
 for module in ['R15Builder','GalleryMeshes']:
     add(ss,'ModuleScript',module,Path('src/server/Maps/Gallery/'+module+'.luau').read_text(encoding='utf8'))
 add(ss,'Script','RigPreview','''local loader=require(script.Parent.GalleryMeshes)
-for i,id in {"JJK_Vessel","JJK_VesselCloak"} do
+for i,id in {"BC_AntiMagic","BC_AntiMagic_Cloak"} do
  local m=assert(loader.Get(id),loader.GetLastError(id))
  m.Parent=workspace
  m:PivotTo(CFrame.new((i-1.5)*6,5,0)*CFrame.Angles(0,math.pi,0))
@@ -66,6 +70,6 @@ out=Path('art/Characters/JJK_Vessel/R15Preview.rbxlx')
 if fox:
     out=base/'FoxPreview.rbxlx'
     for prop in root.iter('ProtectedString'):
-        prop.text=prop.text.replace('{"JJK_Vessel","JJK_VesselCloak"}','{"NAR_FoxNinja"}').replace('(i-1.5)*6','0').replace('Vessel R15 OK','Fox R15 OK').replace('Vector3.new(3,3,14)','Vector3.new(4,3,13)').replace('Unit*18','Unit*14')
+        prop.text=prop.text.replace('{"BC_AntiMagic","BC_AntiMagic_Cloak"}','{"NAR_FoxNinja"}').replace('(i-1.5)*6','0').replace('Vessel R15 OK','Fox R15 OK').replace('Vector3.new(3,3,14)','Vector3.new(4,3,13)').replace('Unit*18','Unit*14')
 ET.ElementTree(root).write(out,encoding='utf-8')
 

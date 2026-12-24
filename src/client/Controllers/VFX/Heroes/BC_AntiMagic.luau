@@ -268,81 +268,123 @@ function AntiMagicVFX.SpawnWeaponSwap(position: Vector3, stance: string)
 end
 
 --------------------------------------------------------------------
--- TORNADO DE ANTIMAGIA (Q): Anillo y vórtice en suelo (la espada real gira en BC_AntiMagic animator)
---------------------------------------------------------------------
-function AntiMagicVFX.SpawnTornado(casterUserId: number, radius: number, duration: number, isUnion: boolean)
+-- Las cintas nacen en el primer tajo y se ensanchan al subir.
+function AntiMagicVFX.SpawnTornado(casterUserId: number, radius: number, duration: number, isUnion: boolean, startedAt: number?)
 	local caster = Players:GetPlayerByUserId(casterUserId)
-	local accentColor = if isUnion then UNION_CRIMSON else CRIMSON_NEON
+	local character = caster and caster.Character
+	if not caster or not character then return end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not humanoid then return end
+	local start = startedAt or workspace:GetServerTimeNow()
+	local baseRadius = radius / (if isUnion then 1.2 else 1)
+	local violet = Color3.fromRGB(175, 90, 255)
+	local anchor = Instance.new("Attachment")
+	anchor.Name = "AntiMagicVortex"
+	anchor.Position = Vector3.new(0, -2.58, 0)
+	anchor.Parent = root
 
-	local groundRing = makePart(
-		"AntiMagicTornadoZone",
-		Enum.PartType.Cylinder,
-		Vector3.new(0.16, radius * 2, radius * 2),
-		accentColor,
-		Enum.Material.Neon,
-		0.72
-	)
-	local outerRim = makePart(
-		"AntiMagicTornadoRim",
-		Enum.PartType.Cylinder,
-		Vector3.new(0.12, radius * 2.04, radius * 2.04),
-		BLACK_MATTE,
-		Enum.Material.SmoothPlastic,
-		0.45
-	)
+	local function particles(texture: string, tint: Color3, lifetime: number, rate: number): ParticleEmitter
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Texture = "rbxasset://textures/particles/" .. texture .. "_main.dds"
+		emitter.Lifetime = NumberRange.new(lifetime)
+		emitter.Color = ColorSequence.new(tint)
+		emitter.Rate = rate
+		emitter.LightInfluence = 0
+		emitter.Transparency = NumberSequence.new(0.16, 1)
+		emitter.Speed = NumberRange.new(0.001)
+		emitter.Parent = anchor
+		return emitter
+	end
+	local ground = particles("explosion01_shockwave", CRIMSON_NEON, 0.25, 4)
+	ground.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
+	ground.LockedToPart = true
+	ground.LightEmission = 0.6
+	local mist = particles("smoke", BLACK_MATTE, 0.54, 23)
+	mist.Speed = NumberRange.new(5, 12)
+	mist.SpreadAngle = Vector2.new(65, 65)
+	mist.RotSpeed = NumberRange.new(150, 300)
+	mist.Size = NumberSequence.new(1.2, 4)
+	mist.Transparency = NumberSequence.new(0.5, 1)
+	local sparks = particles("sparkles", violet, 0.43, 32)
+	sparks.Speed = NumberRange.new(12, 28)
+	sparks.SpreadAngle = Vector2.new(76, 76)
+	sparks.Color = ColorSequence.new(UNION_CRIMSON, violet)
+	sparks.LightEmission = 0.9
+	sparks.Size = NumberSequence.new(0.65, 0.05)
+	sparks.Orientation = Enum.ParticleOrientation.VelocityParallel
 
-	local startChar = caster and caster.Character
-	local startRoot = startChar and startChar:FindFirstChild("HumanoidRootPart") :: BasePart?
-	CameraController.ShakeOnce(0.55, 10, 0.04, 0.25, if startRoot then startRoot.Position else nil)
-
-	local endsAt = os.clock() + duration
-	local lastPulse = 0
-	task.spawn(function()
-		while os.clock() < endsAt and groundRing.Parent do
-			RunService.RenderStepped:Wait()
-
-			local char = caster and caster.Character
-			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if root then
-				local liveUnion = char:GetAttribute("ActiveBuffId") == "DevilUnion"
-				local liveRadius = if not isUnion and liveUnion then radius * 1.2 else radius
-				local pos = root.Position
-
-				groundRing.Size = Vector3.new(0.16, liveRadius * 2, liveRadius * 2)
-				groundRing.CFrame = CFrame.new(pos.X, pos.Y - 2.65, pos.Z) * CFrame.Angles(0, 0, math.rad(90))
-				outerRim.Size = Vector3.new(0.12, liveRadius * 2.04, liveRadius * 2.04)
-				outerRim.CFrame = CFrame.new(pos.X, pos.Y - 2.72, pos.Z) * CFrame.Angles(0, 0, math.rad(90))
-
-				local now = os.clock()
-				if now - lastPulse >= 0.20 then
-					lastPulse = now
-					local swirl = makePart(
-						"AntiMagicTornadoSwirl",
-						Enum.PartType.Cylinder,
-						Vector3.new(0.22, liveRadius * 1.25, liveRadius * 1.25),
-						accentColor,
-						Enum.Material.Neon,
-						0.52
-					)
-					swirl.CFrame = CFrame.new(pos.X, pos.Y - 2.25, pos.Z) * CFrame.Angles(0, 0, math.rad(90))
-					local out = TweenService:Create(
-						swirl,
-						TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-						{ Size = Vector3.new(0.22, liveRadius * 2.15, liveRadius * 2.15), Transparency = 1 }
-					)
-					out:Play()
-					out.Completed:Connect(function()
-						swirl:Destroy()
-					end)
+	local bands = {}
+	for i = 1, 5 do
+		local points: {Attachment} = {}
+		local strips: {Beam} = {}
+		for j = 1, 5 do
+			local point = Instance.new("Attachment")
+			point.Parent = root
+			points[j] = point
+			if j > 1 then
+				for layer = 1, 2 do
+					local beam = Instance.new("Beam")
+					beam.Attachment0 = points[j - 1]
+					beam.Attachment1 = point
+					beam.FaceCamera = true
+					beam.Segments = 10
+					beam.LightInfluence = 0
+					beam.LightEmission = if layer == 1 then 0 else 0.85
+					beam.Color = ColorSequence.new(if layer == 1 then BLACK_MATTE elseif i % 2 == 0 then violet else UNION_CRIMSON)
+					beam.Transparency = NumberSequence.new(if layer == 1 then 0.25 else 0.08, if layer == 1 then 0.48 else 0.32)
+					beam.Parent = anchor
+					table.insert(strips, beam)
 				end
 			end
 		end
+		table.insert(bands, {points = points, strips = strips})
+	end
 
-		if groundRing.Parent then
-			groundRing:Destroy()
+	local lastRadius = 0
+	local shaken = false
+	local connection: RBXScriptConnection
+	connection = RunService.RenderStepped:Connect(function()
+		local elapsed = math.max(0, workspace:GetServerTimeNow() - start)
+		local remaining = duration - elapsed
+		if remaining <= 0 or not root.Parent or caster.Character ~= character or humanoid.Health <= 0 then
+			connection:Disconnect()
+			anchor:Destroy()
+			for _, band in bands do
+				for _, point in band.points do point:Destroy() end
+			end
+			return
 		end
-		if outerRim.Parent then
-			outerRim:Destroy()
+		local union = character:GetAttribute("ActiveBuffId") == "DevilUnion"
+		local reach = baseRadius * (if union then 1.2 else 1)
+		if reach ~= lastRadius then
+			ground.Size = NumberSequence.new(reach * 1.75, reach * 2)
+			ground:Emit(1)
+			lastRadius = reach
+		end
+		if not shaken and elapsed >= 0.24 then
+			shaken = true
+			CameraController.ShakeOnce(if union then 0.88 else 0.58, 11, 0.03, 0.24, root.Position)
+			sparks:Emit(14)
+		end
+		for i, band in bands do
+			local growth = math.clamp(math.min((elapsed - (i - 1) * 0.105) / 0.28, remaining / 0.21), 0, 1)
+			local width = growth * (if union then 1.2 else 1)
+			local distance = reach * (if i == 1 then 1 else 0.18 + i * 0.105) * growth
+			local phase = elapsed * (11 + i * 0.8) + i * 2
+			for j, point in band.points do
+				local angle = phase + (j - 1) * math.pi / 2
+				local height = -2.4 + growth * ((i - 1) * 1.85 + (j - 1) * 0.39)
+				point.CFrame = CFrame.Angles(0, angle, 0) * CFrame.new(0, height, distance)
+			end
+			for j, beam in band.strips do
+				local arc = math.ceil(j / 2)
+				local thickness = width * (if j % 2 == 1 then 0.58 + i * 0.12 else 0.17)
+				beam.Width0 = thickness * (5 - arc) / 4
+				beam.Width1 = thickness * (4 - arc) / 4
+				beam.CurveSize0 = distance * 0.5523
+				beam.CurveSize1 = distance * 0.5523
+			end
 		end
 	end)
 end

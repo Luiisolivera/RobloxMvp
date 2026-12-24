@@ -4,7 +4,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
 local config = require(ReplicatedStorage.Shared.Configs.GalleryConfig)
-local meshes = require(script.Parent.GalleryMeshes)
 
 type Joint = { name: string, parent: string, motor: string, pivot: { number } }
 
@@ -29,6 +28,10 @@ local supported: { [string]: boolean } = {
 	Kechizu = true,
 	HornedFighter = true,
 	Uraume = true,
+	BC_AntiMagic = true,
+	BC_AntiMagic_AlterForm = true,
+	JJK_Vessel = true,
+	NAR_FoxNinja = true,
 }
 
 -- Los pivotes del atlas se expresan en studs desde el suelo del pedestal.
@@ -78,6 +81,12 @@ function Builder.Supports(id: string): boolean
 end
 
 function Builder.Create(id: string): Model?
+	-- Carga diferida porque GalleryMeshes también usa Attach.
+	local meshes = require(script.Parent.GalleryMeshes)
+	if id == "BC_AntiMagic_AlterForm" then
+		local template = meshes.Get(id)
+		return if template then template:Clone() else nil
+	end
 	local clientMotion = id == "Eso" or id == "Kechizu" or id == "HornedFighter" or id == "Choso" or id == "Uraume"
 	local key = if id == "Kabuto" or clientMotion then id else id .. "R15"
 	local folder = ReplicatedStorage:WaitForChild("GalleryModels"):FindFirstChild(key)

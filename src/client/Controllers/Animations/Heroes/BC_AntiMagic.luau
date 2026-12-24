@@ -3,7 +3,7 @@
 --   * Construye el Espadón Matademonios con trails reales, filos de energía antimagia y luz (spr).
 --   * Mantiene guardia de combate dinámica en reposo/carrera (postura CaC, Ráfagas y Unión).
 --   * Tajo Antimagia (combo alternante de 2 cortes pesados) y Ráfagas a distancia.
---   * Skill 1 (Tornado de Antimagia): suelda la espada al centro y hace que SU ESPADA GIRE 360° velozmente.
+--   * Skill 1: entrada, vueltas completas y remate del clip R15 de Antimagia.
 --   * Skill 2 (Cuerno de Toro): Asta se inclina en embestida y CARGA CON SU ESPADA al frente a dos manos + remate.
 --   * Ultimate (Unión): alza el espadón al cielo mientras despierta el filo carmesí.
 -- Propietario: Rol 4 (UI, Cámara, VFX, Animación y Audio).
@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ThirdParty = ReplicatedStorage:WaitForChild("ThirdParty")
 local spr = require(ThirdParty:WaitForChild("spr"))
 
+local TornadoClip = require(script.Parent:WaitForChild("AntiMagicTornado"))
 local AntiMagicAnimator = {}
 
 local BLACK_MATTE = Color3.fromRGB(16, 14, 22)
@@ -345,7 +346,12 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 	local tornadoEndsAt = 0
 	local tornadoStartedAt = 0
 	local tornadoRadius = 11.0
-	local tornadoAngle = 0
+	local tornadoTurns = 1
+	local tornadoJoints: { [number]: Motor6D } = {}
+	for index, name in TornadoClip.Joints do
+		local motor = if name == "Sword" then sword.Motor else (joints :: any)[name]
+		if motor then tornadoJoints[index] = motor end
+	end
 
 	local bullChargeActive = false
 	local bullChargeEndsAt = 0
@@ -534,9 +540,11 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 			drawnUntil = math.max(drawnUntil, now + 1.4)
 		elseif abilityId == "AntiMagicTornado" and kind == "Cast" then
 			tornadoActive = true
-			tornadoStartedAt = now
-			tornadoEndsAt = now + (tonumber(data.Duration) or 2.5)
-			tornadoRadius = tonumber(data.Radius) or 11.0
+			local duration = tonumber(data.Duration) or 2.5
+			tornadoStartedAt = now - math.max(0, workspace:GetServerTimeNow() - (data.StartedAt or workspace:GetServerTimeNow()))
+			tornadoEndsAt = tornadoStartedAt + duration
+			tornadoRadius = (tonumber(data.Radius) or 11) / (if data.Union then 1.2 else 1)
+			tornadoTurns = math.max(1, math.round((duration - 0.8) * (if data.Union then 2.4 else 2)))
 			drawnUntil = math.max(drawnUntil, tornadoEndsAt + 1.2)
 		elseif abilityId == "BullThrust" then
 			if kind == "Cast" then
@@ -580,6 +588,9 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 		-- Expiración automática de estados con duración
 		if tornadoActive and now >= tornadoEndsAt then
 			tornadoActive = false
+			for _, motor in tornadoJoints do
+				if motor.Parent then motor.Transform = CFrame.identity end
+			end
 		end
 		if bullChargeActive and now >= bullChargeEndsAt then
 			bullChargeActive = false
@@ -668,48 +679,37 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 			return
 		end
 
-		-- 2) PRIORIDAD 2: Skill 1 (Tornado de Antimagia) — Animación AstaTornadoSpin_R15 con espada en mano
+		-- La espada sigue la mano. La fase central repite vueltas completas sin saltar al remate.
 		if tornadoActive then
 			attachSwordToHand()
 			setTrails(true)
-
-			local liveRadius = tornadoRadius * (if isUnion then 1.2 else 1.0)
-			setTornadoVisuals(true, liveRadius)
-			refreshSwordEnergy("Tornado_" .. tostring(isUnion), isUnion, isRanged, true)
-
 			local elapsed = now - tornadoStartedAt
 			local remaining = tornadoEndsAt - now
-			local spinDuration = 0.4
-			local spinDirection = -1
-			local spinSpeed = (math.tau / spinDuration) * (if isUnion then 1.18 else 1.0)
-			tornadoAngle = (tornadoAngle + dt * spinSpeed) % math.tau
+			local liveRadius = tornadoRadius * (if isUnion then 1.2 else 1)
+			setTornadoVisuals(elapsed > 0.22 and remaining > 0.21, liveRadius)
+			refreshSwordEnergy("Tornado_" .. tostring(isUnion), isUnion, isRanged, true)
 
-			local yRot = tornadoAngle * spinDirection
-			local channelWeight = math.min(math.clamp(elapsed / 0.06, 0, 1), math.clamp(remaining / 0.10, 0, 1))
-
-			-- Poses exactas de AstaTornadoSpin_R15 aplicadas sobre PreSimulation
-			blendJoint(joints.Root, CFrame.new(0, -0.35, 0) * CFrame.Angles(math.rad(-8), yRot, 0), channelWeight)
-			blendJoint(joints.Waist, CFrame.Angles(math.rad(-14), math.rad(-15), 0), channelWeight)
-			blendJoint(joints.Neck, CFrame.Angles(math.rad(18), math.rad(10), 0), channelWeight)
-
-			blendJoint(joints.RightShoulder, CFrame.Angles(math.rad(15), math.rad(10), math.rad(82)), channelWeight)
-			blendJoint(joints.RightElbow, CFrame.Angles(math.rad(15), 0, 0), channelWeight)
-			blendJoint(joints.RightWrist, CFrame.Angles(math.rad(-10), 0, math.rad(-10)), channelWeight)
-
-			blendJoint(joints.LeftShoulder, CFrame.Angles(math.rad(35), math.rad(25), math.rad(-45)), channelWeight)
-			blendJoint(joints.LeftElbow, CFrame.Angles(math.rad(55), 0, 0), channelWeight)
-			blendJoint(joints.LeftWrist, CFrame.identity, channelWeight)
-
-			blendJoint(joints.RightHip, CFrame.Angles(math.rad(28), 0, math.rad(18)), channelWeight)
-			blendJoint(joints.RightKnee, CFrame.Angles(math.rad(-42), 0, 0), channelWeight)
-			blendJoint(joints.RightAnkle, CFrame.Angles(math.rad(14), 0, math.rad(-12)), channelWeight)
-
-			blendJoint(joints.LeftHip, CFrame.Angles(math.rad(28), 0, math.rad(-18)), channelWeight)
-			blendJoint(joints.LeftKnee, CFrame.Angles(math.rad(-42), 0, 0), channelWeight)
-			blendJoint(joints.LeftAnkle, CFrame.Angles(math.rad(14), 0, math.rad(12)), channelWeight)
-
-			-- Extiende la espada hacia afuera a lo largo del brazo derecho durante el giro
-			sword.Motor.Transform = CFrame.Angles(0, math.rad(-10), math.rad(-88))
+			local intro, outro = 0.36, 0.44
+			local frame: number
+			if elapsed < intro then
+				frame = 18 * elapsed / intro
+			elseif remaining <= outro then
+				frame = 33 + 15 * (1 - remaining / outro)
+			else
+				local loopTime = tornadoEndsAt - tornadoStartedAt - intro - outro
+				local phase = ((elapsed - intro) * tornadoTurns / loopTime) % 1
+				frame = 18 + 15 * phase
+			end
+			local index = math.floor(frame)
+			local first = TornadoClip.Frames[index + 1]
+			local second = TornadoClip.Frames[math.min(index + 2, #TornadoClip.Frames)]
+			local weight = math.clamp(math.min(elapsed / 0.055, remaining / 0.09), 0, 1)
+			for i, motor in tornadoJoints do
+				local pose = first[i]:Lerp(second[i], frame - index)
+				if motor.Parent then
+					motor.Transform = CFrame.identity:Lerp(pose, weight)
+				end
+			end
 			return
 		end
 
