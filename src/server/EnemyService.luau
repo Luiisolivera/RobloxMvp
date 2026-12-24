@@ -22,6 +22,8 @@ local KabutoConfig = require(Shared.Configs.KabutoConfig)
 local EsoConfig = require(Shared.Configs.EsoConfig)
 local HornedFighterConfig = require(Shared.Configs.HornedFighterConfig)
 local KechizuConfig = require(Shared.Configs.KechizuConfig)
+local ZabuzaConfig = require(Shared.Configs.ZabuzaConfig)
+local ZabuzaAttack = require(EnemiesFolder.Zabuza.ZabuzaAttack)
 local ObitoConfig = require(Shared.Configs.ObitoConfig)
 local EnemyService = {}
 
@@ -191,6 +193,8 @@ local function spawnConfiguredEnemy(
 		then require(EnemiesFolder.HornedFighter.HornedFighterBuilder).GetTemplate()
 		elseif archetypeId == KechizuConfig.Id
 		then require(EnemiesFolder.Kechizu.KechizuBuilder).GetTemplate()
+		elseif archetypeId == ZabuzaConfig.Id
+		then require(EnemiesFolder.Zabuza.ZabuzaBuilder).GetTemplate()
 		elseif archetypeId == ObitoConfig.Id
 		then require(EnemiesFolder.Obito.ObitoBuilder).GetTemplate()
 		elseif templateName and templateName ~= ""
@@ -334,12 +338,35 @@ local function spawnConfiguredEnemy(
 	end)
 	table.insert(activeEnemies, model)
 
+	local attackVFXRemote: UnreliableRemoteEvent? = nil
+	local attackId = if archetypeId == KabutoConfig.Id then KabutoConfig.Model
+		elseif archetypeId == EsoConfig.Id then EsoConfig.Model
+		elseif archetypeId == HornedFighterConfig.Id then HornedFighterConfig.Model
+		elseif archetypeId == KechizuConfig.Id then KechizuConfig.Model
+		elseif archetypeId == ZabuzaConfig.Id then ZabuzaConfig.Model
+		elseif archetypeId == ObitoConfig.Id then ObitoConfig.Model else archetypeId
+	local castConfig = if attackId == ObitoConfig.Model then ObitoConfig
+		elseif attackId == HornedFighterConfig.Model then HornedFighterConfig
+		elseif attackId == KechizuConfig.Model then KechizuConfig
+		elseif attackId == ZabuzaConfig.Model then ZabuzaConfig
+		elseif attackId == EsoConfig.Model then EsoConfig else nil
+	if attackId == "DemonioBlanco" or attackId == KabutoConfig.Model or castConfig then
+		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+		local remote = remotes and remotes:FindFirstChild("EnemyAttackVFX")
+		if remote and remote:IsA("UnreliableRemoteEvent") then
+			attackVFXRemote = remote
+		end
+	end
+
 	local dead = false
 	humanoid.Died:Connect(function()
 		if dead then
 			return
 		end
 		dead = true
+		if attackId == ZabuzaConfig.Model and attackVFXRemote and root.Parent then
+			attackVFXRemote:FireAllClients(attackId, root.CFrame, root.Position, true, false, "ZabuzaDeath", model)
+		end
 		local idx = table.find(activeEnemies, model)
 		if idx then
 			table.remove(activeEnemies, idx)
@@ -355,26 +382,198 @@ local function spawnConfiguredEnemy(
 	-- Bucle de IA (perseguir al jugador más cercano y atacar cuerpo a cuerpo)
 	-- [Cambio documentado — Rol 2, Héroe Gojo] Lee atributos escritos por StatusEffects:
 	--   SpeedMult (0..1), AttackSpeedMult (0..1), DisplacedUntil (os.clock).
-	local attackVFXRemote: UnreliableRemoteEvent? = nil
-	local attackId = if archetypeId == KabutoConfig.Id then KabutoConfig.Model
-		elseif archetypeId == EsoConfig.Id then EsoConfig.Model
-		elseif archetypeId == HornedFighterConfig.Id then HornedFighterConfig.Model
-		elseif archetypeId == KechizuConfig.Id then KechizuConfig.Model
-		elseif archetypeId == ObitoConfig.Id then ObitoConfig.Model else archetypeId
-	local castConfig = if attackId == ObitoConfig.Model then ObitoConfig
-		elseif attackId == HornedFighterConfig.Model then HornedFighterConfig
-		elseif attackId == KechizuConfig.Model then KechizuConfig
-		elseif attackId == EsoConfig.Model then EsoConfig else nil
-	if attackId == "DemonioBlanco" or attackId == KabutoConfig.Model or castConfig then
-		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-		local remote = remotes and remotes:FindFirstChild("EnemyAttackVFX")
-		if remote and remote:IsA("UnreliableRemoteEvent") then
-			attackVFXRemote = remote
-		end
-	end
 	task.spawn(function()
 		local lastAttack = 0
+		local lastZabuzaDragonAt = 0
+		local lastZabuzaSilentAt = 0
+		local lastZabuzaPrisonAt = 0
+		local lastZabuzaMove = 0
 		local nextFire = false
+		local zabuzaMoveIndex = 0
+		local zabuzaPhase2 = false
+		local zabuzaPhase2Step = 0
+		local zabuzaPhase2Moves = { 2, 1, 4, 3, 2, 4 }
+
+		-- Ejecuta cualquiera de los 4 ataques de Zabuza (1=HeavySpinSlash, 2=SilentKill, 3=WaterPrison, 4=WaterDragon)
+		-- compartiendo lógica entre los casteos a distancia (gap-closers) y la rotación cuerpo a cuerpo.
+		local function executeZabuzaMove(
+			moveId: number,
+			aim: Vector3,
+			delta: Vector3,
+			targetRoot: BasePart,
+			targetHum: Humanoid,
+			now: number,
+			speedMult: number,
+			phaseSpeedMult: number,
+			lungePrison: boolean
+		)
+			lastZabuzaMove = moveId
+			-- Apuntado predictivo para que telegrafía del cliente y hitbox del servidor compartan la misma línea.
+			if moveId == 4 and targetRoot:IsDescendantOf(workspace) then
+				aim = ZabuzaAttack.PredictTargetPosition(
+					root.Position, targetRoot, ZabuzaConfig.WaterDragonLaunchTime, ZabuzaConfig.WaterDragonSpeed, 16.0
+				)
+				local leadDelta = (aim - root.Position) * Vector3.new(1, 0, 1)
+				if leadDelta.Magnitude > 0.01 then
+					delta = leadDelta
+					root.CFrame = CFrame.lookAlong(root.Position, delta)
+				end
+			elseif moveId == 1 and targetRoot:IsDescendantOf(workspace) then
+				aim = ZabuzaAttack.PredictTargetPosition(
+					root.Position, targetRoot, ZabuzaConfig.SlashHitTime, nil, 5.5
+				)
+				local leadDelta = (aim - root.Position) * Vector3.new(1, 0, 1)
+				if leadDelta.Magnitude > 0.01 then
+					delta = leadDelta
+					root.CFrame = CFrame.lookAlong(root.Position, delta)
+				end
+			end
+
+			local variant = if moveId == 2 then "SilentKill"
+				elseif moveId == 3 then "WaterPrison"
+				elseif moveId == 4 then "WaterDragon"
+				else "HeavySpinSlash"
+			if attackVFXRemote then
+				attackVFXRemote:FireAllClients(attackId, root.CFrame, aim, false, false, variant, model)
+			end
+
+			if moveId == 4 then
+				-- Cuarto ataque: Dragón de Agua (sellos -> vórtice -> proyectil perforante 64 studs).
+				humanoid.WalkSpeed = 0
+				humanoid:MoveTo(root.Position)
+				lastZabuzaDragonAt = now
+				task.wait(ZabuzaConfig.WaterDragonLaunchTime)
+				local castStarted = now
+				task.spawn(function()
+					ZabuzaAttack.FireWaterDragon(
+						model, root, humanoid, delta, attackDamage, castStarted,
+						function(endPos)
+							if attackVFXRemote and model.Parent then
+								attackVFXRemote:FireAllClients(attackId, root.CFrame, endPos, true, false, "WaterDragonImpact", model)
+							end
+						end
+					)
+				end)
+				task.wait(math.max(0, ZabuzaConfig.WaterDragonDuration - ZabuzaConfig.WaterDragonLaunchTime))
+			elseif moveId == 3 then
+				-- Tercer ataque: Prisión de Agua (lunge perseguidor continuo -> agarre -> prisión 2.4 s -> liberación).
+				lastZabuzaPrisonAt = now
+				local approachMult = if lungePrison then ZabuzaConfig.WaterPrisonLungeSpeedMult else 1.65
+				local chaseDur = math.max(0.06, ZabuzaConfig.WaterPrisonGrabTime - 0.08)
+				local chaseEnd = os.clock() + chaseDur
+				while os.clock() < chaseEnd do
+					if not model.Parent or humanoid.Health <= 0 then
+						break
+					end
+					humanoid.WalkSpeed = stats.WalkSpeed * speedMult * phaseSpeedMult * approachMult
+					if targetRoot:IsDescendantOf(workspace) and targetHum.Health > 0 then
+						humanoid:MoveTo(targetRoot.Position)
+					end
+					task.wait(0.06)
+				end
+				humanoid.WalkSpeed = 0
+				humanoid:MoveTo(root.Position)
+				task.wait(math.max(0, ZabuzaConfig.WaterPrisonGrabTime - chaseDur))
+				local grabDir = delta
+				if targetRoot:IsDescendantOf(workspace) and targetHum.Health > 0 then
+					local liveDelta = (targetRoot.Position - root.Position) * Vector3.new(1, 0, 1)
+					if liveDelta.Magnitude > 0.01 then
+						grabDir = liveDelta
+						root.CFrame = CFrame.lookAlong(root.Position, grabDir)
+					end
+				end
+				local grabModel, grabRoot, grabHum = ZabuzaAttack.FindWaterPrisonTarget(
+					model, root, humanoid, grabDir, now
+				)
+				if grabModel and grabRoot and grabHum then
+					model:SetAttribute(
+						"ZabuzaPrisonUntil",
+						workspace:GetServerTimeNow() + ZabuzaConfig.WaterPrisonDuration
+					)
+					ZabuzaAttack.HoldWaterPrison(
+						model, root, humanoid, grabModel, grabRoot, grabHum,
+						grabDir, attackDamage, now,
+						function(spherePos)
+							if attackVFXRemote and model.Parent then
+								attackVFXRemote:FireAllClients(attackId, root.CFrame, spherePos, true, false, "WaterPrison", model)
+							end
+						end,
+						function(spherePos)
+							if model.Parent then
+								model:SetAttribute("ZabuzaPrisonUntil", 0)
+							end
+							if attackVFXRemote and model.Parent then
+								attackVFXRemote:FireAllClients(attackId, root.CFrame, spherePos, true, false, "WaterPrisonRelease", model)
+							end
+						end
+					)
+				else
+					model:SetAttribute("ZabuzaPrisonUntil", 0)
+				end
+				task.wait(ZabuzaConfig.WaterPrisonReleaseTime)
+			elseif moveId == 2 then
+				-- Asesinato Silencioso: Acecho -> invisibilidad -> intercepción -> corte con paso corto -> recuperación.
+				lastZabuzaSilentAt = now
+				humanoid.WalkSpeed = 0
+				humanoid:MoveTo(root.Position)
+				task.wait(ZabuzaConfig.SilentStalkTime)
+				local saved: { [Instance]: number } = {}
+				if model.Parent and humanoid.Health > 0 and root:IsDescendantOf(model) then
+					ZabuzaAttack.SetInvisible(model, saved)
+				end
+				task.wait(math.max(0, ZabuzaConfig.SilentReappearTime - ZabuzaConfig.SilentStalkTime))
+				local ambushAim = aim
+				if model.Parent and humanoid.Health > 0 and root:IsDescendantOf(model)
+					and (model:GetAttribute("StunnedUntil") or 0) <= now
+					and (model:GetAttribute("DisplacedUntil") or 0) <= now then
+					if targetRoot:IsDescendantOf(workspace) and targetHum.Health > 0
+						and CombatUtil.IsInsideArena(targetRoot.Position, 20) then
+						ambushAim = targetRoot.Position
+						root.CFrame = ZabuzaAttack.ComputeAmbushCFrame(targetRoot, root)
+					end
+				end
+				ZabuzaAttack.RestoreVisibility(saved)
+				if attackVFXRemote and model.Parent and humanoid.Health > 0 then
+					attackVFXRemote:FireAllClients(attackId, root.CFrame, ambushAim, true, false, "SilentKill", model)
+				end
+				task.wait(math.max(0, ZabuzaConfig.SilentSlashTime - ZabuzaConfig.SilentReappearTime))
+				if model.Parent and humanoid.Health > 0 and root:IsDescendantOf(model)
+					and (model:GetAttribute("StunnedUntil") or 0) <= os.clock()
+					and (model:GetAttribute("DisplacedUntil") or 0) <= os.clock()
+					and targetRoot:IsDescendantOf(workspace) and targetHum.Health > 0 then
+					local flat = (targetRoot.Position - root.Position) * Vector3.new(1, 0, 1)
+					local dist = flat.Magnitude
+					if dist > 0.1 and dist <= 14.0 then
+						local dir = flat.Unit
+						local nextPos = root.Position
+						if dist > 5.0 then
+							local step = math.min(3.5, dist - 3.5)
+							local candidate = Vector3.new(root.Position.X + dir.X * step, root.Position.Y, root.Position.Z + dir.Z * step)
+							if CombatUtil.IsInsideArena(candidate, 20) then
+								nextPos = candidate
+							end
+						end
+						root.CFrame = CFrame.lookAlong(nextPos, dir)
+					end
+				end
+				ZabuzaAttack.ResolveSilentSlash(model, root, humanoid, root.CFrame.LookVector, attackDamage, now)
+				task.wait(math.max(0, ZabuzaConfig.SilentDuration - ZabuzaConfig.SilentSlashTime))
+			else
+				-- Ataque 1 (HeavySpinSlash): paso frontal durante PrepTime, F21 tajo, F36 corte vertical y recuperación.
+				local stepDir = if delta.Magnitude > 0.01 then delta.Unit else root.CFrame.LookVector
+				humanoid.WalkSpeed = stats.WalkSpeed * speedMult * phaseSpeedMult * 0.75
+				humanoid:MoveTo(root.Position + stepDir * 4.0)
+				task.wait(ZabuzaConfig.PrepTime)
+				humanoid.WalkSpeed = 0
+				humanoid:MoveTo(root.Position)
+				task.wait(math.max(0, ZabuzaConfig.SlashHitTime - ZabuzaConfig.PrepTime))
+				ZabuzaAttack.ResolveSlash(model, root, humanoid, stepDir, attackDamage, now)
+				task.wait(math.max(0, ZabuzaConfig.SlamHitTime - ZabuzaConfig.SlashHitTime))
+				ZabuzaAttack.ResolveSlam(model, root, humanoid, stepDir, attackDamage, now)
+				task.wait(math.max(0, ZabuzaConfig.AnimationDuration - ZabuzaConfig.SlamHitTime))
+			end
+		end
+
 		while model.Parent and humanoid.Health > 0 do
 			local stunnedUntil = (model:GetAttribute("StunnedUntil") :: number?) or 0
 			if os.clock() < stunnedUntil then
@@ -384,8 +583,21 @@ local function spawnConfiguredEnemy(
 				continue
 			end
 
+			-- Fase 2 de Zabuza (Kirigakure no Jutsu) al bajar del 50% de vida.
+			if attackId == ZabuzaConfig.Model
+				and not zabuzaPhase2
+				and humanoid.MaxHealth > 0
+				and humanoid.Health <= humanoid.MaxHealth * ZabuzaConfig.Phase2HealthThreshold then
+				zabuzaPhase2 = true
+				model:SetAttribute("ZabuzaPhase2", true)
+				if attackVFXRemote then
+					attackVFXRemote:FireAllClients(attackId, root.CFrame, root.Position, true, false, "KirigakureMist", model)
+				end
+			end
+
 			local speedMult = math.clamp((model:GetAttribute("SpeedMult") :: number?) or 1, 0.05, 2)
-			humanoid.WalkSpeed = stats.WalkSpeed * speedMult
+			local phaseSpeedMult = if attackId == ZabuzaConfig.Model and zabuzaPhase2 then ZabuzaConfig.Phase2WalkSpeedMult else 1
+			humanoid.WalkSpeed = stats.WalkSpeed * speedMult * phaseSpeedMult
 
 			local displacedUntil = (model:GetAttribute("DisplacedUntil") :: number?) or 0
 			if os.clock() < displacedUntil then
@@ -434,21 +646,81 @@ local function spawnConfiguredEnemy(
 				local targetRoot = nearestChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 				local targetHum = nearestChar:FindFirstChildOfClass("Humanoid")
 				if targetRoot and targetHum then
+					local now = os.clock()
+					local atkSpeedMult = math.clamp((model:GetAttribute("AttackSpeedMult") :: number?) or 1, 0.1, 2)
+					local phaseCdMult = if attackId == ZabuzaConfig.Model and zabuzaPhase2 then ZabuzaConfig.Phase2CooldownMult else 1
+					local effectiveAttackCooldown = (stats.AttackCooldown / atkSpeedMult) * phaseCdMult
+					local dragonRangedCooldown = ZabuzaConfig.WaterDragonRangedCooldown * phaseCdMult
+					local silentRangedCooldown = ZabuzaConfig.SilentRangedCooldown * phaseCdMult
+					local prisonLungeCooldown = ZabuzaConfig.WaterPrisonLungeCooldown * phaseCdMult
 					if nearestDist > stats.AttackRange * 0.85 then
+						-- Zabuza combina emboscada (SilentKill), lunge (WaterPrison) y Dragón de Agua anti-spam a distancia.
+						if attackId == ZabuzaConfig.Model and (now - lastAttack) >= effectiveAttackCooldown then
+							local canSilent = nearestDist >= ZabuzaConfig.SilentRangedTriggerMin
+								and nearestDist <= ZabuzaConfig.SilentRangedTriggerMax
+								and (now - lastZabuzaSilentAt) >= silentRangedCooldown
+								and lastZabuzaMove ~= 2
+							local canPrisonLunge = nearestDist >= ZabuzaConfig.WaterPrisonLungeMin
+								and nearestDist <= ZabuzaConfig.WaterPrisonLungeMax
+								and (now - lastZabuzaPrisonAt) >= prisonLungeCooldown
+								and lastZabuzaMove ~= 3
+							local canDragon = nearestDist >= ZabuzaConfig.WaterDragonRangedTriggerMin
+								and nearestDist <= ZabuzaConfig.WaterDragonRangedTriggerMax
+								and (now - lastZabuzaDragonAt) >= dragonRangedCooldown
+								and lastZabuzaMove ~= 4
+
+							local chosenMove: number? = nil
+							if canSilent and (lastZabuzaMove == 4 or not canDragon or nearestDist <= 34) then
+								chosenMove = 2
+							elseif canPrisonLunge then
+								chosenMove = 3
+							elseif canDragon then
+								chosenMove = 4
+							elseif canSilent then
+								chosenMove = 2
+							end
+
+							if chosenMove then
+								lastAttack = now
+								local aim = targetRoot.Position
+								local delta = (aim - root.Position) * Vector3.new(1, 0, 1)
+								if delta.Magnitude > 0.01 then root.CFrame = CFrame.lookAlong(root.Position, delta) end
+								executeZabuzaMove(chosenMove, aim, delta, targetRoot, targetHum, now, speedMult, phaseSpeedMult, chosenMove == 3)
+								continue
+							end
+						end
+						if attackId == ZabuzaConfig.Model and nearestDist >= ZabuzaConfig.ChaseSprintMinDistance then
+							humanoid.WalkSpeed = stats.WalkSpeed * speedMult * phaseSpeedMult * ZabuzaConfig.ChaseSprintMult
+						end
 						humanoid:MoveTo(targetRoot.Position)
 					else
 						humanoid:MoveTo(root.Position)
-						local now = os.clock()
-						local atkSpeedMult = math.clamp((model:GetAttribute("AttackSpeedMult") :: number?) or 1, 0.1, 2)
-						local effectiveAttackCooldown = stats.AttackCooldown / atkSpeedMult
 						if now - lastAttack >= effectiveAttackCooldown then
 							lastAttack = now
 							local fire = nextFire
 							local aim = targetRoot.Position
 							if castConfig then
-								nextFire = (attackId == ObitoConfig.Model or attackId == KechizuConfig.Model or attackId == HornedFighterConfig.Model) and not fire
+								nextFire = (attackId == ObitoConfig.Model or attackId == KechizuConfig.Model
+									or attackId == HornedFighterConfig.Model or attackId == ZabuzaConfig.Model) and not fire
 								local delta = (aim - root.Position) * Vector3.new(1, 0, 1)
 								if delta.Magnitude > 0.01 then root.CFrame = CFrame.lookAlong(root.Position, delta) end
+								if attackId == ZabuzaConfig.Model then
+									if zabuzaPhase2 then
+										zabuzaPhase2Step = (zabuzaPhase2Step % #zabuzaPhase2Moves) + 1
+										zabuzaMoveIndex = zabuzaPhase2Moves[zabuzaPhase2Step]
+										if zabuzaMoveIndex == lastZabuzaMove then
+											zabuzaPhase2Step = (zabuzaPhase2Step % #zabuzaPhase2Moves) + 1
+											zabuzaMoveIndex = zabuzaPhase2Moves[zabuzaPhase2Step]
+										end
+									else
+										zabuzaMoveIndex = (zabuzaMoveIndex % 4) + 1
+										if zabuzaMoveIndex == lastZabuzaMove then
+											zabuzaMoveIndex = (zabuzaMoveIndex % 4) + 1
+										end
+									end
+									executeZabuzaMove(zabuzaMoveIndex, aim, delta, targetRoot, targetHum, now, speedMult, phaseSpeedMult, false)
+									continue
+								end
 								if attackVFXRemote then
 									attackVFXRemote:FireAllClients(attackId, root.CFrame, aim, false, false, fire, model)
 								end

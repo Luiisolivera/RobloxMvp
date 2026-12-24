@@ -82,6 +82,9 @@
         "Zabuza": {
           "$path": "art/Bosses/Zabuza/ZabuzaMeshData.rbxmx"
         },
+        "ZabuzaWaterDragon": {
+          "$path": "art/Bosses/Zabuza/VFX/ZabuzaWaterDragonAsset.rbxmx"
+        },
         "Kimimaro": {
           "$path": "art/Bosses/Kimimaro/KimimaroMeshData.rbxmx"
         },

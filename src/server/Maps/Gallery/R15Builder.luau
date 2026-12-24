@@ -20,7 +20,8 @@ end
 
 function Builder.Create(id: string): Model?
     local clientMotion = id == "Eso" or id == "Kechizu" or id == "HornedFighter" or id == "Choso" or id == "Uraume"
-    local key = if id == "Kabuto" or clientMotion then id else id .. "R15"
+        or id == "Zabuza"
+    local key = if id == "Kabuto" or (clientMotion and id ~= "Zabuza") then id else id .. "R15"
     local folder = ReplicatedStorage:WaitForChild("GalleryModels"):FindFirstChild(key)
     if not folder then return nil end
     local layoutValue = folder:FindFirstChild("R15")

@@ -45,7 +45,7 @@ function MapBuilder.SetupLighting()
 	Lighting.FogEnd = 450
 end
 
-function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, VettoPrompt: ProximityPrompt, NextRoundPortal: Model, NextRoundPrompt: ProximityPrompt }
+function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, VettoPrompt: ProximityPrompt, ZabuzaPrompt: ProximityPrompt, NextRoundPortal: Model, NextRoundPrompt: ProximityPrompt }
 	MapBuilder.SetupLighting()
 
 	-- Limpiar baseplate por defecto si existe
@@ -202,6 +202,57 @@ function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, VettoPrompt: Proximi
 	vettoPrompt.MaxActivationDistance = 14
 	vettoPrompt.Parent = vettoCore
 
+	-- Portal directo de desafío: Minijefe Zabuza en Valle del Chakra (Naruto)
+	local zabuzaPos = lobbyCenter + Vector3.new(-24, 7.5, 16)
+	local zabuzaCore = createPart({
+		Name = "ZabuzaChallengePortal",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(8.2, 11.8, 3.2),
+		Position = zabuzaPos,
+		Color = Color3.fromRGB(46, 164, 223),
+		Material = Enum.Material.Neon,
+		Transparency = 0.16,
+		CanCollide = false,
+	}, lobbyFolder)
+
+	local zabuzaLight = Instance.new("PointLight")
+	zabuzaLight.Color = Color3.fromRGB(129, 206, 233)
+	zabuzaLight.Brightness = 3.2
+	zabuzaLight.Range = 26
+	zabuzaLight.Parent = zabuzaCore
+
+	local zabuzaParticles = Instance.new("ParticleEmitter")
+	zabuzaParticles.Color = ColorSequence.new(Color3.fromRGB(221, 250, 255), Color3.fromRGB(22, 102, 152))
+	zabuzaParticles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0) })
+	zabuzaParticles.Lifetime = NumberRange.new(0.7, 1.3)
+	zabuzaParticles.Rate = 26
+	zabuzaParticles.Speed = NumberRange.new(2, 6)
+	zabuzaParticles.SpreadAngle = Vector2.new(180, 180)
+	zabuzaParticles.Parent = zabuzaCore
+
+	local zabuzaGui = Instance.new("BillboardGui")
+	zabuzaGui.Size = UDim2.new(0, 270, 0, 62)
+	zabuzaGui.StudsOffset = Vector3.new(0, 8.6, 0)
+	zabuzaGui.AlwaysOnTop = true
+	zabuzaGui.Parent = zabuzaCore
+
+	local zabuzaLabel = Instance.new("TextLabel")
+	zabuzaLabel.Size = UDim2.fromScale(1, 1)
+	zabuzaLabel.BackgroundTransparency = 1
+	zabuzaLabel.Text = "VALLE DEL CHAKRA · ZABUZA\n[Minijefe Naruto]"
+	zabuzaLabel.TextColor3 = Color3.fromRGB(185, 240, 255)
+	zabuzaLabel.TextStrokeTransparency = 0.18
+	zabuzaLabel.Font = Enum.Font.GothamBold
+	zabuzaLabel.TextScaled = true
+	zabuzaLabel.Parent = zabuzaGui
+
+	local zabuzaPrompt = Instance.new("ProximityPrompt")
+	zabuzaPrompt.ActionText = "Enfrentar a Zabuza"
+	zabuzaPrompt.ObjectText = "Valle del Chakra (Naruto)"
+	zabuzaPrompt.HoldDuration = 0.25
+	zabuzaPrompt.MaxActivationDistance = 14
+	zabuzaPrompt.Parent = zabuzaCore
+
 	--------------------------------------------------------------------
 	-- 2. SALA BÁSICA DE COMBATE (ARENA)
 	--------------------------------------------------------------------
@@ -301,6 +352,7 @@ function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, VettoPrompt: Proximi
 	return {
 		RiftPrompt = riftPrompt,
 		VettoPrompt = vettoPrompt,
+		ZabuzaPrompt = zabuzaPrompt,
 		NextRoundPortal = nextPortalModel,
 		NextRoundPrompt = nextPrompt,
 	}

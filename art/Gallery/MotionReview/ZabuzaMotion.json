@@ -1,0 +1,54 @@
+{
+  "Run_Ninja": {
+    "before": {
+      "frames": 25,
+      "checkedPairs": 2,
+      "intersections": {},
+      "peakDegrees": 28.02,
+      "lowestPct": 0.0,
+      "soleRangePct": [
+        0.0,
+        6.8
+      ],
+      "closure": 0.0
+    },
+    "after": {
+      "frames": 25,
+      "checkedPairs": 2,
+      "intersections": {},
+      "peakDegrees": 20.54,
+      "lowestPct": 0.0,
+      "soleRangePct": [
+        0.0,
+        5.032
+      ],
+      "closure": 0.0
+    }
+  },
+  "Walk_Agile": {
+    "before": {
+      "frames": 41,
+      "checkedPairs": 2,
+      "intersections": {},
+      "peakDegrees": 10.15,
+      "lowestPct": -0.0,
+      "soleRangePct": [
+        -0.0,
+        0.0
+      ],
+      "closure": 0.0
+    },
+    "after": {
+      "frames": 41,
+      "checkedPairs": 2,
+      "intersections": {},
+      "peakDegrees": 8.84,
+      "lowestPct": -0.0,
+      "soleRangePct": [
+        -0.0,
+        0.0
+      ],
+      "closure": 0.0
+    }
+  }
+}
