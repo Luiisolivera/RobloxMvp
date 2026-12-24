@@ -473,6 +473,9 @@ local function normalizeDragonMeshPart(mp: MeshPart)
 	mp.Transparency = 1
 end
 
+-- Caché local de mallas válidas del dragón para evitar escalado corrupto si el asset no trae InitialSize.
+local cachedDragonMeshes: { [string]: MeshPart } = {}
+
 local function cloneWaterDragonModel(parent: Instance, scale: number): ({ DragonSegmentInst }, Highlight)
 	local segs: { DragonSegmentInst } = {}
 	local gallery = ReplicatedStorage:FindFirstChild("GalleryModels")
@@ -496,21 +499,27 @@ local function cloneWaterDragonModel(parent: Instance, scale: number): ({ Dragon
 		local mp: MeshPart? = nil
 		if template then
 			local found = template:FindFirstChild(spec.Name, true)
-			if found and found:IsA("MeshPart") then
+			if found and found:IsA("MeshPart") and found.MeshSize.Magnitude > 1e-3 then
 				mp = found:Clone()
 			end
 		end
 		if not mp then
-			local ok, created = pcall(function()
-				local mesh = AssetService:CreateMeshPartAsync(Content.fromUri(spec.MeshId), {
-					RenderFidelity = Enum.RenderFidelity.Precise,
-				})
-				mesh.Size = spec.Size
-				mesh.Name = spec.Name
-				return mesh
-			end)
-			if ok and created then
-				mp = created
+			local cached = cachedDragonMeshes[spec.Name]
+			if cached then
+				mp = cached:Clone()
+			else
+				local ok, created = pcall(function()
+					local mesh = AssetService:CreateMeshPartAsync(Content.fromUri(spec.MeshId), {
+						RenderFidelity = Enum.RenderFidelity.Precise,
+					})
+					mesh.Size = spec.Size
+					mesh.Name = spec.Name
+					return mesh
+				end)
+				if ok and created then
+					cachedDragonMeshes[spec.Name] = created
+					mp = created:Clone()
+				end
 			end
 		end
 		if mp then
