@@ -9,6 +9,7 @@ local KechizuVFX = require(script.Parent:WaitForChild("KechizuVFX"))
 local ChosoVFX = require(script.Parent:WaitForChild("ChosoVFX"))
 local ObitoVFX = require(script.Parent:WaitForChild("ObitoVFX"))
 local HornedFighterVFX = require(script.Parent:WaitForChild("HornedFighterVFX"))
+local ZabuzaVFX = require(script.Parent:WaitForChild("ZabuzaVFX"))
 local profiles = require(ReplicatedStorage.Shared.Configs.EnemyAttackVFXConfig)
 type Profile = profiles.Profile
 type Path = (number) -> Vector3
@@ -214,7 +215,7 @@ local function playPattern(parent: Instance, profile: Profile, pose: CFrame, tar
 end
 
 function EnemyAttackVFX.Play(id: string, pose: CFrame, target: Vector3, landed: boolean, preview: boolean,
-	fire: boolean?, caster: Model?)
+	fire: (boolean | string)?, caster: Model?)
 	local profile = profiles[id]
 	local camera = workspace.CurrentCamera
 	if not profile or not camera or (camera.CFrame.Position - pose.Position).Magnitude > 140 then return end
@@ -222,7 +223,11 @@ function EnemyAttackVFX.Play(id: string, pose: CFrame, target: Vector3, landed: 
 	local effect = Instance.new("Folder")
 	effect.Name = id .. "AttackVFX"
 	effect.Parent = workspace
-	Debris:AddItem(effect, 2.65)
+	local ttl = if id == "Zabuza" and fire == "KirigakureMist" then 7.5
+		elseif id == "Zabuza" and fire == "WaterDragon" then 5.2
+		elseif id == "Zabuza" and fire == "WaterPrison" then 4.6
+		else 2.65
+	Debris:AddItem(effect, ttl)
 	if id == "HornedFighter" then
 		HornedFighterVFX.Play(effect, pose, target, landed, preview, fire, caster)
 		return
@@ -237,6 +242,9 @@ function EnemyAttackVFX.Play(id: string, pose: CFrame, target: Vector3, landed: 
 		return
 	elseif id == "Obito" then
 		ObitoVFX.Play(effect, pose, target, landed, preview, fire == true, caster)
+		return
+	elseif id == "Zabuza" then
+		ZabuzaVFX.Play(effect, pose, target, landed, preview, fire, caster)
 		return
 	elseif profile.Pattern == "Fangs" then
 		KabutoVFX.Play(effect, pose, target, landed, preview)

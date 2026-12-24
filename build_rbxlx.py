@@ -265,6 +265,7 @@ def build() -> None:
             render_rbxmx_item(ROOT / "art" / "Bosses" / "Zenon" / "ZenonMeshData.rbxmx", "Zenon", 6),
             render_rbxmx_item(ROOT / "art" / "Bosses" / "Obito" / "ObitoMeshData.rbxmx", "Obito", 6),
             render_rbxmx_item(ROOT / "art" / "Bosses" / "Zabuza" / "ZabuzaMeshData.rbxmx", "Zabuza", 6),
+            render_rbxmx_item(ROOT / "art" / "Bosses" / "Zabuza" / "VFX" / "ZabuzaWaterDragonAsset.rbxmx", "ZabuzaWaterDragon", 6),
             render_rbxmx_item(ROOT / "art" / "Bosses" / "Kimimaro" / "KimimaroMeshData.rbxmx", "Kimimaro", 6),
             render_rbxmx_item(ROOT / "art" / "Bosses" / "Kakuzu" / "KakuzuMeshData.rbxmx", "Kakuzu", 6),
             render_rbxmx_item(ROOT / "art" / "Bosses" / "Hidan" / "HidanMeshData.rbxmx", "Hidan", 6),

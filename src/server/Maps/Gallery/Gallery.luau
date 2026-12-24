@@ -7,6 +7,8 @@ local GalleryMeshes = require(script.Parent.GalleryMeshes)
 local R15Builder = require(script.Parent.R15Builder)
 local R15Playback = require(script.Parent.R15Playback)
 local ObitoBuilder = require(script.Parent.Parent.Parent.Enemies.Obito.ObitoBuilder)
+local ZabuzaConfig = require(ReplicatedStorage.Shared.Configs.ZabuzaConfig)
+local ZabuzaAttack = require(script.Parent.Parent.Parent.Enemies.Zabuza.ZabuzaAttack)
 local VettoPlayback = require(script.Parent.GalleryVetto)
 local Gallery = {}
 
@@ -67,6 +69,7 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 	local motionLabel: TextLabel? = nil
 	local motionControls: {BasePart} = {}
 	local attackPrompt: ProximityPrompt? = nil
+	local zabuzaPreviewBusy = false
 	local function setAttackPreview(id: string?)
 		local current = attackPrompt
 		if not current then return end
@@ -82,6 +85,7 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 		return factor
 	end
 	local function showNative(index: number, forceNative: boolean?)
+		zabuzaPreviewBusy = false
 		setAttackPreview(nil)
 		if playback then playback.Destroy(); playback = nil end
 		if motionLabel then motionLabel.Text = "" end
@@ -109,7 +113,15 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
                 resizeDisplay(model, entry.Height)
                 local bounds, size = model:GetBoundingBox()
                 local target = c + Vector3.new(0, 2.12 + size.Y / 2, -5)
-                model:PivotTo(model:GetPivot() + (target - bounds.Position))
+                local center = bounds.Position
+                if entry.Id == "Zabuza" then
+                    -- La espada sobresale hacia delante. Centrar la figura sobre el pedestal.
+                    local torso = model:FindFirstChild("LowerTorso")
+                    if torso and torso:IsA("BasePart") then
+                        center = Vector3.new(torso.Position.X, center.Y, torso.Position.Z)
+                    end
+                end
+                model:PivotTo(model:GetPivot() + (target - center))
                 model.Parent = folder
                 nativeDisplay = model
                 setAttackPreview(entry.Id)
@@ -262,6 +274,7 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 	attackPrompt = preview
 	local lastPreview = setmetatable({} :: { [Player]: number }, { __mode = "k" })
 	local nextFire = setmetatable({} :: { [Player]: boolean }, { __mode = "k" })
+	local zabuzaPreviewStep = setmetatable({} :: { [Player]: number }, { __mode = "k" })
 	preview.Triggered:Connect(function(player)
 		local display = nativeDisplay
 		local entry = config.Characters[folder:GetAttribute("Selected") :: number]
@@ -281,6 +294,119 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 			local target = origin + Vector3.new(0, -0.7, 6.3)
 			if entry.Id == "Eso" then
 				remote:FireClient(player, entry.Id, display:GetPivot(), target, true, true, false, display)
+				return
+			end
+			if entry.Id == "Zabuza" then
+				local step = (zabuzaPreviewStep[player] or 0) % 4 + 1
+				zabuzaPreviewStep[player] = step
+				if step == 1 then
+					remote:FireClient(player, entry.Id, display:GetPivot(), target, false, true, "HeavySpinSlash", display)
+					return
+				end
+				if zabuzaPreviewBusy then
+					return
+				end
+				zabuzaPreviewBusy = true
+				local originalPivot = display:GetPivot()
+				local bounds, size = display:GetBoundingBox()
+				local pivotAboveFeet = originalPivot.Position.Y - (bounds.Position.Y - size.Y * 0.5)
+				if step == 4 then
+					-- Preview de Dragón de Agua (sellos -> vórtice -> lanzamiento de largo recorrido -> ola final).
+					local toPlayer = Vector3.new(root.Position.X - originalPivot.Position.X, 0, root.Position.Z - originalPivot.Position.Z)
+					local facing = if toPlayer.Magnitude > 0.5 then toPlayer.Unit else Vector3.new(0, 0, 1)
+					local dragonPivot = CFrame.lookAt(
+						originalPivot.Position,
+						originalPivot.Position + facing * 12.0
+					)
+					display:PivotTo(dragonPivot)
+					local dragonTarget = dragonPivot.Position + facing * ZabuzaConfig.WaterDragonRange
+					remote:FireClient(player, entry.Id, dragonPivot, dragonTarget, false, true, "WaterDragon", display)
+					task.spawn(function()
+						task.wait(ZabuzaConfig.WaterDragonDuration + 1.1)
+						if display == nativeDisplay and display.Parent == folder then
+							display:PivotTo(originalPivot)
+						end
+						zabuzaPreviewBusy = false
+					end)
+					return
+				end
+				if step == 3 then
+					-- Preview de Prisión de Agua (aproximación -> agarre -> esfera de agua 2.2 s -> liberación).
+					local toPlayer = Vector3.new(root.Position.X - originalPivot.Position.X, 0, root.Position.Z - originalPivot.Position.Z)
+					local facing = if toPlayer.Magnitude > 0.5 then toPlayer.Unit else Vector3.new(0, 0, 1)
+					local stepPivot = CFrame.lookAt(
+						originalPivot.Position + facing * 1.4,
+						originalPivot.Position + facing * 6.0
+					)
+					display:PivotTo(stepPivot)
+					local spherePos = Vector3.new(
+						stepPivot.Position.X + facing.X * ZabuzaConfig.WaterPrisonSphereOffset,
+						stepPivot.Position.Y + 0.8,
+						stepPivot.Position.Z + facing.Z * ZabuzaConfig.WaterPrisonSphereOffset
+					)
+					remote:FireClient(player, entry.Id, stepPivot, spherePos, false, true, "WaterPrison", display)
+					task.spawn(function()
+						task.wait(ZabuzaConfig.WaterPrisonGrabTime)
+						if display ~= nativeDisplay or display.Parent ~= folder then
+							zabuzaPreviewBusy = false
+							return
+						end
+						local holdDuration = 2.2
+						display:SetAttribute("ZabuzaPrisonUntil", workspace:GetServerTimeNow() + holdDuration)
+						remote:FireClient(player, entry.Id, display:GetPivot(), spherePos, true, true, "WaterPrison", display)
+						task.wait(holdDuration)
+						if display.Parent then
+							display:SetAttribute("ZabuzaPrisonUntil", 0)
+						end
+						if display == nativeDisplay and display.Parent == folder then
+							remote:FireClient(player, entry.Id, display:GetPivot(), spherePos, true, true, "WaterPrisonRelease", display)
+						end
+						task.wait(ZabuzaConfig.WaterPrisonReleaseTime + 0.15)
+						if display == nativeDisplay and display.Parent == folder then
+							display:PivotTo(originalPivot)
+						end
+						zabuzaPreviewBusy = false
+					end)
+					return
+				end
+				-- step == 2: SilentKill (Acecho -> desaparición -> teletransporte detrás -> corte diagonal).
+				remote:FireClient(player, entry.Id, originalPivot, root.Position, false, true, "SilentKill", display)
+				task.spawn(function()
+					task.wait(ZabuzaConfig.SilentStalkTime)
+					if display ~= nativeDisplay or not display.Parent then
+						zabuzaPreviewBusy = false
+						return
+					end
+					-- Fase 2 (Desaparición en niebla)
+					local saved = ZabuzaAttack.SetInvisible(display, {})
+					task.wait(math.max(0, ZabuzaConfig.SilentReappearTime - ZabuzaConfig.SilentStalkTime))
+					if display ~= nativeDisplay or display.Parent ~= folder or not root:IsDescendantOf(workspace) then
+						ZabuzaAttack.RestoreVisibility(saved)
+						zabuzaPreviewBusy = false
+						return
+					end
+					-- Fase 3 (Teletransporte seguro detrás del jugador dentro del suelo de la Galería)
+					local look = root.CFrame.LookVector
+					local flatLook = Vector3.new(look.X, 0, look.Z)
+					local facing = if flatLook.Magnitude > 1e-4 then flatLook.Unit else Vector3.new(0, 0, -1)
+					local rawPos = root.Position - facing * ZabuzaConfig.SilentTeleportDistance
+					local clampedX = math.clamp(rawPos.X, c.X - 33, c.X + 33)
+					local clampedZ = math.clamp(rawPos.Z, c.Z - 29, c.Z + 29)
+					local ambushPos = Vector3.new(clampedX, c.Y + pivotAboveFeet, clampedZ)
+					local lookTarget = Vector3.new(root.Position.X, ambushPos.Y, root.Position.Z)
+					local ambushCF = if (lookTarget - ambushPos).Magnitude > 0.1
+						then CFrame.lookAt(ambushPos, lookTarget)
+						else CFrame.new(ambushPos)
+					display:PivotTo(ambushCF)
+					ZabuzaAttack.RestoreVisibility(saved)
+					-- Fase 4 (Reaparición + VFX de corte diagonal detrás del jugador, sin daño)
+					remote:FireClient(player, entry.Id, display:GetPivot(), root.Position, true, true, "SilentKill", display)
+					task.wait(math.max(0.2, ZabuzaConfig.SilentDuration - ZabuzaConfig.SilentReappearTime + 0.35))
+					if display == nativeDisplay and display.Parent == folder then
+						display:PivotTo(originalPivot)
+					end
+					zabuzaPreviewBusy = false
+				end)
 				return
 			end
 			if entry.Id == "Obito" or entry.Id == "Kechizu" or entry.Id == "HornedFighter" or entry.Id == "Choso" then

@@ -15,6 +15,7 @@ local RoguelikeConfig = require(Configs:WaitForChild("RoguelikeConfig"))
 local VorakConfig = require(Configs:WaitForChild("VorakConfig"))
 local VaelConfig = require(Configs:WaitForChild("VaelConfig"))
 local VettoConfig = require(Configs:WaitForChild("VettoConfig"))
+local ZabuzaConfig = require(Configs:WaitForChild("ZabuzaConfig"))
 local AssetRegistry = require(Shared:WaitForChild("AssetRegistry"))
 local AbilityMath = require(Shared:WaitForChild("AbilityMath"))
 local Characters = require(Shared:WaitForChild("Definitions"):WaitForChild("Characters"))
@@ -1047,7 +1048,7 @@ local function resetPlayerRunState(player: Player)
 	CombatService.CleanupPlayer(player)
 end
 
-local startRound: (roundNum: number, directVetto: boolean?) -> ()
+local startRound: (roundNum: number, directBoss: (boolean | string)?) -> ()
 
 local function resetRunGlobalState()
 	EnemyService.ClearAll()
@@ -1646,7 +1647,33 @@ local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
 	local bossModel: Model
 	local displayName = bossId
 
-	if bossId == "Vetto" then
+	if bossId == ZabuzaConfig.Model then
+		displayName = ZabuzaConfig.DisplayName
+		bossModel = assert(EnemyService.SpawnByArchetype(ZabuzaConfig.Id, roundNum, bossPos, function()
+			handleBossDefeated(ZabuzaConfig.GoldReward, ZabuzaConfig.FragmentReward)
+		end))
+		local phaseConn: RBXScriptConnection? = nil
+		phaseConn = bossModel:GetAttributeChangedSignal("ZabuzaPhase2"):Connect(function()
+			if bossModel:GetAttribute("ZabuzaPhase2") == true then
+				broadcastState({
+					BannerMessage = "¡FASE 2! Zabuza desata la Niebla Oculta (Kirigakure no Jutsu)",
+				})
+				if phaseConn then
+					phaseConn:Disconnect()
+					phaseConn = nil
+				end
+			end
+		end)
+		local zHum = bossModel:FindFirstChildOfClass("Humanoid")
+		if zHum then
+			zHum.Died:Connect(function()
+				if phaseConn then
+					phaseConn:Disconnect()
+					phaseConn = nil
+				end
+			end)
+		end
+	elseif bossId == "Vetto" then
 		displayName = VettoConfig.DisplayName
 		bossModel = EnemyService.SpawnVettoMiniBoss(bossPos, isInRun, function()
 			local rewards = VettoConfig.Rewards
@@ -1831,10 +1858,10 @@ local function getRoomDefinitionForUniverse(roundNum: number): RoguelikeConfig.R
 	}
 end
 
-startRound = function(roundNum: number, directVetto: boolean?)
+startRound = function(roundNum: number, directBoss: (boolean | string)?)
 	EnemyService.ClearAll()
 	ShopNpcService.Despawn()
-	local scriptedBoss: string? = if directVetto then "Vetto" else nil
+	local scriptedBoss: string? = if directBoss == true then "Vetto" elseif typeof(directBoss) == "string" then directBoss else nil
 	local scriptedFinal = false
 	if Config.DungeonPrototype.Enabled then
 		if activeUniverse.Id == "JJK" and roundNum == 3 then
@@ -1924,6 +1951,8 @@ startRound = function(roundNum: number, directVetto: boolean?)
 				bossId = NARUTO_STAGE_BOSSES[stageDef.Id] or "Naruto_Pain_Boss"
 			elseif isFinal and activeUniverse.Id == "JJK" then
 				bossId = "Sukuna"
+			elseif activeUniverse.Id == "Naruto" and roundNum == ZabuzaConfig.Room then
+				bossId = ZabuzaConfig.Model
 			elseif activeUniverse.Id == "BlackClover" and roundNum == 4 then
 				bossId = "Vetto"
 			elseif isFinal and activeUniverse.Id == "BlackClover" then
@@ -2415,6 +2444,54 @@ mapRefs.VettoPrompt.Triggered:Connect(function(player: Player)
 
 	if not runState.Active then
 		startRound(3, true)
+	else
+		pushState(player)
+	end
+end)
+
+-- Portal directo del Lobby hacia Zabuza (Minijefe de Valle del Chakra · Naruto)
+mapRefs.ZabuzaPrompt.Triggered:Connect(function(player: Player)
+	local st = getOrCreateState(player)
+	if st.InRun then return end
+	if runState.Active and (activeUniverse.Id ~= "Naruto" or runState.Round ~= ZabuzaConfig.Room or runState.Phase ~= "Boss") then
+		pushState(player, { BannerMessage = "Ya hay otra run activa en curso." })
+		return
+	end
+
+	selectedUniverseId = "Naruto"
+	activeUniverse = Universes.Naruto
+	runState.UniverseId = "Naruto"
+	runState.TotalRounds = getTotalRounds()
+	if not runState.Active then
+		local diff = RoguelikeConfig.GetDifficulty("Normal")
+		runState.DifficultyId = diff.Id
+		runState.DifficultyDisplayName = diff.DisplayName
+		runState.ArcId = ""
+		runState.ArcDisplayName = ""
+	end
+	mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
+
+	player:SetAttribute("InDungeon", true)
+	st.InRun = true
+	if not Characters[st.CharacterId] or not Characters[st.CharacterId].KitModule then
+		st.CharacterId = Config.Hero.DefaultCharacterId
+	end
+	pendingRiftPlayers[player] = nil
+	zeroRunItemStats(st)
+	local diff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
+	st.ExtraLives = math.max(0, diff.StartingLives - 1)
+	ShopNpcService.ClearPlayer(player)
+
+	ensureNarutoStage()
+	NarutoStage.ApplyLighting()
+	HeroRuntime.Start(player, st.CharacterId)
+	HeroRuntime.EnsureMinLevel(player, ZabuzaConfig.DirectChallengeHeroLevel)
+	applyPlayerCharacterStats(player, true)
+	BlackCloverArena.Deactivate()
+	teleportPlayer(player, getActiveZoneEntryPos(ZabuzaConfig.Room))
+
+	if not runState.Active then
+		startRound(ZabuzaConfig.Room, ZabuzaConfig.Model)
 	else
 		pushState(player)
 	end

@@ -91,10 +91,11 @@
       "description": "Carrera ninja estilo Naruto con inclinación frontal aerodinámica, ambos brazos proyectados hacia atrás y zancada aérea ágil.",
       "loopError": 0.0,
       "footZRange": [
-        -0.0,
-        0.73924
+        0.0,
+        0.54704
       ],
       "file": "Animaciones/Run_Ninja.fbx"
     }
-  }
+  },
+  "motionReviewPromoted": true
 }
