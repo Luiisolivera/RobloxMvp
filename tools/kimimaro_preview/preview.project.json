@@ -27,6 +27,7 @@
           "$className": "Folder",
           "KimimaroLayout": { "$path": "../../src/server/Maps/Kimimaro/KimimaroLayout.luau" },
           "KimimaroProps": { "$path": "../../src/server/Maps/Kimimaro/KimimaroProps.luau" },
+          "KimimaroHazards": { "$path": "../../src/server/Maps/Kimimaro/KimimaroHazards.luau" },
           "KimimaroStage": { "$path": "../../src/server/Maps/Kimimaro/KimimaroStage.luau" }
         }
       }

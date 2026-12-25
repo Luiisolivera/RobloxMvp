@@ -7,6 +7,7 @@ Roguelike cooperativo de acción isométrico 2.5D en Roblox (hasta **4 jugadores
 - **[docs/GDD.md](./docs/GDD.md)** — Diseño de juego: 10 rondas, 3 universos, 10 personajes iniciales, ítems anime, economía y Gacha.
 - **[docs/TEAM_WORKFLOW.md](./docs/TEAM_WORKFLOW.md)** — **División de roles para las 4 personas**, flujo con GitHub, Rojo, Team Create y MCP de Roblox Studio.
 - **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)** — Arquitectura Cliente/Servidor/Shared, red y protección de assets 3D (`ReplicatedStorage.Assets`).
+- **[docs/OPTIMIZACION_MAPAS.md](./docs/OPTIMIZACION_MAPAS.md)** — Guía y checklist de optimización, streaming, trampas y calidad visual para mapas de minijefes y jefes.
 
 ## Estructura Rápida
 - `src/shared/` — Tipos estrictos (`Types.luau`), registro de assets (`AssetRegistry.luau`), `Config.luau` y catálogos (`Definitions/`).

@@ -12,6 +12,7 @@
 --   - `StyleSheet` con tokens de diseño (`StyleRule`, `StyleDerive`, `StyleLink`) y `GuiButton.Activated`.
 -- Propietario: Rol 4 (UI, Cámara, VFX, Animación y Audio) en coordinación con Rol 2.
 
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -61,6 +62,7 @@ export type UICallbacks = {
 	OnSelectCharacter: (characterId: string) -> (),
 	OnSelectSkin: ((skinId: string) -> ())?,
 	OnSelectUniverse: ((universeId: string) -> ())?,
+	OnSwitchArcStage: ((stageId: string, goToBoss: boolean) -> ())?,
 	OnCycleVision: (() -> string)?,
 	OnToggleSprint: () -> boolean,
 }
@@ -355,6 +357,291 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	screenGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	attachDesignStyleSheet(screenGui)
 
+	-- Pantalla de carga temática de Naruto (ScreenGui aparte para cubrir toda la pantalla incl. topbar)
+	local loadingGui = Instance.new("ScreenGui")
+	loadingGui.Name = "NarutoLoadingOverlay"
+	loadingGui.ResetOnSpawn = false
+	loadingGui.IgnoreGuiInset = true
+	loadingGui.DisplayOrder = 100
+	loadingGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	loadingGui.Enabled = false
+
+	local loadingRoot = Instance.new("Frame")
+	loadingRoot.Name = "Backdrop"
+	loadingRoot.Size = UDim2.fromScale(1, 1)
+	loadingRoot.BackgroundColor3 = Color3.fromRGB(14, 10, 22)
+	loadingRoot.BackgroundTransparency = 1
+	loadingRoot.BorderSizePixel = 0
+	loadingRoot.Active = true
+	loadingRoot.Parent = loadingGui
+
+	local bgGrad = Instance.new("UIGradient")
+	bgGrad.Rotation = 90
+	bgGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 14, 34)),
+		ColorSequenceKeypoint.new(0.55, Color3.fromRGB(14, 10, 22)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(36, 16, 14)),
+	})
+	bgGrad.Parent = loadingRoot
+
+	local topBand = Instance.new("Frame")
+	topBand.Name = "TopChakraBand"
+	topBand.Size = UDim2.new(1, 0, 0, 4)
+	topBand.BackgroundColor3 = Color3.fromRGB(255, 140, 42)
+	topBand.BackgroundTransparency = 1
+	topBand.BorderSizePixel = 0
+	topBand.Parent = loadingRoot
+
+	local bottomBand = Instance.new("Frame")
+	bottomBand.Name = "BottomChakraBand"
+	bottomBand.AnchorPoint = Vector2.new(0, 1)
+	bottomBand.Position = UDim2.fromScale(0, 1)
+	bottomBand.Size = UDim2.new(1, 0, 0, 4)
+	bottomBand.BackgroundColor3 = Color3.fromRGB(255, 140, 42)
+	bottomBand.BackgroundTransparency = 1
+	bottomBand.BorderSizePixel = 0
+	bottomBand.Parent = loadingRoot
+
+	local loadingCard = Instance.new("Frame")
+	loadingCard.Name = "CenterPanel"
+	loadingCard.AnchorPoint = Vector2.new(0.5, 0.5)
+	loadingCard.Position = UDim2.fromScale(0.5, 0.5)
+	loadingCard.Size = UDim2.new(0.84, 0, 0, 270)
+	loadingCard.BackgroundColor3 = Color3.fromRGB(20, 15, 28)
+	loadingCard.BackgroundTransparency = 1
+	loadingCard.BorderSizePixel = 0
+	loadingCard.Parent = loadingRoot
+	addCorner(loadingCard, 18)
+	addSizeConstraint(loadingCard, 280, 240, 620, 290)
+	local loadingCardStroke = addStroke(loadingCard, Color3.fromRGB(255, 154, 54), 2, 1)
+
+	-- Emblema giratorio estilo chakra / shuriken construido con UI nativa
+	local emblemWrap = Instance.new("Frame")
+	emblemWrap.Name = "ChakraEmblem"
+	emblemWrap.AnchorPoint = Vector2.new(0.5, 0)
+	emblemWrap.Position = UDim2.new(0.5, 0, 0, 22)
+	emblemWrap.Size = UDim2.fromOffset(64, 64)
+	emblemWrap.BackgroundTransparency = 1
+	emblemWrap.Parent = loadingCard
+
+	local emblemRing = Instance.new("Frame")
+	emblemRing.Name = "OuterRing"
+	emblemRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	emblemRing.Position = UDim2.fromScale(0.5, 0.5)
+	emblemRing.Size = UDim2.fromOffset(58, 58)
+	emblemRing.BackgroundColor3 = Color3.fromRGB(255, 138, 42)
+	emblemRing.BackgroundTransparency = 1
+	emblemRing.Parent = emblemWrap
+	addCorner(emblemRing, 0, 0.5)
+	local emblemRingStroke = addStroke(emblemRing, Color3.fromRGB(255, 168, 66), 3, 1)
+
+	local bladeA = Instance.new("Frame")
+	bladeA.AnchorPoint = Vector2.new(0.5, 0.5)
+	bladeA.Position = UDim2.fromScale(0.5, 0.5)
+	bladeA.Size = UDim2.fromOffset(42, 10)
+	bladeA.BackgroundColor3 = Color3.fromRGB(255, 198, 86)
+	bladeA.BackgroundTransparency = 1
+	bladeA.BorderSizePixel = 0
+	bladeA.Parent = emblemWrap
+	addCorner(bladeA, 4)
+
+	local bladeB = Instance.new("Frame")
+	bladeB.AnchorPoint = Vector2.new(0.5, 0.5)
+	bladeB.Position = UDim2.fromScale(0.5, 0.5)
+	bladeB.Size = UDim2.fromOffset(10, 42)
+	bladeB.BackgroundColor3 = Color3.fromRGB(255, 198, 86)
+	bladeB.BackgroundTransparency = 1
+	bladeB.BorderSizePixel = 0
+	bladeB.Parent = emblemWrap
+	addCorner(bladeB, 4)
+
+	local emblemCore = Instance.new("Frame")
+	emblemCore.AnchorPoint = Vector2.new(0.5, 0.5)
+	emblemCore.Position = UDim2.fromScale(0.5, 0.5)
+	emblemCore.Size = UDim2.fromOffset(14, 14)
+	emblemCore.BackgroundColor3 = Color3.fromRGB(24, 18, 34)
+	emblemCore.BackgroundTransparency = 1
+	emblemCore.BorderSizePixel = 0
+	emblemCore.Parent = emblemWrap
+	addCorner(emblemCore, 0, 0.5)
+	local emblemCoreStroke = addStroke(emblemCore, Color3.fromRGB(255, 226, 132), 2, 1)
+
+	local loadingBadge = Instance.new("TextLabel")
+	loadingBadge.Name = "ArcBadge"
+	loadingBadge.AnchorPoint = Vector2.new(0.5, 0)
+	loadingBadge.Position = UDim2.new(0.5, 0, 0, 96)
+	loadingBadge.Size = UDim2.new(0.9, 0, 0, 20)
+	loadingBadge.BackgroundTransparency = 1
+	loadingBadge.Font = Enum.Font.GothamBold
+	loadingBadge.TextSize = 13
+	loadingBadge.TextColor3 = Color3.fromRGB(255, 178, 76)
+	loadingBadge.TextTransparency = 1
+	loadingBadge.Text = "ARCO NINJA  ·  SALVANDO DIMENSIONES"
+	loadingBadge.Parent = loadingCard
+
+	local loadingTitle = Instance.new("TextLabel")
+	loadingTitle.Name = "DestinationTitle"
+	loadingTitle.AnchorPoint = Vector2.new(0.5, 0)
+	loadingTitle.Position = UDim2.new(0.5, 0, 0, 118)
+	loadingTitle.Size = UDim2.new(0.92, 0, 0, 38)
+	loadingTitle.BackgroundTransparency = 1
+	loadingTitle.Font = Enum.Font.GothamBlack
+	loadingTitle.TextSize = 24
+	loadingTitle.TextScaled = true
+	loadingTitle.TextColor3 = Color3.fromRGB(255, 246, 232)
+	loadingTitle.TextTransparency = 1
+	loadingTitle.Text = "Invocando escenario..."
+	loadingTitle.Parent = loadingCard
+	local loadingTitleConstraint = Instance.new("UITextSizeConstraint")
+	loadingTitleConstraint.MaxTextSize = 26
+	loadingTitleConstraint.MinTextSize = 16
+	loadingTitleConstraint.Parent = loadingTitle
+
+	local loadingSubtitle = Instance.new("TextLabel")
+	loadingSubtitle.Name = "Subtitle"
+	loadingSubtitle.AnchorPoint = Vector2.new(0.5, 0)
+	loadingSubtitle.Position = UDim2.new(0.5, 0, 0, 160)
+	loadingSubtitle.Size = UDim2.new(0.88, 0, 0, 22)
+	loadingSubtitle.BackgroundTransparency = 1
+	loadingSubtitle.Font = Enum.Font.GothamMedium
+	loadingSubtitle.TextSize = 14
+	loadingSubtitle.TextColor3 = Color3.fromRGB(205, 198, 224)
+	loadingSubtitle.TextTransparency = 1
+	loadingSubtitle.Text = "Concentrando chakra y cargando terreno..."
+	loadingSubtitle.Parent = loadingCard
+
+	local barTrack = Instance.new("Frame")
+	barTrack.Name = "ChakraBarTrack"
+	barTrack.AnchorPoint = Vector2.new(0.5, 0)
+	barTrack.Position = UDim2.new(0.5, 0, 0, 194)
+	barTrack.Size = UDim2.new(0.76, 0, 0, 10)
+	barTrack.BackgroundColor3 = Color3.fromRGB(40, 32, 54)
+	barTrack.BackgroundTransparency = 1
+	barTrack.BorderSizePixel = 0
+	barTrack.ClipsDescendants = true
+	barTrack.Parent = loadingCard
+	addCorner(barTrack, 5)
+
+	local barSweep = Instance.new("Frame")
+	barSweep.Name = "ChakraBarSweep"
+	barSweep.Size = UDim2.new(0.38, 0, 1, 0)
+	barSweep.Position = UDim2.fromScale(-0.38, 0)
+	barSweep.BackgroundColor3 = Color3.fromRGB(255, 148, 46)
+	barSweep.BackgroundTransparency = 1
+	barSweep.BorderSizePixel = 0
+	barSweep.Parent = barTrack
+	addCorner(barSweep, 5)
+	local barGrad = Instance.new("UIGradient")
+	barGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(232, 68, 42)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 196, 68)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 128, 38)),
+	})
+	barGrad.Parent = barSweep
+
+	local NARUTO_TIPS = {
+		"Consejo ninja: Los portales permanecen sellados hasta derrotar al guardián.",
+		"Sellos de invocación alineados — esperando terreno y colisiones del mapa.",
+		"Consejo ninja: Alterna tus habilidades y el dash para mantener el ritmo del combate.",
+		"Concentrando chakra... invocando escenario y sellos dimensionales.",
+	}
+
+	local loadingTip = Instance.new("TextLabel")
+	loadingTip.Name = "Tip"
+	loadingTip.AnchorPoint = Vector2.new(0.5, 0)
+	loadingTip.Position = UDim2.new(0.5, 0, 0, 218)
+	loadingTip.Size = UDim2.new(0.88, 0, 0, 34)
+	loadingTip.BackgroundTransparency = 1
+	loadingTip.Font = Enum.Font.Gotham
+	loadingTip.TextSize = 12
+	loadingTip.TextWrapped = true
+	loadingTip.TextColor3 = Color3.fromRGB(182, 174, 198)
+	loadingTip.TextTransparency = 1
+	loadingTip.Text = NARUTO_TIPS[1]
+	loadingTip.Parent = loadingCard
+
+	local loadingActive = false
+	local loadingToken = 0
+	local loadingTipIdx = 1
+
+	local function setLoadingOverlayState(active: boolean, title: string?, subtitle: string?)
+		loadingToken += 1
+		local myToken = loadingToken
+		loadingActive = active
+
+		local info = TweenInfo.new(if active then 0.18 else 0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		if active then
+			loadingTitle.Text = if title and title ~= "" then title else "Invocando escenario..."
+			loadingSubtitle.Text = if subtitle and subtitle ~= "" then subtitle else "Concentrando chakra y cargando terreno..."
+			loadingTipIdx = (loadingTipIdx % #NARUTO_TIPS) + 1
+			loadingTip.Text = NARUTO_TIPS[loadingTipIdx]
+			loadingGui.Enabled = true
+		end
+
+		local tBg = if active then 0 else 1
+		local tCard = if active then 0.14 else 1
+		local tSolid = if active then 0 else 1
+
+		if not active then
+			task.spawn(function()
+				-- Esperar a que terminen de descargarse texturas, skybox e iluminación antes de desvanecer
+				local deadline = os.clock() + 2.5
+				while ContentProvider.RequestQueueSize > 0 and os.clock() < deadline do
+					if loadingToken ~= myToken or loadingActive then
+						return
+					end
+					task.wait(0.08)
+				end
+				task.wait(0.35)
+				if loadingToken ~= myToken or loadingActive then
+					return
+				end
+				local fadeOut = TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+				TweenService:Create(loadingRoot, fadeOut, { BackgroundTransparency = 1 }):Play()
+				TweenService:Create(topBand, fadeOut, { BackgroundTransparency = 1 }):Play()
+				TweenService:Create(bottomBand, fadeOut, { BackgroundTransparency = 1 }):Play()
+				TweenService:Create(loadingCard, fadeOut, { BackgroundTransparency = 1 }):Play()
+				TweenService:Create(loadingCardStroke, fadeOut, { Transparency = 1 }):Play()
+				TweenService:Create(emblemRing, fadeOut, { BackgroundTransparency = 1 }):Play()
+				TweenService:Create(emblemRingStroke, fadeOut, { Transparency = 1 }):Play()
+				TweenService:Create(bladeA, fadeOut, { BackgroundTransparency = 1 }):Play()
+				TweenService:Create(bladeB, fadeOut, { BackgroundTransparency = 1 }):Play()
+				TweenService:Create(emblemCore, fadeOut, { BackgroundTransparency = 1 }):Play()
+				TweenService:Create(emblemCoreStroke, fadeOut, { Transparency = 1 }):Play()
+				TweenService:Create(loadingBadge, fadeOut, { TextTransparency = 1 }):Play()
+				TweenService:Create(loadingTitle, fadeOut, { TextTransparency = 1 }):Play()
+				TweenService:Create(loadingSubtitle, fadeOut, { TextTransparency = 1 }):Play()
+				TweenService:Create(barTrack, fadeOut, { BackgroundTransparency = 1 }):Play()
+				TweenService:Create(barSweep, fadeOut, { BackgroundTransparency = 1 }):Play()
+				TweenService:Create(loadingTip, fadeOut, { TextTransparency = 1 }):Play()
+				task.delay(0.48, function()
+					if loadingToken == myToken and not loadingActive then
+						loadingGui.Enabled = false
+					end
+				end)
+			end)
+			return
+		end
+
+		TweenService:Create(loadingRoot, info, { BackgroundTransparency = tBg }):Play()
+		TweenService:Create(topBand, info, { BackgroundTransparency = tSolid }):Play()
+		TweenService:Create(bottomBand, info, { BackgroundTransparency = tSolid }):Play()
+		TweenService:Create(loadingCard, info, { BackgroundTransparency = tCard }):Play()
+		TweenService:Create(loadingCardStroke, info, { Transparency = if active then 0.25 else 1 }):Play()
+		TweenService:Create(emblemRing, info, { BackgroundTransparency = if active then 0.85 else 1 }):Play()
+		TweenService:Create(emblemRingStroke, info, { Transparency = tSolid }):Play()
+		TweenService:Create(bladeA, info, { BackgroundTransparency = tSolid }):Play()
+		TweenService:Create(bladeB, info, { BackgroundTransparency = tSolid }):Play()
+		TweenService:Create(emblemCore, info, { BackgroundTransparency = tSolid }):Play()
+		TweenService:Create(emblemCoreStroke, info, { Transparency = tSolid }):Play()
+		TweenService:Create(loadingBadge, info, { TextTransparency = tSolid }):Play()
+		TweenService:Create(loadingTitle, info, { TextTransparency = tSolid }):Play()
+		TweenService:Create(loadingSubtitle, info, { TextTransparency = tSolid }):Play()
+		TweenService:Create(barTrack, info, { BackgroundTransparency = if active then 0.2 else 1 }):Play()
+		TweenService:Create(barSweep, info, { BackgroundTransparency = tSolid }):Play()
+		TweenService:Create(loadingTip, info, { TextTransparency = tSolid }):Play()
+	end
+
 	-- Contenedor interior con margen uniforme para que nada toque los bordes seguros
 	local safeRoot = Instance.new("Frame")
 	safeRoot.Name = "SafeViewportRoot"
@@ -586,6 +873,171 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	local function setSprinting(enabled: boolean)
 		sprintBtn.Text = if enabled then "Caminar" else "Correr"
 		sprintBtn.BackgroundColor3 = if enabled then Color3.fromRGB(39, 90, 117) else T.CardBackground
+	end
+
+	-- [Provisional] Botón y panel desplegable para cambiar entre mapas de minijefes/jefes (Config.Debug.EnableStageSwitcher)
+	local mapSwitchBtn = Instance.new("TextButton")
+	mapSwitchBtn.Name = "ProvisionalMapSwitchBtn"
+	mapSwitchBtn.LayoutOrder = 5
+	mapSwitchBtn.Size = UDim2.fromOffset(178, 32)
+	mapSwitchBtn.BackgroundColor3 = Color3.fromRGB(48, 38, 66)
+	mapSwitchBtn.BackgroundTransparency = 0.12
+	mapSwitchBtn.BorderSizePixel = 0
+	mapSwitchBtn.Text = "Mapas (Temp)"
+	mapSwitchBtn.TextColor3 = Color3.fromRGB(255, 224, 148)
+	mapSwitchBtn.Font = Enum.Font.GothamBold
+	mapSwitchBtn.TextSize = 12
+	mapSwitchBtn.Visible = Config.Debug.EnableStageSwitcher == true
+	mapSwitchBtn.Selectable = true
+	mapSwitchBtn.Parent = rightCluster
+	mapSwitchBtn:AddTag("HudInteractive")
+	addCorner(mapSwitchBtn, 8)
+	addStroke(mapSwitchBtn, T.UpgradeGold, 1, 0.45)
+	local mapSwitchBtnScale = Instance.new("UIScale")
+	mapSwitchBtnScale.Parent = mapSwitchBtn
+
+	local stageSwitchFrame = Instance.new("Frame")
+	stageSwitchFrame.Name = "ProvisionalStageSwitchModal"
+	stageSwitchFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	stageSwitchFrame.Position = UDim2.fromScale(0.5, 0.5)
+	stageSwitchFrame.Size = UDim2.new(0.86, 0, 0.72, 0)
+	stageSwitchFrame.BackgroundColor3 = T.PanelBackground
+	stageSwitchFrame.BackgroundTransparency = 0.04
+	stageSwitchFrame.BorderSizePixel = 0
+	stageSwitchFrame.Visible = false
+	stageSwitchFrame.ZIndex = 30
+	stageSwitchFrame.Parent = safeRoot
+	addCorner(stageSwitchFrame, 12)
+	addStroke(stageSwitchFrame, T.UpgradeGold, 2, 0.25)
+	addSizeConstraint(stageSwitchFrame, 260, 260, 420, 480)
+
+	local switchHeader = Instance.new("TextLabel")
+	switchHeader.Size = UDim2.new(1, -56, 0, 32)
+	switchHeader.Position = UDim2.fromOffset(14, 10)
+	switchHeader.BackgroundTransparency = 1
+	switchHeader.Text = "Selector provisional · Minijefes / Jefes"
+	switchHeader.TextColor3 = T.UpgradeGold
+	switchHeader.Font = Enum.Font.GothamBold
+	switchHeader.TextSize = 14
+	switchHeader.TextXAlignment = Enum.TextXAlignment.Left
+	switchHeader.TextTruncate = Enum.TextTruncate.AtEnd
+	switchHeader.ZIndex = 31
+	switchHeader.Parent = stageSwitchFrame
+
+	local closeSwitchBtn = Instance.new("TextButton")
+	closeSwitchBtn.Name = "CloseMapSwitchBtn"
+	closeSwitchBtn.AnchorPoint = Vector2.new(1, 0)
+	closeSwitchBtn.Position = UDim2.new(1, -10, 0, 10)
+	closeSwitchBtn.Size = UDim2.fromOffset(30, 30)
+	closeSwitchBtn.BackgroundColor3 = T.CardBackground
+	closeSwitchBtn.BorderSizePixel = 0
+	closeSwitchBtn.Text = "✕"
+	closeSwitchBtn.TextColor3 = Color3.new(1, 1, 1)
+	closeSwitchBtn.Font = Enum.Font.GothamBold
+	closeSwitchBtn.TextSize = 14
+	closeSwitchBtn.ZIndex = 32
+	closeSwitchBtn.Parent = stageSwitchFrame
+	addCorner(closeSwitchBtn, 7)
+
+	local switchGoToBoss = false
+	local switchModeBtn = Instance.new("TextButton")
+	switchModeBtn.Name = "MapSwitchModeToggle"
+	switchModeBtn.Position = UDim2.fromOffset(14, 48)
+	switchModeBtn.Size = UDim2.new(1, -28, 0, 32)
+	switchModeBtn.BackgroundColor3 = Color3.fromRGB(46, 66, 92)
+	switchModeBtn.BorderSizePixel = 0
+	switchModeBtn.Text = "Destino: Inicio (Cámara 1)  ·  pulsa para Sala Jefe"
+	switchModeBtn.TextColor3 = Color3.fromRGB(235, 244, 255)
+	switchModeBtn.Font = Enum.Font.GothamBold
+	switchModeBtn.TextSize = 11
+	switchModeBtn.ZIndex = 31
+	switchModeBtn.Parent = stageSwitchFrame
+	addCorner(switchModeBtn, 7)
+	addStroke(switchModeBtn, T.AccentBlue, 1, 0.4)
+
+	local switchListScroll = Instance.new("ScrollingFrame")
+	switchListScroll.Name = "StageList"
+	switchListScroll.Position = UDim2.fromOffset(14, 88)
+	switchListScroll.Size = UDim2.new(1, -28, 1, -102)
+	switchListScroll.BackgroundTransparency = 1
+	switchListScroll.BorderSizePixel = 0
+	switchListScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	switchListScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	switchListScroll.ScrollBarThickness = 5
+	switchListScroll.ZIndex = 31
+	switchListScroll.Parent = stageSwitchFrame
+
+	local switchListLayout = Instance.new("UIListLayout")
+	switchListLayout.Padding = UDim.new(0, 6)
+	switchListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	switchListLayout.Parent = switchListScroll
+
+	local currentArcStageId = ""
+	local builtArcStageKey = ""
+	local arcStageBtns: { [string]: TextButton } = {}
+
+	local function refreshSwitchModeLabel()
+		if switchGoToBoss then
+			switchModeBtn.Text = "Destino: Sala Jefe / Minijefe  ·  pulsa para Inicio"
+			switchModeBtn.BackgroundColor3 = Color3.fromRGB(116, 62, 46)
+		else
+			switchModeBtn.Text = "Destino: Inicio (Cámara 1)  ·  pulsa para Sala Jefe"
+			switchModeBtn.BackgroundColor3 = Color3.fromRGB(46, 66, 92)
+		end
+	end
+
+	switchModeBtn.Activated:Connect(function()
+		switchGoToBoss = not switchGoToBoss
+		refreshSwitchModeLabel()
+	end)
+
+	mapSwitchBtn.Activated:Connect(function()
+		pulseScale(mapSwitchBtnScale)
+		stageSwitchFrame.Visible = not stageSwitchFrame.Visible
+	end)
+
+	closeSwitchBtn.Activated:Connect(function()
+		stageSwitchFrame.Visible = false
+	end)
+
+	local function rebuildArcStageButtons(stages: { { Id: string, Order: number, DisplayName: string, BossLabel: string, BossKind: string } })
+		for _, child in ipairs(switchListScroll:GetChildren()) do
+			if child:IsA("TextButton") then
+				child:Destroy()
+			end
+		end
+		arcStageBtns = {}
+
+		for idx, stDef in ipairs(stages) do
+			local kindTag = if stDef.BossKind == "Boss" then "Jefe" else "Minijefe"
+			local btn = Instance.new("TextButton")
+			btn.Name = "SwitchStage_" .. stDef.Id
+			btn.LayoutOrder = idx
+			btn.Size = UDim2.new(1, -6, 0, 38)
+			btn.BackgroundColor3 = T.CardBackground
+			btn.BorderSizePixel = 0
+			btn.Text = string.format("%d. %s (%s)", stDef.Order, stDef.DisplayName, kindTag)
+			btn.TextColor3 = Color3.fromRGB(244, 246, 255)
+			btn.Font = Enum.Font.GothamBold
+			btn.TextSize = 12
+			btn.TextXAlignment = Enum.TextXAlignment.Left
+			btn.TextTruncate = Enum.TextTruncate.AtEnd
+			btn.ZIndex = 32
+			btn.Parent = switchListScroll
+			addCorner(btn, 8)
+			local pad = Instance.new("UIPadding")
+			pad.PaddingLeft = UDim.new(0, 10)
+			pad.PaddingRight = UDim.new(0, 8)
+			pad.Parent = btn
+
+			btn.Activated:Connect(function()
+				stageSwitchFrame.Visible = false
+				if callbacks.OnSwitchArcStage then
+					callbacks.OnSwitchArcStage(stDef.Id, switchGoToBoss)
+				end
+			end)
+			arcStageBtns[stDef.Id] = btn
+		end
 	end
 
 	--------------------------------------------------------------------
@@ -2165,6 +2617,8 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			fragLabel.TextSize = 11
 			visionBtn.Size = UDim2.fromOffset(122, 32)
 			visionBtn.TextSize = 11
+			mapSwitchBtn.Size = UDim2.fromOffset(122, 30)
+			mapSwitchBtn.TextSize = 11
 
 			selectorFrame.Size = UDim2.fromOffset(186, 0)
 			skinSelectorFrame.Size = UDim2.fromOffset(186, 0)
@@ -2183,6 +2637,8 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			fragLabel.TextSize = 12
 			visionBtn.Size = UDim2.fromOffset(178, 34)
 			visionBtn.TextSize = 12
+			mapSwitchBtn.Size = UDim2.fromOffset(178, 32)
+			mapSwitchBtn.TextSize = 12
 
 			selectorFrame.Size = UDim2.fromOffset(214, 0)
 			skinSelectorFrame.Size = UDim2.fromOffset(214, 0)
@@ -2220,7 +2676,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 	local handle: HUDHandle = {
 		IsModalOpen = function(): boolean
-			return shopFrame.Visible or noticeFrame.Visible
+			return shopFrame.Visible or noticeFrame.Visible or stageSwitchFrame.Visible
 		end,
 
 		IsHoldingMobileAttack = function(): boolean
@@ -2268,6 +2724,25 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 
 			if state.BannerMessage then
 				showBanner(state.BannerMessage)
+			end
+
+			if typeof(state.Loading) == "table" then
+				local ld = state.Loading :: { Active: boolean?, Title: string?, Subtitle: string? }
+				setLoadingOverlayState(ld.Active == true, ld.Title, ld.Subtitle)
+			end
+
+			if Config.Debug.EnableStageSwitcher and typeof(state.ArcStages) == "table" then
+				local stages = state.ArcStages :: { { Id: string, Order: number, DisplayName: string, BossLabel: string, BossKind: string } }
+				local key = tostring(#stages) .. ":" .. tostring(stages[1] and stages[1].Id or "")
+				if builtArcStageKey ~= key then
+					builtArcStageKey = key
+					rebuildArcStageButtons(stages)
+				end
+				currentArcStageId = tostring(state.ArcStageId or "")
+				for sId, btn in pairs(arcStageBtns) do
+					local isCurrent = (currentArcStageId ~= "" and sId == currentArcStageId)
+					btn.BackgroundColor3 = if isCurrent then Color3.fromRGB(54, 96, 68) else T.CardBackground
+				end
 			end
 
 			if state.DefeatNotice then
@@ -2515,6 +2990,13 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 				end
 			end
 
+			if loadingActive then
+				local t = os.clock()
+				emblemWrap.Rotation = (t * 220) % 360
+				local sweep = (t * 0.95) % 1.38
+				barSweep.Position = UDim2.fromScale(sweep - 0.38, 0)
+			end
+
 			minimap.Update(localRoot)
 		end,
 	}
@@ -2522,6 +3004,7 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 	refreshHeroWidgets()
 	-- Parent al final (`roblox-ui`: un único pase de layout, sin parpadeo inicial)
 	screenGui.Parent = playerGui
+	loadingGui.Parent = playerGui
 	return handle
 end
 

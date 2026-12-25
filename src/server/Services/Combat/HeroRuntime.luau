@@ -204,6 +204,36 @@ function HeroRuntime.TryRankUp(player: Player, slot: Types.UpgradableSlot): (boo
 	return true, nil
 end
 
+-- Mejora directamente +1 nivel una habilidad específica (recompensa de puerta roguelike).
+-- Ignora puntos y nivel mínimo requerido, respetando siempre MaxRank.
+-- Devuelve (mejoro, nuevoRango, motivoSiFallo).
+function HeroRuntime.GrantAbilityLevelBonus(player: Player, slot: Types.UpgradableSlot): (boolean, number, string?)
+	local st = states[player]
+	if not st then
+		return false, 0, "No estás en una run"
+	end
+	local ability = AbilityMath.GetAbility(st.CharDef, slot)
+	local current = st.Ranks[slot] or 0
+	local maxRank = AbilityMath.GetMaxRank(ability)
+	if current >= maxRank then
+		return false, current, "Ya está al máximo"
+	end
+	local newRank = current + 1
+	st.Ranks[slot] = newRank
+	notifyChanged(player)
+	return true, newRank, nil
+end
+
+-- Otorga puntos de habilidad extra (respaldo si la habilidad de la puerta ya está al máximo)
+function HeroRuntime.GrantSkillPoint(player: Player, amount: number?)
+	local st = states[player]
+	if not st then
+		return
+	end
+	st.SkillPoints += math.max(1, amount or 1)
+	notifyChanged(player)
+end
+
 function HeroRuntime.IsReady(st: HeroState, key: string): boolean
 	local endsAt = st.CooldownEnds[key]
 	-- Tolerancia de 0.08 s por latencia de red

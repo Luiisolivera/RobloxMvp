@@ -1,7 +1,9 @@
 --!strict
--- Ensayo aislado del escenario de Zabuza en Roblox Studio (sin modificar GameServer).
--- Permite abrir todas las compuertas, saltar entre las 5 cámaras y vencer un muñeco de prueba
--- de Zabuza para verificar que el portal 3D de Hunyuan detrás de él se activa al derrotarlo.
+-- Ensayo aislado del nuevo escenario NO LINEAL de Zabuza en Roblox Studio (sin modificar GameServer).
+-- Permite:
+--   * Recorrer las 7 antesalas eligiendo entre 1, 2 o 3 puertas aleatorias con carteles de habilidad.
+--   * Saltar directamente a cualquiera de los 11 escenarios (6 Combate + 4 Evento vacío + Jefe Zabuza).
+--   * Derrotar al muñeco de prueba de Zabuza para comprobar la activación del portal 3D (01_rift_portal_arch).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,26 +19,46 @@ local ZabuzaStage = require(script.Parent.Maps.Zabuza.ZabuzaStage)
 local remote = ReplicatedStorage:WaitForChild("ZabuzaPreviewAction") :: RemoteEvent
 local origin = Vector3.zero
 
+local currentRound = 1
+local visited: { [string]: boolean } = {}
+local transitioning = false
+local mockBoss: Model? = nil
+
+local SAMPLE_SLOTS: { ZabuzaStage.CandidateSlot } = {
+	{ Slot = "Skill1", Label = "Habilidad 1: Clones de Sombra", SubLabel = "Al pasar esta puerta: +1 Nivel", IsMaxed = false },
+	{ Slot = "Skill2", Label = "Habilidad 2: Rasengan", SubLabel = "Al pasar esta puerta: +1 Nivel", IsMaxed = false },
+	{ Slot = "Passive", Label = "Pasiva: Sustitución", SubLabel = "Al pasar esta puerta: +1 Nivel", IsMaxed = false },
+	{ Slot = "Ultimate", Label = "Definitiva: Modo Kurama", SubLabel = "Al pasar esta puerta: +1 Nivel", IsMaxed = false },
+}
+
 local stage = ZabuzaStage.Build({
 	Origin = origin,
 	ApplyLighting = true,
 	CreateSpawnLocation = true,
 	UseHunyuanMeshes = true,
+	InitialTemplateId = ZabuzaLayout.DEFAULT_START_TEMPLATE_ID,
 })
 
--- Deja abiertas las puertas de las cámaras 1–4 para recorrer libremente el puente en el preview
-for chamberNum = 1, 4 do
-	local zoneId = ZabuzaStage.GetZoneIdForRound(chamberNum)
-	ZabuzaStage.SetZoneGatesLocked(stage, zoneId, false, false, true)
+local function teleportAll(pos: Vector3)
+	for _, p in ipairs(Players:GetPlayers()) do
+		local char = p.Character
+		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+		if root and root:IsA("BasePart") then
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.CFrame = CFrame.new(pos)
+		end
+	end
 end
 
--- Muñeco de prueba de Zabuza sobre el altar circular de la Cámara 5
-local mockBoss: Model? = nil
-
-local function spawnMockZabuza()
+local function destroyMockBoss()
 	if mockBoss and mockBoss.Parent then
 		mockBoss:Destroy()
 	end
+	mockBoss = nil
+end
+
+local function spawnMockZabuza()
+	destroyMockBoss()
 	local bossPos = ZabuzaStage.GetBossSpawn(stage, origin)
 
 	local model = Instance.new("Model")
@@ -71,29 +93,85 @@ local function spawnMockZabuza()
 	model.Parent = workspace
 	mockBoss = model
 
-	-- Conecta la derrota del jefe con la activación del portal 3D detrás de él
 	ZabuzaStage.BindPortalToBoss(stage, model, function(player: Player)
-		remote:FireClient(player, "PortalEntered", "Transición lista hacia el Bosque de Kimimaro")
+		remote:FireClient(player, "Notice", "Transición lista hacia el Bosque de Kimimaro")
 	end)
 end
 
-spawnMockZabuza()
+local loadTemplateAndDoors: (templateId: string, roundNum: number, noticeMsg: string?) -> ()
 
-local function teleport(player: Player, pos: Vector3)
-	local char = player.Character
-	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
-	if root and root:IsA("BasePart") then
-		root.AssemblyLinearVelocity = Vector3.zero
-		root.CFrame = CFrame.new(pos)
+local function wireDoors()
+	for _, h in ipairs(ZabuzaStage.GetDoorTriggers(stage)) do
+		local offer = h.Offer
+		local function onPick(player: Player)
+			if transitioning then
+				return
+			end
+			transitioning = true
+			local nextRound = math.min(currentRound + 1, ZabuzaLayout.BOSS_ROUND)
+			loadTemplateAndDoors(
+				offer.TargetTemplateId,
+				nextRound,
+				string.format("⬆ +1 %s → %s", offer.Title, offer.TargetDisplayName)
+			)
+			task.delay(0.55, function()
+				transitioning = false
+			end)
+		end
+
+		h.Trigger.Touched:Connect(function(hit: BasePart)
+			local p = hit.Parent and Players:GetPlayerFromCharacter(hit.Parent)
+			if p then
+				onPick(p)
+			end
+		end)
+		if h.Prompt then
+			h.Prompt.Triggered:Connect(onPick)
+		end
 	end
 end
 
-remote.OnServerEvent:Connect(function(player: Player, action: unknown, value: unknown)
-	if action == "JumpChamber" and typeof(value) == "number" then
-		local chamber = math.clamp(math.floor(value), 1, ZabuzaLayout.TOTAL_CHAMBERS)
-		local zoneId = ZabuzaStage.GetZoneIdForRound(chamber)
-		ZabuzaStage.ApplyZoneLighting(zoneId)
-		teleport(player, ZabuzaStage.GetZoneEntryPosition(zoneId, origin))
+loadTemplateAndDoors = function(templateId: string, roundNum: number, noticeMsg: string?)
+	currentRound = roundNum
+	visited[templateId] = true
+	destroyMockBoss()
+
+	ZabuzaStage.LoadChamber(stage, templateId, roundNum, true)
+	local def = ZabuzaLayout.Templates[templateId]
+	if def.Category == "Boss" then
+		spawnMockZabuza()
+	else
+		local offers = ZabuzaStage.PickBranchOffers(roundNum, visited, SAMPLE_SLOTS, roundNum >= ZabuzaLayout.TOTAL_ANTECHAMBERS)
+		-- En el preview dejamos las puertas abiertas para explorar libremente
+		ZabuzaStage.SetupBranchDoors(stage, offers, false, true)
+		wireDoors()
+	end
+
+	teleportAll(ZabuzaStage.GetActiveEntryPosition(stage))
+	local msg = noticeMsg or string.format("Antesala %d/%d · %s", math.min(roundNum, 7), ZabuzaLayout.TOTAL_ANTECHAMBERS, def.DisplayName)
+	for _, p in ipairs(Players:GetPlayers()) do
+		remote:FireClient(p, "Notice", msg)
+	end
+end
+
+-- Arranca la primera antesala con sus 1..3 puertas abiertas
+loadTemplateAndDoors(ZabuzaLayout.DEFAULT_START_TEMPLATE_ID, 1, "Preview iniciado — Cruza una puerta o elige un escenario")
+
+remote.OnServerEvent:Connect(function(_player: Player, action: unknown, value: unknown)
+	if action == "LoadTemplate" and typeof(value) == "string" and ZabuzaLayout.Templates[value] then
+		local def = ZabuzaLayout.Templates[value]
+		local r = if def.Category == "Boss" then ZabuzaLayout.BOSS_ROUND else math.clamp(currentRound, 1, ZabuzaLayout.TOTAL_ANTECHAMBERS)
+		loadTemplateAndDoors(value, r)
+	elseif action == "RerollDoors" then
+		if ZabuzaStage.GetActiveZoneDef(stage).Category ~= "Boss" then
+			local offers = ZabuzaStage.PickBranchOffers(currentRound, visited, SAMPLE_SLOTS, currentRound >= ZabuzaLayout.TOTAL_ANTECHAMBERS)
+			ZabuzaStage.SetupBranchDoors(stage, offers, false, true)
+			wireDoors()
+			remote:FireClient(_player, "Notice", string.format("Re-tirada: %d puerta(s) generada(s)", #offers))
+		end
+	elseif action == "ResetRun" then
+		visited = {}
+		loadTemplateAndDoors(ZabuzaLayout.PickInitialTemplateId(), 1, "Nueva run aleatoria (Antesala 1/7)")
 	elseif action == "DefeatZabuza" then
 		if mockBoss and mockBoss.Parent then
 			local hum = mockBoss:FindFirstChildOfClass("Humanoid")
@@ -105,6 +183,10 @@ remote.OnServerEvent:Connect(function(player: Player, action: unknown, value: un
 			ZabuzaStage.SetExitPortalActive(stage, true, false)
 		end
 	elseif action == "ResetBoss" then
-		spawnMockZabuza()
+		if ZabuzaStage.GetActiveZoneDef(stage).Category == "Boss" then
+			spawnMockZabuza()
+		else
+			loadTemplateAndDoors(ZabuzaLayout.BOSS_TEMPLATE_ID, ZabuzaLayout.BOSS_ROUND)
+		end
 	end
 end)

@@ -13,5 +13,6 @@ Al comenzar cada personaje nuevo, recuerda al usuario que disponemos de la skill
 ## Estructura de carpetas y verificación
 
 - Antes de crear archivos nuevos (héroes, enemigos/jefes, mapas, ítems o VFX), consulta y respeta las secciones **3** y **3.1** de `GEMINI.md` para ubicar cada módulo en su carpeta correspondiente (`shared/Configs/`, `server/Enemies/<Nombre>/`, `client/Enemies/<Nombre>/`, `client/Controllers/VFX/Heroes|Enemies/`).
+- Antes de crear o optimizar mapas (minijefes/jefes), revisa `docs/OPTIMIZACION_MAPAS.md` (streaming/pantalla de carga, `SafetyFloor`, presupuesto de piezas/luces, prevención de z-fighting y limpieza de efectos/loops).
 - No montes scripts de `tools/` dentro de `default.project.json` ni de `build_rbxlx.py`.
 - Antes de cerrar cambios en `src/`, ejecuta `python build_rbxlx.py` y verifica que termine sin errores.

@@ -34,6 +34,7 @@ local leavePreviewRemote = remotes:WaitForChild("LeaveDungeonPreview") :: Remote
 local selectCharacterRemote = remotes:WaitForChild("SelectCharacter") :: RemoteEvent
 local selectSkinRemote = remotes:WaitForChild("SelectSkin") :: RemoteEvent
 local selectUniverseRemote = remotes:WaitForChild("SelectUniverse") :: RemoteEvent
+local debugSwitchArcStageRemote = remotes:WaitForChild("DebugSwitchArcStage") :: RemoteEvent
 local stateUpdateRemote = remotes:WaitForChild("GameStateUpdate") :: RemoteEvent
 
 --------------------------------------------------------------------
@@ -183,6 +184,9 @@ hud = UIController.Mount(playerGui, {
 	end,
 	OnSelectUniverse = function(universeId: string)
 		selectUniverseRemote:FireServer(universeId)
+	end,
+	OnSwitchArcStage = function(stageId: string, goToBoss: boolean)
+		debugSwitchArcStageRemote:FireServer(stageId, goToBoss)
 	end,
 	OnCycleVision = function(): string
 		return CameraController.CycleVisionPreset()

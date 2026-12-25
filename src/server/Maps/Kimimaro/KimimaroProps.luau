@@ -1,7 +1,13 @@
 --!strict
--- Fábricas modulares de huesos, flores, árboles, montículos musgosos y el portal 3D hacia Gaara
--- para el escenario de Kimimaro (inspirado en KIMIMARO1.jpg, KIMIMARO2.jpg y KIMIMARO3.jpg).
--- Reutiliza las mallas 3D existentes de Hunyuan en ReplicatedStorage.Assets.NarutoPropMeshes.
+-- Fábricas modulares optimizadas de huesos, vegetación, arquitectura del bosque, puertas con carteles
+-- y el portal 3D hacia Gaara para el escenario de Kimimaro (KIMIMARO1.jpg, KIMIMARO2.jpg y KIMIMARO3.jpg).
+--
+-- Reglas de optimización aplicadas (docs/OPTIMIZACION_MAPAS.md):
+--   * Props decorativos con CastShadow = false, CanQuery = false y CanTouch = false.
+--   * Cero caras coplanares (holguras >= 0.14 studs en senderos, almohadillas y umbrales).
+--   * Consolidación de flores, hierba, enredaderas, costillas y fémures para bajo conteo de piezas.
+--   * Presupuesto estricto de luces: máximo 1 PointLight por puerta y 0 en caminos conectores.
+--   * Sin animales ni emisores ambientales continuos (polen/hojas/niebla eliminados).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local KimimaroLayout = require(script.Parent:WaitForChild("KimimaroLayout"))
@@ -14,12 +20,15 @@ export type PortalOptions = {
 	ArchHeight: number?,
 }
 
-export type SealGateOptions = {
+export type AbilityDoorOptions = {
+	DoorIndex: number,
 	OpeningWidth: number?,
-	WallLength: number?,
 	Style: KimimaroLayout.GateStyle?,
-	Label: string?,
-	SubLabel: string?,
+	UpgradeSlot: string?,
+	Title: string,
+	SubTitle: string?,
+	DestinationLabel: string?,
+	AccentColor: Color3?,
 	Locked: boolean?,
 }
 
@@ -46,9 +55,7 @@ local function markDecorative(part: BasePart, castShadow: boolean?)
 	part.CanCollide = false
 	part.CanTouch = false
 	part.CanQuery = false
-	if castShadow ~= nil then
-		part.CastShadow = castShadow
-	end
+	part.CastShadow = (castShadow == true)
 end
 
 local function finalizeModel(name: string, parts: { Instance }, pivotCf: CFrame): Model
@@ -61,8 +68,7 @@ local function finalizeModel(name: string, parts: { Instance }, pivotCf: CFrame)
 	return model
 end
 
--- Compensación de escala visual para los meshes PBR de NarutoPropMeshes.rbxmx cuya malla visible
--- ocupa una fracción interna del bounding box importado (medido en Studio).
+-- Compensación de escala visual para los meshes PBR de NarutoPropMeshes.rbxmx calibrados en Studio
 local MESH_VISUAL_FIX: { [string]: { ScaleMult: number, SinkRatio: number } } = {
 	["01_rift_portal_arch"] = { ScaleMult = 8.5, SinkRatio = 0.44 },
 	["03_next_round_portal_pedestal"] = { ScaleMult = 6.5, SinkRatio = 0.42 },
@@ -80,12 +86,16 @@ local MESH_VISUAL_FIX: { [string]: { ScaleMult: number, SinkRatio: number } } = 
 }
 
 -- Clona y escala una malla 3D existente de ReplicatedStorage.Assets.NarutoPropMeshes (Hunyuan).
+-- IMPORTANTE: estas mallas usan MESH_VISUAL_FIX (ScaleMult 2.8x–8.5x) porque su bounding box importado
+-- es mucho mayor que la geometría visible; por ello sus MeshParts SIEMPRE van con CanCollide = false
+-- para evitar hitboxes fantasma invisibles gigantes.
 function KimimaroProps.PropMesh(
 	templateName: string,
 	targetCf: CFrame,
 	targetHeight: number,
 	targetMaxWidth: number?,
-	collidable: boolean?
+	_collidable: boolean?,
+	castShadow: boolean?
 ): Model?
 	if not KimimaroLayout.USE_HUNYUAN_MESHES then
 		return nil
@@ -102,12 +112,14 @@ function KimimaroProps.PropMesh(
 	local sinkRatio = if fix then fix.SinkRatio else 0
 
 	local clone = template:Clone()
+	local allowShadow = (castShadow == true)
 	for _, desc in ipairs(clone:GetDescendants()) do
 		if desc:IsA("BasePart") then
 			desc.Anchored = true
-			desc.CanCollide = (collidable == true)
+			desc.CanCollide = false
 			desc.CanTouch = false
 			desc.CanQuery = false
+			desc.CastShadow = allowShadow
 		end
 	end
 
@@ -127,39 +139,45 @@ function KimimaroProps.PropMesh(
 	return clone
 end
 
--- Espina ósea curva segmentada brotando del suelo musgoso (KIMIMARO1.jpg)
-function KimimaroProps.BoneSpire(cf: CFrame, height: number?, leanDeg: number?, baseWidth: number?): Model
+-- Espina ósea curva segmentada brotando del suelo musgoso (consolidada: 3 tramos + punta)
+function KimimaroProps.BoneSpire(
+	cf: CFrame,
+	height: number?,
+	leanDeg: number?,
+	baseWidth: number?,
+	castShadow: boolean?
+): Model
 	local h = height or 22
 	local lean = leanDeg or 12
 	local bw = baseWidth or 3.6
+	local shadow = (castShadow == true)
 	local parts: { Instance } = {}
 
-	local segCount = 4
+	local segCount = 3
 	local curCf = cf * CFrame.Angles(0, 0, math.rad(lean * 0.35))
-	local segH = h / segCount
+	local segH = h / (segCount + 0.5)
 	for i = 1, segCount do
 		local t = (i - 1) / segCount
-		local w = bw * (1 - t * 0.68)
-		local seg = makePart("Part", Vector3.new(w, segH * 1.12, w * 0.92), curCf * CFrame.new(0, segH * 0.5, 0), {
+		local w = bw * (1 - t * 0.62)
+		local seg = makePart("Part", Vector3.new(w, segH * 1.12, w * 0.90), curCf * CFrame.new(0, segH * 0.5, 0), {
 			Name = "BoneSeg_" .. tostring(i),
 			Material = Enum.Material.SmoothPlastic,
 			Color = if i % 2 == 0 then Palette.BoneMid else Palette.BoneIvory,
-			CanCollide = (i == 1),
+			CanCollide = (i == 1 and shadow),
+			CanTouch = false,
+			CanQuery = false,
+			CastShadow = shadow,
 		})
-		if i > 1 then
-			markDecorative(seg, true)
-		end
 		table.insert(parts, seg)
-		curCf = curCf * CFrame.new(0, segH * 0.94, 0) * CFrame.Angles(0, 0, math.rad(lean * 0.38))
+		curCf = curCf * CFrame.new(0, segH * 0.94, 0) * CFrame.Angles(0, 0, math.rad(lean * 0.42))
 	end
 
-	-- Punta afilada gruesa al estilo anime cel-shaded
-	local tip = makePart("WedgePart", Vector3.new(bw * 0.36, segH * 1.2, bw * 0.36), curCf * CFrame.new(0, segH * 0.45, 0), {
+	local tip = makePart("WedgePart", Vector3.new(bw * 0.42, segH * 1.25, bw * 0.42), curCf * CFrame.new(0, segH * 0.42, 0), {
 		Name = "BoneTip",
 		Material = Enum.Material.SmoothPlastic,
 		Color = Palette.BoneIvory,
 	})
-	markDecorative(tip, true)
+	markDecorative(tip, shadow)
 	table.insert(parts, tip)
 
 	return finalizeModel("BoneSpire", parts, cf)
@@ -171,26 +189,35 @@ function KimimaroProps.BoneCluster(cf: CFrame, scale: number?, rng: Random?): Mo
 	local r = rng or Random.new(KimimaroLayout.SEED + 11)
 	local parts: { Instance } = {}
 
-	local baseRock = KimimaroProps.PropMesh("52_mossy_rock", cf * CFrame.new(0, -0.4, 0), 4.2 * s, nil, true)
+	local baseRock = KimimaroProps.PropMesh("52_mossy_rock", cf * CFrame.new(0, -0.4, 0), 4.2 * s, nil, false, false)
 	if baseRock then
 		table.insert(parts, baseRock)
 	else
-		local rock = makePart("Part", Vector3.new(8 * s, 3.6 * s, 7 * s), cf * CFrame.new(0, 1.4 * s, 0), {
+		local rock = makePart("Part", Vector3.new(8 * s, 3.4 * s, 7 * s), cf * CFrame.new(0, 1.3 * s, 0), {
 			Name = "MossyBase",
 			Material = Enum.Material.Rock,
 			Color = Palette.MossStone,
+			CanTouch = false,
+			CanQuery = false,
+			CastShadow = false,
 		})
 		table.insert(parts, rock)
 	end
 
 	local spikes = {
-		{ Pos = Vector3.new(0, 0, 0), H = 26 * s, Lean = 14, W = 4.0 * s, Yaw = 0 },
-		{ Pos = Vector3.new(-3.2 * s, 0, 1.4 * s), H = 16 * s, Lean = -18, W = 2.8 * s, Yaw = 24 },
-		{ Pos = Vector3.new(3.0 * s, 0, -1.2 * s), H = 19 * s, Lean = 22, W = 3.1 * s, Yaw = -18 },
+		{ Pos = Vector3.new(0, 0, 0), H = 26 * s, Lean = 14, W = 4.0 * s, Yaw = 0, Shadow = true },
+		{ Pos = Vector3.new(-3.2 * s, 0, 1.4 * s), H = 16 * s, Lean = -18, W = 2.8 * s, Yaw = 24, Shadow = false },
+		{ Pos = Vector3.new(3.0 * s, 0, -1.2 * s), H = 19 * s, Lean = 22, W = 3.1 * s, Yaw = -18, Shadow = false },
 	}
 	for i, sp in ipairs(spikes) do
 		local yaw = sp.Yaw + r:NextNumber(-10, 10)
-		local spire = KimimaroProps.BoneSpire(cf * CFrame.new(sp.Pos) * CFrame.Angles(0, math.rad(yaw), 0), sp.H, sp.Lean, sp.W)
+		local spire = KimimaroProps.BoneSpire(
+			cf * CFrame.new(sp.Pos) * CFrame.Angles(0, math.rad(yaw), 0),
+			sp.H,
+			sp.Lean,
+			sp.W,
+			sp.Shadow
+		)
 		spire.Name = "ClusterSpire_" .. tostring(i)
 		table.insert(parts, spire)
 	end
@@ -198,32 +225,31 @@ function KimimaroProps.BoneCluster(cf: CFrame, scale: number?, rng: Random?): Mo
 	return finalizeModel("BoneCluster", parts, cf)
 end
 
--- Par de costillas óseas gigantes curvándose hacia el centro del corredor (KIMIMARO2.jpg)
+-- Par de costillas óseas gigantes curvándose hacia el centro (KIMIMARO2.jpg — consolidado a 14 piezas)
 function KimimaroProps.RibcageArchPair(cf: CFrame, halfSpan: number, height: number?): Model
 	local h = height or 34
 	local parts: { Instance } = {}
 
 	for _, side in ipairs({ -1, 1 }) do
 		local curCf = cf * CFrame.new(side * halfSpan, 0, 0) * CFrame.Angles(0, 0, side * math.rad(-6))
-		local segs = 5
+		local segs = 4
 		local segLen = h / segs
 		for i = 1, segs do
 			local t = (i - 1) / (segs - 1)
-			local thick = 4.4 - t * 1.4
-			local seg = makePart("Part", Vector3.new(thick, segLen * 1.08, thick * 1.15), curCf * CFrame.new(0, segLen * 0.5, 0), {
+			local thick = 4.5 - t * 1.4
+			local seg = makePart("Part", Vector3.new(thick, segLen * 1.10, thick * 1.15), curCf * CFrame.new(0, segLen * 0.5, 0), {
 				Name = "RibSeg_" .. tostring(side) .. "_" .. tostring(i),
 				Material = Enum.Material.SmoothPlastic,
 				Color = if i % 2 == 0 then Palette.BoneMid else Palette.BoneIvory,
 				CanCollide = (i == 1),
+				CanTouch = false,
+				CanQuery = false,
+				CastShadow = (i <= 2),
 			})
-			if i > 1 then
-				markDecorative(seg, true)
-			end
 			table.insert(parts, seg)
 
-			-- Anillo/articulación ósea sutil entre segmentos (KIMIMARO2.jpg)
 			if i < segs then
-				local joint = makePart("Part", Vector3.new(thick * 1.12, 0.75, thick * 1.24), curCf * CFrame.new(0, segLen, 0), {
+				local joint = makePart("Part", Vector3.new(thick * 1.14, 0.85, thick * 1.26), curCf * CFrame.new(0, segLen, 0), {
 					Name = "RibJoint",
 					Material = Enum.Material.SmoothPlastic,
 					Color = Palette.BoneJoint,
@@ -232,19 +258,20 @@ function KimimaroProps.RibcageArchPair(cf: CFrame, halfSpan: number, height: num
 				table.insert(parts, joint)
 			end
 
-			curCf = curCf * CFrame.new(0, segLen, 0) * CFrame.Angles(0, 0, side * math.rad(13.5))
+			curCf = curCf * CFrame.new(0, segLen, 0) * CFrame.Angles(0, 0, side * math.rad(16.5))
 		end
 	end
 
 	return finalizeModel("RibcageArchPair", parts, cf)
 end
 
--- Pilar monolítico esculpido en hueso (diáfisis cilíndrica entallada, anillos óseos y corona ancha — KIMIMARO2.jpg)
-function KimimaroProps.GiantFemurPillar(cf: CFrame, height: number?): Model
+-- Pilar monolítico esculpido en hueso (KIMIMARO2.jpg — silueta de reloj de arena consolidada a 14 piezas)
+function KimimaroProps.GiantFemurPillar(cf: CFrame, height: number?, castShadow: boolean?): Model
 	local h = height or 56
+	local shadow = (castShadow == true)
 	local parts: { Instance } = {}
 
-	local function addCyl(name: string, segH: number, dia: number, localCf: CFrame, color: Color3, mat: Enum.Material?, collidable: boolean?)
+	local function addCyl(name: string, segH: number, dia: number, localCf: CFrame, color: Color3, collidable: boolean?)
 		local p = makePart(
 			"Part",
 			Vector3.new(segH, dia, dia),
@@ -252,111 +279,84 @@ function KimimaroProps.GiantFemurPillar(cf: CFrame, height: number?): Model
 			{
 				Name = name,
 				Shape = Enum.PartType.Cylinder,
-				Material = mat or Enum.Material.Limestone,
+				Material = Enum.Material.Limestone,
 				Color = color,
 				CanCollide = (collidable == true),
+				CanTouch = false,
+				CanQuery = false,
+				CastShadow = shadow,
 			}
 		)
-		if not collidable then
-			markDecorative(p, true)
-		end
 		table.insert(parts, p)
 	end
 
-	-- Base enterrada con ensanchamiento de raíz ósea y roca musgosa
-	addCyl("PillarFootWide", h * 0.09, 12.6, CFrame.new(0, h * 0.03, 0), Palette.BoneJoint, Enum.Material.Limestone, true)
-	addCyl("PillarFootTaper", h * 0.11, 10.2, CFrame.new(0, h * 0.11, 0), Palette.BoneShade, Enum.Material.Limestone, true)
-
-	-- Contrafuertes óseos radiales en la base para anclarlo al terreno
-	for i = 1, 4 do
-		local ang = math.rad((i - 1) * 90 + 45)
+	-- Base enterrada y 2 contrafuertes laterales de apoyo
+	addCyl("PillarFootWide", h * 0.11, 12.6, CFrame.new(0, h * 0.04, 0), Palette.BoneJoint, shadow)
+	for _, side in ipairs({ -1, 1 }) do
 		local buttress = makePart(
 			"WedgePart",
-			Vector3.new(2.8, h * 0.16, 4.6),
-			cf * CFrame.Angles(0, ang, 0) * CFrame.new(0, h * 0.075, -5.0),
+			Vector3.new(3.2, h * 0.16, 4.8),
+			cf * CFrame.new(side * 4.8, h * 0.08, 0) * CFrame.Angles(0, if side == -1 then math.rad(90) else math.rad(-90), 0),
 			{
-				Name = "BaseButtress_" .. tostring(i),
+				Name = "BaseButtress",
 				Material = Enum.Material.Limestone,
 				Color = Palette.BoneMid,
 			}
 		)
-		markDecorative(buttress, true)
+		markDecorative(buttress, false)
 		table.insert(parts, buttress)
 	end
 
-	-- Fuste cilíndrico entallado (más fino al centro, ensanchado en extremos como un hueso real)
+	-- Fuste cilíndrico entallado (4 secciones + 2 anillos articulares)
 	local shaftSlices = {
-		{ Y = 0.20, H = 0.12, D = 8.4, Col = Palette.BoneMid },
-		{ Y = 0.31, H = 0.12, D = 7.4, Col = Palette.BoneIvory },
-		{ Y = 0.43, H = 0.14, D = 6.7, Col = Palette.BoneIvory },
-		{ Y = 0.56, H = 0.13, D = 7.1, Col = Palette.BoneIvory },
-		{ Y = 0.68, H = 0.12, D = 7.9, Col = Palette.BoneMid },
-		{ Y = 0.78, H = 0.10, D = 9.4, Col = Palette.BoneIvory },
-		{ Y = 0.85, H = 0.08, D = 11.2, Col = Palette.BoneMid },
+		{ Y = 0.21, H = 0.22, D = 9.0, Col = Palette.BoneMid },
+		{ Y = 0.41, H = 0.22, D = 7.0, Col = Palette.BoneIvory },
+		{ Y = 0.62, H = 0.22, D = 7.6, Col = Palette.BoneIvory },
+		{ Y = 0.80, H = 0.16, D = 10.4, Col = Palette.BoneMid },
 	}
 	for idx, s in ipairs(shaftSlices) do
-		addCyl("ShaftSlice_" .. tostring(idx), h * s.H, s.D, CFrame.new(0, h * s.Y, 0), s.Col, Enum.Material.Limestone, idx <= 2)
+		addCyl("ShaftSlice_" .. tostring(idx), h * s.H, s.D, CFrame.new(0, h * s.Y, 0), s.Col, idx == 1 and shadow)
+	end
+	for idx, ratio in ipairs({ 0.30, 0.72 }) do
+		addCyl("JointRing_" .. tostring(idx), 1.5, 8.8, CFrame.new(0, h * ratio, 0), Palette.BoneJoint, false)
 	end
 
-	-- Anillos articulares / vértebras que rompen el cilindro y le dan carácter óseo
-	for idx, ratio in ipairs({ 0.25, 0.49, 0.73 }) do
-		addCyl("JointRing_" .. tostring(idx), 1.35, (if idx == 2 then 7.8 else 9.1), CFrame.new(0, h * ratio, 0), Palette.BoneJoint, Enum.Material.Limestone, false)
-	end
-
-	-- Corona superior ensanchada estilo epífisis tallada (silueta de hueso sin esferas sueltas)
-	local crownBase = h * 0.885
+	-- Corona superior ensanchada estilo epífisis tallada (separación limpia en X y Z, cero caras coplanares)
+	local crownBase = h * 0.875
 	for _, side in ipairs({ -1, 1 }) do
 		local lobe = makePart(
 			"Part",
-			Vector3.new(6.8, h * 0.115, 8.2),
-			cf * CFrame.new(side * 3.3, crownBase + h * 0.04, 0) * CFrame.Angles(0, 0, side * math.rad(-14)),
+			Vector3.new(6.2, h * 0.125, 8.2),
+			cf * CFrame.new(side * 3.55, crownBase + h * 0.045, 0) * CFrame.Angles(0, 0, side * math.rad(-14)),
 			{
 				Name = if side == -1 then "CrownFlangeL" else "CrownFlangeR",
 				Material = Enum.Material.Limestone,
 				Color = Palette.BoneIvory,
 			}
 		)
-		markDecorative(lobe, true)
+		markDecorative(lobe, shadow)
 		table.insert(parts, lobe)
-
-		local crest = makePart(
-			"WedgePart",
-			Vector3.new(7.4, h * 0.055, 5.2),
-			cf * CFrame.new(side * 3.8, crownBase + h * 0.095, 0) * CFrame.Angles(0, if side == -1 then math.rad(90) else math.rad(-90), 0),
-			{
-				Name = if side == -1 then "CrownCrestL" else "CrownCrestR",
-				Material = Enum.Material.Limestone,
-				Color = Palette.BoneMid,
-			}
-		)
-		markDecorative(crest, true)
-		table.insert(parts, crest)
 	end
-
-	-- Muesca/puente central ligeramente hundido uniendo ambos lados de la corona
 	local bridge = makePart(
 		"Part",
-		Vector3.new(4.2, h * 0.075, 7.6),
-		cf * CFrame.new(0, crownBase + h * 0.015, 0),
+		Vector3.new(3.2, h * 0.08, 6.8),
+		cf * CFrame.new(0, crownBase + h * 0.02, 0),
 		{
 			Name = "CrownCenterGroove",
 			Material = Enum.Material.Limestone,
 			Color = Palette.BoneJoint,
 		}
 	)
-	markDecorative(bridge, true)
+	markDecorative(bridge, false)
 	table.insert(parts, bridge)
-
-	-- Anillo de corona superior fino para rematar el capitel óseo
-	addCyl("CrownCollar", 1.5, 11.8, CFrame.new(0, h * 0.86, 0), Palette.BoneJoint, Enum.Material.Limestone, false)
 
 	return finalizeModel("GiantFemurPillar", parts, cf)
 end
 
--- Parche de flores silvestres multicolores en la pradera (blancas, amarillas y lavanda — KIMIMARO1.jpg)
+-- Parche consolidado de flores silvestres (1 pieza por flor + centro selectivo = ~65% menos Parts que antes)
 function KimimaroProps.FlowerPatch(cf: CFrame, radius: number?, count: number?, rng: Random?): Model
 	local rad = radius or 6
-	local cnt = count or 9
+	local cnt = math.min(count or 7, 8)
 	local r = rng or Random.new(KimimaroLayout.SEED + 53)
 	local parts: { Instance } = {}
 
@@ -364,105 +364,146 @@ function KimimaroProps.FlowerPatch(cf: CFrame, radius: number?, count: number?, 
 		Palette.FlowerWhite,
 		Palette.FlowerWhite,
 		Palette.FlowerWhite,
-		Color3.fromRGB(252, 232, 134), -- botón de oro suave
-		Color3.fromRGB(214, 210, 248), -- florecilla lavanda
+		Palette.FlowerYellow,
+		Palette.FlowerLavender,
 	}
 
+	-- Distancia mínima entre pétalos para que nunca se encimen con la misma altura Y
+	local placed: { Vector2 } = {}
 	for i = 1, cnt do
-		local ang = r:NextNumber(0, math.pi * 2)
-		local dist = r:NextNumber(0.4, rad)
-		local fx = math.cos(ang) * dist
-		local fz = math.sin(ang) * dist
-		local sz = r:NextNumber(0.85, 1.55)
+		local fx, fz = 0, 0
+		local valid = false
+		for _ = 1, 10 do
+			local ang = r:NextNumber(0, math.pi * 2)
+			local dist = r:NextNumber(0.5, rad)
+			local cx = math.cos(ang) * dist
+			local cz = math.sin(ang) * dist
+			local tooClose = false
+			for _, prev in ipairs(placed) do
+				if (Vector2.new(cx, cz) - prev).Magnitude < 2.2 then
+					tooClose = true
+					break
+				end
+			end
+			if not tooClose then
+				fx, fz = cx, cz
+				valid = true
+				break
+			end
+		end
+		if not valid then
+			continue
+		end
+		table.insert(placed, Vector2.new(fx, fz))
+		local sz = r:NextNumber(1.05, 1.65)
 		local col = petalPalette[r:NextInteger(1, #petalPalette)]
-		local stem = makePart("Part", Vector3.new(0.24, r:NextNumber(0.55, 1.05), 0.24), cf * CFrame.new(fx, 0.35, fz), {
-			Name = "FlowerStem_" .. tostring(i),
-			Material = Enum.Material.Grass,
-			Color = Palette.CanopyMid,
-		})
-		markDecorative(stem, false)
-		table.insert(parts, stem)
-
-		local petal = makePart("Part", Vector3.new(sz, 0.32, sz), cf * CFrame.new(fx, 0.72, fz) * CFrame.Angles(0, math.rad(r:NextNumber(0, 360)), 0), {
-			Name = "Flower_" .. tostring(i),
-			Material = Enum.Material.SmoothPlastic,
-			Color = col,
-		})
+		local petal = makePart(
+			"Part",
+			Vector3.new(sz, 0.28, sz),
+			cf * CFrame.new(fx, 0.34, fz) * CFrame.Angles(0, math.rad(r:NextNumber(0, 360)), 0),
+			{
+				Name = "Flower_" .. tostring(i),
+				Material = Enum.Material.SmoothPlastic,
+				Color = col,
+			}
+		)
 		markDecorative(petal, false)
 		table.insert(parts, petal)
 
-		local center = makePart("Part", Vector3.new(sz * 0.42, 0.38, sz * 0.42), cf * CFrame.new(fx, 0.78, fz), {
-			Name = "FlowerCenter_" .. tostring(i),
-			Material = Enum.Material.SmoothPlastic,
-			Color = Palette.FlowerCenter,
-		})
-		markDecorative(center, false)
-		table.insert(parts, center)
+		if i <= 3 then
+			local center = makePart("Part", Vector3.new(sz * 0.44, 0.22, sz * 0.44), cf * CFrame.new(fx, 0.56, fz), {
+				Name = "FlowerCenter_" .. tostring(i),
+				Material = Enum.Material.SmoothPlastic,
+				Color = Palette.FlowerCenter,
+			})
+			markDecorative(center, false)
+			table.insert(parts, center)
+		end
 	end
 
 	return finalizeModel("FlowerPatch", parts, cf)
 end
 
--- Mata de hierba alta y helechos estilizados para romper la planicie del suelo (KIMIMARO1 y 2)
+-- Mata de hierba alta estilizada (consolidada a 3 hojas gruesas legibles en vista isométrica)
 function KimimaroProps.GrassTuft(cf: CFrame, scale: number?, rng: Random?): Model
 	local s = scale or 1
 	local r = rng or Random.new(KimimaroLayout.SEED + 71)
 	local parts: { Instance } = {}
-	local colors = { Palette.MeadowGreen, Palette.MeadowBright, Palette.CanopyMid, Palette.MeadowDark }
-	local blades = r:NextInteger(4, 6)
-	for i = 1, blades do
-		local yaw = (i / blades) * 360 + r:NextNumber(-20, 20)
-		local tilt = r:NextNumber(14, 34)
-		local h = r:NextNumber(1.6, 3.1) * s
-		local w = r:NextNumber(0.45, 0.75) * s
-		local blade = makePart("WedgePart", Vector3.new(w, h, 0.32 * s), cf * CFrame.Angles(0, math.rad(yaw), 0) * CFrame.new(0, h * 0.38, 0.45 * s) * CFrame.Angles(math.rad(tilt), 0, 0), {
-			Name = "GrassBlade_" .. tostring(i),
-			Material = Enum.Material.Grass,
-			Color = colors[r:NextInteger(1, #colors)],
-		})
+	local colors = { Palette.MeadowGreen, Palette.MeadowBright, Palette.CanopyMid }
+	for i = 1, 3 do
+		local yaw = (i / 3) * 360 + r:NextNumber(-24, 24)
+		local tilt = r:NextNumber(16, 32)
+		local h = r:NextNumber(1.8, 3.0) * s
+		local w = r:NextNumber(0.68, 0.96) * s
+		local blade = makePart(
+			"WedgePart",
+			Vector3.new(w, h, 0.34 * s),
+			cf * CFrame.Angles(0, math.rad(yaw), 0) * CFrame.new(0, h * 0.40, 0.42 * s) * CFrame.Angles(math.rad(tilt), 0, 0),
+			{
+				Name = "GrassBlade_" .. tostring(i),
+				Material = Enum.Material.Grass,
+				Color = colors[i],
+			}
+		)
 		markDecorative(blade, false)
 		table.insert(parts, blade)
 	end
 	return finalizeModel("GrassTuft", parts, cf)
 end
 
--- Lajas / piedras planas pisadas a lo largo del sendero de tierra
-function KimimaroProps.SteppingStones(cf: CFrame, length: number, count: number?, rng: Random?): Model
-	local cnt = count or 6
+-- Lajas / piedras planas pisadas sobre el sendero (holgura >= 0.20 studs sobre TrailStrip; evita EventSpot)
+function KimimaroProps.SteppingStones(
+	cf: CFrame,
+	length: number,
+	count: number?,
+	rng: Random?,
+	avoidLocalZ: number?,
+	avoidRadius: number?
+): Model
+	local cnt = math.min(count or 6, 7)
 	local r = rng or Random.new(KimimaroLayout.SEED + 89)
+	local skipRad = avoidRadius or 10
 	local parts: { Instance } = {}
 	for i = 1, cnt do
-		local lz = -length * 0.45 + ((i - 0.5) / cnt) * (length * 0.9) + r:NextNumber(-2, 2)
-		local lx = r:NextNumber(-4.8, 4.8)
-		local sx = r:NextNumber(2.6, 4.6)
-		local sz = r:NextNumber(2.2, 3.8)
-		local stone = makePart("Part", Vector3.new(sx, 0.42, sz), cf * CFrame.new(lx, 0.14, lz) * CFrame.Angles(0, math.rad(r:NextNumber(0, 360)), 0), {
-			Name = "StepStone_" .. tostring(i),
-			Material = Enum.Material.Cobblestone,
-			Color = if i % 2 == 0 then Palette.MossStone else Color3.fromRGB(154, 152, 138),
-		})
+		local lz = -length * 0.44 + ((i - 0.5) / cnt) * (length * 0.88) + r:NextNumber(-1.6, 1.6)
+		if avoidLocalZ and math.abs(lz - avoidLocalZ) < skipRad then
+			continue
+		end
+		local lx = r:NextNumber(-4.4, 4.4)
+		local sx = r:NextNumber(2.8, 4.4)
+		local sz = r:NextNumber(2.4, 3.6)
+		local stone = makePart(
+			"Part",
+			Vector3.new(sx, 0.34, sz),
+			cf * CFrame.new(lx, 0.39, lz) * CFrame.Angles(0, math.rad(r:NextNumber(0, 360)), 0),
+			{
+				Name = "StepStone_" .. tostring(i),
+				Material = Enum.Material.Cobblestone,
+				Color = if i % 2 == 0 then Palette.MossStone else Color3.fromRGB(154, 152, 138),
+			}
+		)
 		markDecorative(stone, false)
 		table.insert(parts, stone)
 	end
 	return finalizeModel("SteppingStones", parts, cf)
 end
 
--- Grupo de setas/hongos silvestres junto a troncos caídos, tocones y rocas musgosas
+-- Grupo pequeño de setas silvestres (consolidado a 2 hongos = 4 piezas sin sombra)
 function KimimaroProps.MushroomCluster(cf: CFrame, scale: number?, rng: Random?): Model
 	local s = scale or 1
 	local r = rng or Random.new(KimimaroLayout.SEED + 97)
 	local parts: { Instance } = {}
-	local caps = { Color3.fromRGB(204, 84, 66), Color3.fromRGB(216, 154, 84), Color3.fromRGB(224, 212, 188) }
-	for i = 1, 3 do
-		local ox = r:NextNumber(-1.4, 1.4) * s
-		local oz = r:NextNumber(-1.4, 1.4) * s
-		local h = r:NextNumber(0.9, 1.9) * s
-		local stem = makePart("Part", Vector3.new(0.45 * s, h, 0.45 * s), cf * CFrame.new(ox, h * 0.5, oz), {
+	local caps = { Color3.fromRGB(204, 84, 66), Color3.fromRGB(216, 154, 84) }
+	for i = 1, 2 do
+		local ox = r:NextNumber(-1.2, 1.2) * s
+		local oz = r:NextNumber(-1.2, 1.2) * s
+		local h = r:NextNumber(1.0, 1.8) * s
+		local stem = makePart("Part", Vector3.new(0.46 * s, h, 0.46 * s), cf * CFrame.new(ox, h * 0.5, oz), {
 			Name = "Stem_" .. tostring(i),
 			Material = Enum.Material.SmoothPlastic,
 			Color = Color3.fromRGB(238, 228, 206),
 		})
-		local cap = makePart("Part", Vector3.new(1.55 * s, 0.72 * s, 1.55 * s), cf * CFrame.new(ox, h + 0.15 * s, oz), {
+		local cap = makePart("Part", Vector3.new(1.55 * s, 0.72 * s, 1.55 * s), cf * CFrame.new(ox, h + 0.16 * s, oz), {
 			Name = "Cap_" .. tostring(i),
 			Shape = Enum.PartType.Ball,
 			Material = Enum.Material.SmoothPlastic,
@@ -476,41 +517,42 @@ function KimimaroProps.MushroomCluster(cf: CFrame, scale: number?, rng: Random?)
 	return finalizeModel("MushroomCluster", parts, cf)
 end
 
--- Fragmentos de hueso caídos / astillas semienterradas en la hierba
+-- Fragmentos de hueso caídos / astillas semienterradas (sin sombra, sin colisión)
 function KimimaroProps.BrokenBoneShards(cf: CFrame, count: number?, rng: Random?): Model
-	local cnt = count or 4
+	local cnt = math.min(count or 3, 4)
 	local r = rng or Random.new(KimimaroLayout.SEED + 109)
 	local parts: { Instance } = {}
 	for i = 1, cnt do
 		local ang = r:NextNumber(0, math.pi * 2)
-		local dist = r:NextNumber(0.8, 5.2)
-		local len = r:NextNumber(2.4, 5.2)
-		local w = r:NextNumber(0.65, 1.25)
+		local dist = r:NextNumber(0.8, 4.8)
+		local len = r:NextNumber(2.6, 5.2)
+		local w = r:NextNumber(0.75, 1.25)
 		local shard = makePart(
 			"WedgePart",
 			Vector3.new(w, len, w * 0.8),
-			cf * CFrame.new(math.cos(ang) * dist, len * 0.28, math.sin(ang) * dist) * CFrame.Angles(math.rad(r:NextNumber(16, 48)), math.rad(r:NextNumber(0, 360)), math.rad(r:NextNumber(-20, 20))),
+			cf * CFrame.new(math.cos(ang) * dist, len * 0.30, math.sin(ang) * dist)
+				* CFrame.Angles(math.rad(r:NextNumber(18, 46)), math.rad(r:NextNumber(0, 360)), math.rad(r:NextNumber(-18, 18))),
 			{
 				Name = "BoneShard_" .. tostring(i),
 				Material = Enum.Material.SmoothPlastic,
 				Color = if i % 2 == 0 then Palette.BoneMid else Palette.BoneIvory,
 			}
 		)
-		markDecorative(shard, true)
+		markDecorative(shard, false)
 		table.insert(parts, shard)
 	end
 	return finalizeModel("BrokenBoneShards", parts, cf)
 end
 
--- Enredaderas colgantes de musgo para los taludes laterales y el montículo de Kimimaro (KIMIMARO2.jpg)
+-- Enredaderas colgantes de musgo consolidadas (3-4 tiras anchas en lugar de 6+)
 function KimimaroProps.HangingVines(cf: CFrame, width: number, dropHeight: number, rng: Random?): Model
 	local r = rng or Random.new(KimimaroLayout.SEED + 127)
 	local parts: { Instance } = {}
-	local count = math.max(3, math.floor(width / 2.6))
+	local count = math.clamp(math.floor(width / 4.2), 2, 4)
 	for i = 1, count do
 		local lx = -width * 0.5 + (i - 0.5) * (width / count) + r:NextNumber(-0.4, 0.4)
-		local vh = dropHeight * r:NextNumber(0.55, 1.0)
-		local vine = makePart("Part", Vector3.new(0.75, vh, 0.42), cf * CFrame.new(lx, -vh * 0.5, 0), {
+		local vh = dropHeight * r:NextNumber(0.55, 0.96)
+		local vine = makePart("Part", Vector3.new(1.15, vh, 0.45), cf * CFrame.new(lx, -vh * 0.5, 0), {
 			Name = "Vine_" .. tostring(i),
 			Material = Enum.Material.Grass,
 			Color = if i % 2 == 0 then Palette.CanopyDark else Palette.MossAccent,
@@ -521,90 +563,46 @@ function KimimaroProps.HangingVines(cf: CFrame, width: number, dropHeight: numbe
 	return finalizeModel("HangingVines", parts, cf)
 end
 
--- Grupo de rocas musgosas variadas para vestir bordes, taludes y bases de árboles
+-- Grupo de rocas musgosas (calibrado con 52_mossy_rock, sin sombra)
 function KimimaroProps.MossyBoulderCluster(cf: CFrame, scale: number?, rng: Random?): Model
 	local s = scale or 1
 	local r = rng or Random.new(KimimaroLayout.SEED + 139)
 	local parts: { Instance } = {}
-	local mainMesh = KimimaroProps.PropMesh("52_mossy_rock", cf, 4.4 * s, nil, true)
+	local mainMesh = KimimaroProps.PropMesh("52_mossy_rock", cf, 4.4 * s, nil, false, false)
 	if mainMesh then
 		table.insert(parts, mainMesh)
 	else
-		table.insert(parts, makePart("Part", Vector3.new(5.5 * s, 3.2 * s, 4.8 * s), cf * CFrame.new(0, 1.2 * s, 0), {
+		local boulder = makePart("Part", Vector3.new(5.5 * s, 3.2 * s, 4.8 * s), cf * CFrame.new(0, 1.2 * s, 0), {
 			Name = "BoulderMain",
 			Material = Enum.Material.Rock,
 			Color = Palette.MossStone,
-		}))
-	end
-	for i = 1, 2 do
-		local off = Vector3.new(r:NextNumber(-3.4, 3.4) * s, 0.55 * s, r:NextNumber(-3.0, 3.0) * s)
-		local pebble = makePart("Part", Vector3.new(r:NextNumber(1.6, 2.8) * s, r:NextNumber(1.0, 1.8) * s, r:NextNumber(1.4, 2.6) * s), cf * CFrame.new(off) * CFrame.Angles(0, math.rad(r:NextNumber(0, 360)), 0), {
-			Name = "SidePebble_" .. tostring(i),
-			Material = Enum.Material.Rock,
-			Color = if i == 1 then Palette.MossStoneDark else Palette.MossStone,
+			CanTouch = false,
+			CanQuery = false,
+			CastShadow = false,
 		})
-		markDecorative(pebble, false)
-		table.insert(parts, pebble)
+		table.insert(parts, boulder)
 	end
+	local pebble = makePart(
+		"Part",
+		Vector3.new(r:NextNumber(1.8, 2.8) * s, r:NextNumber(1.1, 1.8) * s, r:NextNumber(1.6, 2.6) * s),
+		cf * CFrame.new(r:NextNumber(-3.2, 3.2) * s, 0.65 * s, r:NextNumber(-2.8, 2.8) * s)
+			* CFrame.Angles(0, math.rad(r:NextNumber(0, 360)), 0),
+		{
+			Name = "SidePebble",
+			Material = Enum.Material.Rock,
+			Color = Palette.MossStoneDark,
+		}
+	)
+	markDecorative(pebble, false)
+	table.insert(parts, pebble)
 	return finalizeModel("MossyBoulderCluster", parts, cf)
 end
 
--- Partículas flotantes de polen dorado y hojas verdes mecidas por el viento del bosque
-function KimimaroProps.ForestPollenVolume(cf: CFrame, areaSize: Vector3, rate: number?): Model
-	local holder = makePart("Part", areaSize, cf, {
-		Name = "PollenVolumeEmitter",
-		Transparency = 1,
-		CastShadow = false,
-	})
-	markDecorative(holder, false)
-
-	local pollen = Instance.new("ParticleEmitter")
-	pollen.Name = "PollenMotes"
-	pollen.Color = ColorSequence.new(Color3.fromRGB(255, 250, 196), Color3.fromRGB(186, 240, 148))
-	pollen.LightEmission = 0.65
-	pollen.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.25, 0.25),
-		NumberSequenceKeypoint.new(0.75, 0.35),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	pollen.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.28),
-		NumberSequenceKeypoint.new(0.5, 0.45),
-		NumberSequenceKeypoint.new(1, 0.1),
-	})
-	pollen.Lifetime = NumberRange.new(4, 7)
-	pollen.Rate = rate or 16
-	pollen.Speed = NumberRange.new(1.0, 2.8)
-	pollen.SpreadAngle = Vector2.new(180, 30)
-	pollen.Parent = holder
-
-	local leaves = Instance.new("ParticleEmitter")
-	leaves.Name = "DriftingLeaves"
-	leaves.Color = ColorSequence.new(Palette.CanopyLight, Palette.MeadowBright)
-	leaves.Size = NumberSequence.new(0.65)
-	leaves.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.2, 0.15),
-		NumberSequenceKeypoint.new(0.85, 0.25),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	leaves.Lifetime = NumberRange.new(5, 9)
-	leaves.Rate = math.max(3, math.floor((rate or 16) * 0.28))
-	leaves.Speed = NumberRange.new(1.6, 3.8)
-	leaves.SpreadAngle = Vector2.new(60, 20)
-	leaves.Acceleration = Vector3.new(0.8, -0.5, 0.4)
-	leaves.RotSpeed = NumberRange.new(-45, 45)
-	leaves.Rotation = NumberRange.new(0, 360)
-	leaves.Parent = holder
-
-	return finalizeModel("ForestPollenVolume", { holder }, cf)
-end
-
--- Franja de sendero de tierra orgánica con borde desgastado irregular (KIMIMARO1.jpg)
+-- Sendero de tierra orgánica sin caras coplanares ni parpadeo contra Terrain:
+--   Terrain = +0.00 | TrailEdgePatch top = +0.18 | TrailStrip top = +0.36 | SteppingStones top = +0.56
 function KimimaroProps.DirtTrailStrip(cf: CFrame, width: number, length: number): Model
 	local parts: { Instance } = {}
-	local strip = makePart("Part", Vector3.new(width, 0.16, length), cf * CFrame.new(0, 0.04, 0), {
+	local strip = makePart("Part", Vector3.new(width, 0.60, length), cf * CFrame.new(0, 0.06, 0), {
 		Name = "TrailStrip",
 		Material = Enum.Material.Ground,
 		Color = Palette.DirtPath,
@@ -612,16 +610,22 @@ function KimimaroProps.DirtTrailStrip(cf: CFrame, width: number, length: number)
 	markDecorative(strip, false)
 	table.insert(parts, strip)
 
-	local patchCount = math.max(2, math.floor(length / 22))
+	local patchCount = math.clamp(math.floor(length / 32), 2, 4)
 	local rng = Random.new(KimimaroLayout.SEED + math.floor(length))
 	for i = 1, patchCount do
-		local lz = -length * 0.44 + ((i - 0.5) / patchCount) * (length * 0.88)
-		local ox = rng:NextNumber(-width * 0.48, width * 0.48)
-		local p = makePart("Part", Vector3.new(rng:NextNumber(5.5, 10.5), 0.15, rng:NextNumber(9, 16)), cf * CFrame.new(ox, 0.03, lz) * CFrame.Angles(0, math.rad(rng:NextNumber(-16, 16)), 0), {
-			Name = "TrailEdgePatch_" .. tostring(i),
-			Material = Enum.Material.Ground,
-			Color = if i % 2 == 0 then Palette.DirtDark else Palette.DirtPath,
-		})
+		local lz = -length * 0.40 + ((i - 0.5) / patchCount) * (length * 0.80)
+		local side = if i % 2 == 0 then 1 else -1
+		local ox = side * (width * 0.52 + rng:NextNumber(0.4, 1.8))
+		local p = makePart(
+			"Part",
+			Vector3.new(rng:NextNumber(4.8, 7.6), 0.48, rng:NextNumber(10, 15)),
+			cf * CFrame.new(ox, -0.06, lz) * CFrame.Angles(0, math.rad(rng:NextNumber(-14, 14)), 0),
+			{
+				Name = "TrailEdgePatch_" .. tostring(i),
+				Material = Enum.Material.Ground,
+				Color = Palette.DirtDark,
+			}
+		)
 		markDecorative(p, false)
 		table.insert(parts, p)
 	end
@@ -629,10 +633,11 @@ function KimimaroProps.DirtTrailStrip(cf: CFrame, width: number, length: number)
 	return finalizeModel("DirtTrailStrip", parts, cf)
 end
 
--- Árbol estilizado del bosque (reutiliza 21_stylized_tree de Hunyuan con respaldo procedural)
-function KimimaroProps.ForestTree(cf: CFrame, scale: number?, rng: Random?): Model
+-- Árbol estilizado del bosque (reutiliza 21_stylized_tree calibrado con respaldo procedural)
+function KimimaroProps.ForestTree(cf: CFrame, scale: number?, rng: Random?, castShadow: boolean?): Model
 	local s = scale or 1
-	local mesh = KimimaroProps.PropMesh("21_stylized_tree", cf, 26 * s, nil, true)
+	local shadow = (castShadow == true)
+	local mesh = KimimaroProps.PropMesh("21_stylized_tree", cf, 26 * s, nil, false, shadow)
 	if mesh then
 		mesh.Name = "ForestTreeMesh"
 		return mesh
@@ -641,19 +646,28 @@ function KimimaroProps.ForestTree(cf: CFrame, scale: number?, rng: Random?): Mod
 	local r = rng or Random.new(KimimaroLayout.SEED + 29)
 	local parts: { Instance } = {}
 	local trunkH = 14 * s
-	local trunk = makePart("Part", Vector3.new(trunkH, 2.8 * s, 2.8 * s), cf * CFrame.new(0, trunkH * 0.5, 0) * CFrame.Angles(0, 0, math.rad(90)), {
-		Name = "Trunk",
-		Shape = Enum.PartType.Cylinder,
-		Material = Enum.Material.Wood,
-		Color = Palette.TrunkWood,
-	})
+	local trunk = makePart(
+		"Part",
+		Vector3.new(trunkH, 2.8 * s, 2.8 * s),
+		cf * CFrame.new(0, trunkH * 0.5, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		{
+			Name = "Trunk",
+			Shape = Enum.PartType.Cylinder,
+			Material = Enum.Material.Wood,
+			Color = Palette.TrunkWood,
+			CanCollide = shadow,
+			CanTouch = false,
+			CanQuery = false,
+			CastShadow = shadow,
+		}
+	)
 	table.insert(parts, trunk)
 
 	local blobs = {
-		{ Pos = Vector3.new(-3.2 * s, 14 * s, 2.0 * s), Dia = 12 * s, Col = Palette.CanopyDark },
-		{ Pos = Vector3.new(3.4 * s, 14.5 * s, -2.1 * s), Dia = 11.5 * s, Col = Palette.CanopyDark },
-		{ Pos = Vector3.new(0, 17 * s, 0), Dia = 14.5 * s, Col = Palette.CanopyMid },
-		{ Pos = Vector3.new(r:NextNumber(-1.5, 1.5) * s, 20.5 * s, r:NextNumber(-1.5, 1.5) * s), Dia = 10.5 * s, Col = Palette.CanopyLight },
+		{ Pos = Vector3.new(-3.0 * s, 14 * s, 1.8 * s), Dia = 12 * s, Col = Palette.CanopyDark },
+		{ Pos = Vector3.new(3.2 * s, 14.5 * s, -1.9 * s), Dia = 11.5 * s, Col = Palette.CanopyDark },
+		{ Pos = Vector3.new(0, 17.5 * s, 0), Dia = 14.8 * s, Col = Palette.CanopyMid },
+		{ Pos = Vector3.new(r:NextNumber(-1.4, 1.4) * s, 20.8 * s, r:NextNumber(-1.4, 1.4) * s), Dia = 10.5 * s, Col = Palette.CanopyLight },
 	}
 	for i, b in ipairs(blobs) do
 		local leaf = makePart("Part", Vector3.new(b.Dia, b.Dia * 0.78, b.Dia), cf * CFrame.new(b.Pos), {
@@ -662,11 +676,335 @@ function KimimaroProps.ForestTree(cf: CFrame, scale: number?, rng: Random?): Mod
 			Material = Enum.Material.Grass,
 			Color = b.Col,
 		})
-		markDecorative(leaf, true)
+		markDecorative(leaf, shadow)
 		table.insert(parts, leaf)
 	end
 
 	return finalizeModel("ForestTree", parts, cf)
+end
+
+-- Talud escalonado de tierra y pasto que bordea cada cámara dejando huecos limpios en las bahías de puerta (KIMIMARO1.jpg)
+function KimimaroProps.CliffBermWall(cf: CFrame, length: number, height: number?, addVines: boolean?): Model
+	local h = height or 9.5
+	local parts: { Instance } = {}
+
+	local cliff = makePart("Part", Vector3.new(10, h, length), cf * CFrame.new(0, h * 0.5 - 0.5, 0), {
+		Name = "CliffEarthBody",
+		Material = Enum.Material.Rock,
+		Color = Palette.CliffEarth,
+		CanCollide = true,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	local topCap = makePart("Part", Vector3.new(11.6, 1.8, length + 0.6), cf * CFrame.new(0, h - 0.2, 0), {
+		Name = "CliffGrassCap",
+		Material = Enum.Material.Grass,
+		Color = Palette.MeadowGreen,
+	})
+	markDecorative(topCap, false)
+	table.insert(parts, cliff)
+	table.insert(parts, topCap)
+
+	if addVines and length >= 18 then
+		local vine = KimimaroProps.HangingVines(
+			cf * CFrame.new(5.4, h - 0.6, 0) * CFrame.Angles(0, math.rad(90), 0),
+			math.min(18, length * 0.75),
+			h * 0.72
+		)
+		table.insert(parts, vine)
+	end
+
+	return finalizeModel("CliffBermWall", parts, cf)
+end
+
+-- Valla perimetral consolidada de piedra musgosa y hueso (sin caras coplanares contra Terrain ni esquinas)
+function KimimaroProps.BoneFenceRailing(cf: CFrame, length: number, damaged: boolean?, simplified: boolean?): Model
+	local parts: { Instance } = {}
+
+	local plinth = makePart("Part", Vector3.new(1.85, 1.40, length), cf * CFrame.new(0, 0.40, 0), {
+		Name = "FencePlinth",
+		Material = Enum.Material.Rock,
+		Color = Palette.MossStoneDark,
+		CanCollide = true,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	table.insert(parts, plinth)
+
+	if simplified then
+		local rail = makePart("Part", Vector3.new(1.15, 0.96, length), cf * CFrame.new(0, 2.82, 0), {
+			Name = "FenceTopRail",
+			Material = Enum.Material.SmoothPlastic,
+			Color = Palette.BoneMid,
+		})
+		markDecorative(rail, false)
+		table.insert(parts, rail)
+		for _, lz in ipairs({ -length * 0.46, length * 0.46 }) do
+			local post = makePart("Part", Vector3.new(2.15, 4.1, 2.15), cf * CFrame.new(0, 2.05, lz), {
+				Name = "FenceEndPost",
+				Material = Enum.Material.SmoothPlastic,
+				Color = Palette.BoneIvory,
+			})
+			markDecorative(post, false)
+			table.insert(parts, post)
+		end
+		return finalizeModel("BoneFenceRailing", parts, cf)
+	end
+
+	local postSpacing = 20
+	local postCount = math.max(2, math.floor(length / postSpacing) + 1)
+	local actualSpacing = length / (postCount - 1)
+
+	if not damaged then
+		local fullRail = makePart("Part", Vector3.new(1.2, 0.85, length), cf * CFrame.new(0, 3.3, 0), {
+			Name = "TopRailFull",
+			Material = Enum.Material.SmoothPlastic,
+			Color = Palette.BoneIvory,
+		})
+		markDecorative(fullRail, false)
+		table.insert(parts, fullRail)
+	end
+
+	for i = 0, postCount - 1 do
+		local lz = -length * 0.5 + i * actualSpacing
+		local broken = (damaged == true) and (i == math.floor(postCount * 0.5))
+		local postH = if broken then 2.4 else 4.2
+		local post = makePart("Part", Vector3.new(2.15, postH, 2.15), cf * CFrame.new(0, postH * 0.5, lz), {
+			Name = "BonePost_" .. tostring(i + 1),
+			Material = Enum.Material.SmoothPlastic,
+			Color = if i % 2 == 0 then Palette.BoneIvory else Palette.BoneMid,
+			CanCollide = true,
+			CanTouch = false,
+			CanQuery = false,
+			CastShadow = false,
+		})
+		table.insert(parts, post)
+
+		if damaged and i < postCount - 1 and not broken then
+			local segRail = makePart("Part", Vector3.new(1.2, 0.85, actualSpacing - 2.0), cf * CFrame.new(0, 3.3, lz + actualSpacing * 0.5), {
+				Name = "TopRail_" .. tostring(i + 1),
+				Material = Enum.Material.SmoothPlastic,
+				Color = Palette.BoneMid,
+			})
+			markDecorative(segRail, false)
+			table.insert(parts, segRail)
+		end
+	end
+
+	return finalizeModel("BoneFenceRailing", parts, cf)
+end
+
+-- Terraza lateral elevada de musgo y madera para dar verticalidad a Combat_ArboledaBambu
+function KimimaroProps.RaisedMossTerrace(cf: CFrame, length: number, side: number): Model
+	local parts: { Instance } = {}
+	local w = 10
+	local elev = 5.4
+
+	local body = makePart("Part", Vector3.new(w, elev, length), cf * CFrame.new(0, elev * 0.5, 0), {
+		Name = "TerraceEarth",
+		Material = Enum.Material.Rock,
+		Color = Palette.CliffEarth,
+		CanCollide = false,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	local top = makePart("Part", Vector3.new(w + 1.0, 1.2, length + 0.8), cf * CFrame.new(0, elev + 0.4, 0), {
+		Name = "TerraceGrass",
+		Material = Enum.Material.Grass,
+		Color = Palette.MeadowBright,
+	})
+	markDecorative(top, false)
+	table.insert(parts, body)
+	table.insert(parts, top)
+
+	local rail = KimimaroProps.BoneFenceRailing(cf * CFrame.new(-side * (w * 0.42), elev + 1.0, 0), length - 4, false, true)
+	table.insert(parts, rail)
+
+	return finalizeModel("RaisedMossTerrace", parts, cf)
+end
+
+-- Pila de troncos cortados para campamentos y eventos
+function KimimaroProps.TimberBundle(cf: CFrame): Model
+	local parts: { Instance } = {}
+	local positions = {
+		Vector3.new(-1.05, 0.65, 0),
+		Vector3.new(0, 0.65, 0),
+		Vector3.new(1.05, 0.65, 0),
+		Vector3.new(0, 1.65, 0),
+	}
+	for i, pos in ipairs(positions) do
+		local log = makePart("Part", Vector3.new(9.2, 1.05, 1.05), cf * CFrame.new(pos) * CFrame.Angles(0, math.rad(90), 0), {
+			Name = "Log_" .. tostring(i),
+			Shape = Enum.PartType.Cylinder,
+			Material = Enum.Material.Wood,
+			Color = if i % 2 == 0 then Palette.TrunkWood else Palette.TrunkDark,
+		})
+		markDecorative(log, false)
+		table.insert(parts, log)
+	end
+	return finalizeModel("TimberBundle", parts, cf)
+end
+
+-- Grupo nativo de cajas/suministros (sin depender de mallas no calibradas)
+function KimimaroProps.SupplyCluster(cf: CFrame): Model
+	local parts: { Instance } = {}
+	local crate1 = makePart("Part", Vector3.new(3.8, 3.6, 3.8), cf * CFrame.new(-2.0, 1.8, 0) * CFrame.Angles(0, math.rad(14), 0), {
+		Name = "Crate_1",
+		Material = Enum.Material.Wood,
+		Color = Palette.WoodMid,
+		CanCollide = true,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	local crate2 = makePart("Part", Vector3.new(3.2, 3.0, 3.2), cf * CFrame.new(1.8, 1.5, -1.0) * CFrame.Angles(0, math.rad(-16), 0), {
+		Name = "Crate_2",
+		Material = Enum.Material.Wood,
+		Color = Palette.WoodLight,
+		CanCollide = true,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	local barrel = makePart("Part", Vector3.new(3.8, 2.5, 2.5), cf * CFrame.new(1.3, 1.9, 2.2) * CFrame.Angles(0, 0, math.rad(90)), {
+		Name = "Barrel_1",
+		Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Wood,
+		Color = Palette.WoodDark,
+		CanCollide = true,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	table.insert(parts, crate1)
+	table.insert(parts, crate2)
+	table.insert(parts, barrel)
+	return finalizeModel("SupplyCluster", parts, cf)
+end
+
+-- Poste farol rústico del bosque (allowLight controla presupuesto de PointLights)
+function KimimaroProps.ForestLanternPost(cf: CFrame, glowColor: Color3?, allowLight: boolean?): Model
+	local parts: { Instance } = {}
+	local col = glowColor or Palette.LanternWarm
+
+	local post = makePart("Part", Vector3.new(0.85, 9.6, 0.85), cf * CFrame.new(0, 4.8, 0), {
+		Name = "LanternPost",
+		Material = Enum.Material.Wood,
+		Color = Palette.WoodDark,
+	})
+	local arm = makePart("Part", Vector3.new(0.65, 0.65, 2.8), cf * CFrame.new(0, 9.2, 1.0), {
+		Name = "LanternArm",
+		Material = Enum.Material.Wood,
+		Color = Palette.WoodMid,
+	})
+	local lamp = makePart("Part", Vector3.new(1.4, 1.9, 1.4), cf * CFrame.new(0, 7.9, 2.0), {
+		Name = "LanternGlow",
+		Material = Enum.Material.Neon,
+		Color = col,
+		Transparency = 0.14,
+	})
+	markDecorative(post, false)
+	markDecorative(arm, false)
+	markDecorative(lamp, false)
+
+	if allowLight then
+		local light = Instance.new("PointLight")
+		light.Color = col
+		light.Brightness = 2.0
+		light.Range = 24
+		light.Parent = lamp
+	end
+
+	table.insert(parts, post)
+	table.insert(parts, arm)
+	table.insert(parts, lamp)
+	return finalizeModel("ForestLanternPost", parts, cf)
+end
+
+-- Puesto de mercado estilizado nativo para Event_Mercader (centro 100% libre)
+function KimimaroProps.MerchantStallCluster(cf: CFrame): Model
+	local parts: { Instance } = {}
+
+	local counter = makePart("Part", Vector3.new(13.5, 3.0, 4.6), cf * CFrame.new(0, 1.5, 0.8), {
+		Name = "StallCounter",
+		Material = Enum.Material.Wood,
+		Color = Palette.WoodMid,
+		CanCollide = true,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	table.insert(parts, counter)
+
+	for _, sx in ipairs({ -6.2, 6.2 }) do
+		for _, sz in ipairs({ -2.4, 2.6 }) do
+			local post = makePart("Part", Vector3.new(0.85, 9.2, 0.85), cf * CFrame.new(sx, 4.6, sz), {
+				Name = "StallPost",
+				Material = Enum.Material.Wood,
+				Color = Palette.WoodDark,
+			})
+			markDecorative(post, false)
+			table.insert(parts, post)
+		end
+	end
+
+	local roof = makePart("Part", Vector3.new(15.2, 1.1, 7.6), cf * CFrame.new(0, 9.5, 0.1) * CFrame.Angles(math.rad(10), 0, 0), {
+		Name = "StallRoof",
+		Material = Enum.Material.Wood,
+		Color = Palette.CanopyDark,
+	})
+	markDecorative(roof, true)
+	table.insert(parts, roof)
+
+	table.insert(parts, KimimaroProps.ForestLanternPost(cf * CFrame.new(8.2, 0, 2.2) * CFrame.Angles(0, math.rad(-90), 0), Palette.LanternWarm, true))
+	return finalizeModel("MerchantStallCluster", parts, cf)
+end
+
+-- Hoguera de refugio nativa para Event_RefugioAliado (1 PointLight cálido, CERO partículas continuas)
+function KimimaroProps.CampfireCoveCluster(cf: CFrame): Model
+	local parts: { Instance } = {}
+
+	local ring = makePart("Part", Vector3.new(1.0, 5.2, 5.2), cf * CFrame.new(0, 0.5, 0) * CFrame.Angles(0, 0, math.rad(90)), {
+		Name = "CampfireRing",
+		Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Rock,
+		Color = Palette.MossStoneDark,
+		CanCollide = true,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	local flame = makePart("Part", Vector3.new(1.9, 2.3, 1.9), cf * CFrame.new(0, 1.75, 0), {
+		Name = "CampfireFlame",
+		Shape = Enum.PartType.Ball,
+		Material = Enum.Material.Neon,
+		Color = Palette.CampfireGlow,
+		Transparency = 0.22,
+	})
+	markDecorative(flame, false)
+
+	local light = Instance.new("PointLight")
+	light.Color = Palette.CampfireGlow
+	light.Brightness = 2.4
+	light.Range = 28
+	light.Parent = flame
+
+	local bench = makePart("Part", Vector3.new(6.8, 0.75, 2.0), cf * CFrame.new(-5.8, 1.5, -1.8) * CFrame.Angles(0, math.rad(68), 0), {
+		Name = "CampBench",
+		Material = Enum.Material.Wood,
+		Color = Palette.WoodMid,
+		CanCollide = true,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	table.insert(parts, ring)
+	table.insert(parts, flame)
+	table.insert(parts, bench)
+	return finalizeModel("CampfireCoveCluster", parts, cf)
 end
 
 -- Montículo elevado de tierra y musgo donde aparece Kimimaro (KIMIMARO2.jpg)
@@ -674,38 +1012,60 @@ function KimimaroProps.MossyEarthMound(cf: CFrame, radius: number, height: numbe
 	local parts: { Instance } = {}
 	local rng = Random.new(KimimaroLayout.SEED + 211)
 
-	local base = makePart("Part", Vector3.new(height * 0.65, radius * 2.2, radius * 2.2), cf * CFrame.new(0, height * 0.325, 0) * CFrame.Angles(0, 0, math.rad(90)), {
-		Name = "MoundEarthBase",
-		Shape = Enum.PartType.Cylinder,
-		Material = Enum.Material.Rock,
-		Color = Palette.CliffEarth,
-	})
-	local top = makePart("Part", Vector3.new(height * 0.42, radius * 1.9, radius * 1.9), cf * CFrame.new(0, height * 0.79, 0) * CFrame.Angles(0, 0, math.rad(90)), {
-		Name = "MoundGrassTop",
-		Shape = Enum.PartType.Cylinder,
-		Material = Enum.Material.Grass,
-		Color = Palette.MeadowBright,
-	})
+	local base = makePart(
+		"Part",
+		Vector3.new(height * 0.65, radius * 2.2, radius * 2.2),
+		cf * CFrame.new(0, height * 0.325, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		{
+			Name = "MoundEarthBase",
+			Shape = Enum.PartType.Cylinder,
+			Material = Enum.Material.Rock,
+			Color = Palette.CliffEarth,
+			CanCollide = true,
+			CanTouch = false,
+			CanQuery = true,
+			CastShadow = true,
+		}
+	)
+	local top = makePart(
+		"Part",
+		Vector3.new(height * 0.42, radius * 1.9, radius * 1.9),
+		cf * CFrame.new(0, height * 0.79, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		{
+			Name = "MoundGrassTop",
+			Shape = Enum.PartType.Cylinder,
+			Material = Enum.Material.Grass,
+			Color = Palette.MeadowBright,
+			CanCollide = true,
+			CanTouch = false,
+			CanQuery = true,
+			CastShadow = false,
+		}
+	)
 	table.insert(parts, base)
 	table.insert(parts, top)
 
-	-- Enredaderas colgando por los costados del montículo (KIMIMARO2.jpg)
-	for i = 1, 6 do
-		local ang = ((i - 0.5) / 6) * math.pi * 2
-		local vx = math.sin(ang) * (radius * 0.99)
-		local vz = -math.cos(ang) * (radius * 0.99)
-		local vine = KimimaroProps.HangingVines(cf * CFrame.new(vx, height * 0.88, vz) * CFrame.Angles(0, -ang, 0), 7.5, height * 0.75, rng)
+	-- 4 cortinas de enredaderas colgando claramente por fuera del cilindro del montículo
+	for i = 1, 4 do
+		local ang = ((i - 0.5) / 4) * math.pi * 2
+		local vx = math.sin(ang) * (radius * 1.04)
+		local vz = -math.cos(ang) * (radius * 1.04)
+		local vine = KimimaroProps.HangingVines(
+			cf * CFrame.new(vx, height * 0.88, vz) * CFrame.Angles(0, -ang, 0),
+			8.0,
+			height * 0.72,
+			rng
+		)
 		vine.Name = "MoundVine_" .. tostring(i)
 		table.insert(parts, vine)
 	end
 
-	-- Pequeñas matas de hierba y flores en la cima del montículo
-	table.insert(parts, KimimaroProps.FlowerPatch(cf * CFrame.new(-5.5, height, 3.2), 4.5, 6, rng))
-	table.insert(parts, KimimaroProps.GrassTuft(cf * CFrame.new(6.2, height, -2.5), 1.05, rng))
-	table.insert(parts, KimimaroProps.GrassTuft(cf * CFrame.new(-6.8, height, -4.0), 0.95, rng))
+	-- Flores discretas sobre el montículo (elevadas >= 0.14 sobre la superficie superior)
+	table.insert(parts, KimimaroProps.FlowerPatch(cf * CFrame.new(-5.5, height + 0.02, 3.2), 4.2, 4, rng))
+	table.insert(parts, KimimaroProps.GrassTuft(cf * CFrame.new(6.2, height + 0.04, -2.5), 1.0, rng))
 
-	-- Pequeñas espinas óseas brotando de la corona trasera del montículo
-	for i, angDeg in ipairs({ -52, -26, 26, 52 }) do
+	-- Espinas óseas en la corona trasera del montículo
+	for i, angDeg in ipairs({ -48, -22, 22, 48 }) do
 		local ang = math.rad(angDeg)
 		local bx = math.sin(ang) * (radius * 0.88)
 		local bz = -math.cos(ang) * (radius * 0.88)
@@ -713,7 +1073,8 @@ function KimimaroProps.MossyEarthMound(cf: CFrame, radius: number, height: numbe
 			cf * CFrame.new(bx, height * 0.5, bz) * CFrame.Angles(0, -ang, 0),
 			10 + (i % 2) * 3.5,
 			-16,
-			2.1
+			2.1,
+			false
 		)
 		spike.Name = "MoundBoneSpike_" .. tostring(i)
 		table.insert(parts, spike)
@@ -722,95 +1083,408 @@ function KimimaroProps.MossyEarthMound(cf: CFrame, radius: number, height: numbe
 	return finalizeModel("MossyEarthMound", parts, cf)
 end
 
--- Puerta corrediza de piedra musgosa y hueso entre las cámaras 1–4 y la entrada a Kimimaro
-function KimimaroProps.ChamberSealGate(cf: CFrame, opts: SealGateOptions?): Model
-	local openingW = (opts and opts.OpeningWidth) or 24
-	local wallLen = (opts and opts.WallLength) or 96
-	local style: KimimaroLayout.GateStyle = (opts and opts.Style) or "Combat"
-	local locked = if opts and opts.Locked ~= nil then opts.Locked else true
-	local isBoss = (style == "BossKimimaro")
-	local accent = if locked then Palette.SealSealed else (if isBoss then Palette.PortalGold else Palette.SealOpen)
-	local labelText = (opts and opts.Label) or (if isBoss then "ALTAR DEL HELECHO · KIMIMARO" else "SIGUIENTE CLARO")
-	local subLabelText = (opts and opts.SubLabel) or (if locked then "SELLADA — Derrota a los enemigos" else "ABIERTA — Avanza")
-
+-- Marcador limpio para las 4 cámaras de evento VACÍAS (holguras >= 0.14 studs, cero z-fighting)
+function KimimaroProps.EventPlaceholderPad(cf: CFrame, eventKind: KimimaroLayout.EventKind, title: string, desc: string): Model
 	local parts: { Instance } = {}
-	local halfOpen = openingW * 0.5
-	local pillarX = halfOpen + 2.8
-	local doorH = if isBoss then 24 else 19
 
-	for _, sx in ipairs({ -pillarX, pillarX }) do
-		local plinth = makePart("Part", Vector3.new(6.0, 2.8, 6.0), cf * CFrame.new(sx, 1.4, 0), {
-			Name = "GatePlinth",
-			Material = Enum.Material.Rock,
-			Color = Palette.MossStoneDark,
-		})
-		local col = makePart("Part", Vector3.new(4.4, doorH + 4.5, 4.4), cf * CFrame.new(sx, (doorH + 4.5) * 0.5, 0), {
-			Name = "GatePillar",
-			Material = Enum.Material.SmoothPlastic,
-			Color = Palette.BoneMid,
-		})
-		local lantern = makePart("Part", Vector3.new(2.0, 2.0, 2.0), cf * CFrame.new(sx, doorH + 5.8, 0), {
-			Name = "SealLantern",
+	local ringColor = if eventKind == "Merchant"
+		then Palette.EventGold
+		elseif eventKind == "HelperNPC" then Palette.CampfireGlow
+		elseif eventKind == "Shrine" then Palette.SealOpen
+		else Palette.BoneIvory
+
+	-- Alturas separadas >= 0.16 studs sobre TrailStrip (+0.36): Ring top = +0.52, Accent top = +0.70
+	local pad = makePart("Part", Vector3.new(0.40, 12.6, 12.6), cf * CFrame.new(0, 0.32, 0) * CFrame.Angles(0, 0, math.rad(90)), {
+		Name = "EventPadRing",
+		Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Slate,
+		Color = Palette.MossStoneDark,
+	})
+	local padGlow = makePart("Part", Vector3.new(0.24, 10.6, 10.6), cf * CFrame.new(0, 0.58, 0) * CFrame.Angles(0, 0, math.rad(90)), {
+		Name = "EventPadAccent",
+		Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Neon,
+		Color = ringColor,
+		Transparency = 0.72,
+	})
+	markDecorative(pad, false)
+	markDecorative(padGlow, false)
+	table.insert(parts, pad)
+	table.insert(parts, padGlow)
+
+	local spawnMarker = makePart("Part", Vector3.new(3, 0.5, 3), cf * CFrame.new(0, 0.95, 0), {
+		Name = "EventPlaceholderSpawn",
+		Transparency = 1,
+	})
+	markDecorative(spawnMarker, false)
+	spawnMarker:SetAttribute("EventKind", eventKind)
+	spawnMarker:SetAttribute("EventLabel", title)
+	table.insert(parts, spawnMarker)
+
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "EventPlaceholderGui"
+	gui.Size = UDim2.new(0, 260, 0, 56)
+	gui.StudsOffset = Vector3.new(0, 6.5, 0)
+	gui.MaxDistance = 110
+	gui.AlwaysOnTop = false
+	gui.Parent = spawnMarker
+
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(22, 30, 22)
+	bg.BackgroundTransparency = 0.26
+	bg.BorderSizePixel = 0
+	bg.Parent = gui
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = bg
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = ringColor
+	stroke.Thickness = 1.5
+	stroke.Transparency = 0.35
+	stroke.Parent = bg
+
+	local tLbl = Instance.new("TextLabel")
+	tLbl.Size = UDim2.new(1, -12, 0.52, 0)
+	tLbl.Position = UDim2.fromOffset(6, 2)
+	tLbl.BackgroundTransparency = 1
+	tLbl.Font = Enum.Font.GothamBold
+	tLbl.TextScaled = true
+	tLbl.TextColor3 = ringColor
+	tLbl.Text = title
+	tLbl.Parent = bg
+
+	local dLbl = Instance.new("TextLabel")
+	dLbl.Size = UDim2.new(1, -12, 0.4, 0)
+	dLbl.Position = UDim2.new(0, 6, 0.56, 0)
+	dLbl.BackgroundTransparency = 1
+	dLbl.Font = Enum.Font.Gotham
+	dLbl.TextScaled = true
+	dLbl.TextColor3 = Color3.fromRGB(232, 240, 228)
+	dLbl.Text = desc
+	dLbl.Parent = bg
+
+	return finalizeModel("EventPlaceholderPad", parts, cf)
+end
+
+-- Sendero conector visible detrás de cada puerta activa (inicia fuera del umbral para cero z-fighting con TrailStrip)
+function KimimaroProps.ConnectingForestPath(cf: CFrame, width: number, length: number, accentColor: Color3?): Model
+	local parts: { Instance } = {}
+	local startOffset = 1.6
+	local centerCf = cf * CFrame.new(0, 0, -startOffset - length * 0.5)
+	local accent = accentColor or Palette.SealOpen
+
+	local pathDeck = makePart("Part", Vector3.new(width, 0.56, length), centerCf * CFrame.new(0, -0.04, 0), {
+		Name = "PathGround",
+		Material = Enum.Material.Ground,
+		Color = Palette.DirtPath,
+	})
+	markDecorative(pathDeck, false)
+	table.insert(parts, pathDeck)
+
+	for _, side in ipairs({ -1, 1 }) do
+		local rail = KimimaroProps.BoneFenceRailing(
+			cf * CFrame.new(side * (width * 0.5 - 0.8), 0, -startOffset - 1.8 - (length - 3.6) * 0.5),
+			length - 3.6,
+			false,
+			true
+		)
+		table.insert(parts, rail)
+
+		local guideOrb = makePart("Part", Vector3.new(1.2, 1.2, 1.2), cf * CFrame.new(side * (width * 0.5 - 1.8), 5.2, -16), {
+			Name = "PathGuideOrb",
 			Shape = Enum.PartType.Ball,
 			Material = Enum.Material.Neon,
 			Color = accent,
 		})
+		markDecorative(guideOrb, false)
+		table.insert(parts, guideOrb)
+	end
+
+	return finalizeModel("ConnectingForestPath", parts, cf)
+end
+
+-- Cierre limpio para bahías de puerta NO usadas (encaja sin solapar las vallas laterales)
+function KimimaroProps.ClosedBayWall(cf: CFrame, width: number): Model
+	local parts: { Instance } = {}
+	local fence = KimimaroProps.BoneFenceRailing(cf * CFrame.Angles(0, math.rad(90), 0), math.max(4, width - 0.8), false, true)
+	table.insert(parts, fence)
+
+	local berm = makePart("Part", Vector3.new(width + 3, 8.2, 6.5), cf * CFrame.new(0, 3.6, -5.2), {
+		Name = "ClosedBayBerm",
+		Material = Enum.Material.Rock,
+		Color = Palette.CliffEarth,
+		CanCollide = false,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	local cap = makePart("Part", Vector3.new(width + 3.4, 1.5, 7.2), cf * CFrame.new(0, 8.0, -5.2), {
+		Name = "ClosedBayGrassCap",
+		Material = Enum.Material.Grass,
+		Color = Palette.MeadowGreen,
+	})
+	markDecorative(cap, false)
+	table.insert(parts, berm)
+	table.insert(parts, cap)
+
+	local blocker = makePart("Part", Vector3.new(width + 4, 24, 3.5), cf * CFrame.new(0, 12, 0), {
+		Name = "ClosedBayBlocker",
+		Transparency = 1,
+		CanCollide = true,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	table.insert(parts, blocker)
+
+	return finalizeModel("ClosedBayWall", parts, cf)
+end
+
+-- Puerta de bifurcación no lineal con CARTEL FÍSICO (SurfaceGui + BillboardGui)
+-- Usa solo 1 PointLight centrado por puerta (máximo 3 luces aun con 3 puertas abiertas).
+function KimimaroProps.AbilityDoorGate(cf: CFrame, opts: AbilityDoorOptions): Model
+	local openingW = opts.OpeningWidth or 18
+	local style: KimimaroLayout.GateStyle = opts.Style or "Combat"
+	local locked = if opts.Locked ~= nil then opts.Locked else true
+	local isBoss = (style == "BossKimimaro")
+	local isEvent = (style == "Event")
+	local abilityColor = opts.AccentColor or (if isBoss then Palette.PortalGold elseif isEvent then Palette.EventGold else Palette.SealOpen)
+	local visualAccent = if locked then Palette.SealSealed else abilityColor
+
+	local badgeText = if isBoss
+		then "☠ MINIJEFE · KIMIMARO"
+		elseif isEvent then "✦ CÁMARA DE EVENTO · VACÍA"
+		else "⚔ COMBATE"
+	local subText = opts.SubTitle or "Al pasar esta puerta: +1 Nivel"
+	local destText = opts.DestinationLabel or "Claro aleatorio"
+	local statusText = if locked then "SELLADA — Derrota a los enemigos" else "ABIERTA — Cruza esta puerta"
+
+	local parts: { Instance } = {}
+	local halfOpen = openingW * 0.5
+	local pillarX = halfOpen + 2.4
+	local doorH = if isBoss then 22 else 17
+
+	-- Pilares laterales de hueso y piedra musgosa (orbes Neon SIN luces duplicadas)
+	for _, sx in ipairs({ -pillarX, pillarX }) do
+		local plinth = makePart("Part", Vector3.new(5.4, 2.4, 5.4), cf * CFrame.new(sx, 1.2, 0), {
+			Name = "GatePlinth",
+			Material = Enum.Material.Rock,
+			Color = Palette.MossStoneDark,
+			CanCollide = true,
+			CanTouch = false,
+			CanQuery = false,
+			CastShadow = false,
+		})
+		local col = makePart("Part", Vector3.new(3.8, doorH + 4.4, 3.8), cf * CFrame.new(sx, (doorH + 4.4) * 0.5, 0), {
+			Name = "GatePillar",
+			Material = Enum.Material.SmoothPlastic,
+			Color = if isBoss then Palette.BoneJoint else Palette.BoneMid,
+			CanCollide = true,
+			CanTouch = false,
+			CanQuery = false,
+			CastShadow = true,
+		})
+		local lantern = makePart("Part", Vector3.new(2.1, 2.1, 2.1), cf * CFrame.new(sx, doorH + 5.6, 0), {
+			Name = "SealLantern",
+			Shape = Enum.PartType.Ball,
+			Material = Enum.Material.Neon,
+			Color = visualAccent,
+		})
 		markDecorative(lantern, false)
-		local light = Instance.new("PointLight")
-		light.Color = accent
-		light.Brightness = 2.0
-		light.Range = 22
-		light.Parent = lantern
 
 		table.insert(parts, plinth)
 		table.insert(parts, col)
 		table.insert(parts, lantern)
 	end
 
-	local lintel = makePart("Part", Vector3.new(openingW + 15, 3.2, 5.2), cf * CFrame.new(0, doorH + 2.4, 0), {
+	-- Dintel de piedra musgosa y 1 única luz dinámica centrada para esta puerta
+	local lintel = makePart("Part", Vector3.new(openingW + 12, 3.0, 5.0), cf * CFrame.new(0, doorH + 2.2, 0), {
 		Name = "GateLintel",
 		Material = Enum.Material.Rock,
 		Color = Palette.MossStoneDark,
+		CanCollide = false,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
 	})
+	local accentBand = makePart("Part", Vector3.new(openingW + 4, 0.72, 5.4), cf * CFrame.new(0, doorH + 0.80, 0), {
+		Name = "AbilityColorBand",
+		Material = Enum.Material.Neon,
+		Color = abilityColor,
+		Transparency = if locked then 0.35 else 0.05,
+	})
+	markDecorative(accentBand, false)
+	local centerLight = Instance.new("PointLight")
+	centerLight.Name = "GateCenterLight"
+	centerLight.Color = visualAccent
+	centerLight.Brightness = 2.0
+	centerLight.Range = 24
+	centerLight.Parent = accentBand
 	table.insert(parts, lintel)
+	table.insert(parts, accentBand)
 
-	local signAnchor = makePart("Part", Vector3.new(1, 1, 1), cf * CFrame.new(0, doorH + 5.6, 0), {
+	-- Tablón físico con SurfaceGui orientado hacia el jugador (+Z local = Enum.NormalId.Back)
+	local board = makePart(
+		"Part",
+		Vector3.new(math.min(18, openingW + 2), 5.6, 0.75),
+		cf * CFrame.new(0, doorH + 6.8, 1.9) * CFrame.Angles(math.rad(-14), 0, 0),
+		{
+			Name = "AbilitySignBoard",
+			Material = Enum.Material.Wood,
+			Color = Palette.WoodDark,
+		}
+	)
+	markDecorative(board, false)
+
+	local surfaceGui = Instance.new("SurfaceGui")
+	surfaceGui.Name = "DoorSurfaceSign"
+	surfaceGui.Face = Enum.NormalId.Back
+	surfaceGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	surfaceGui.PixelsPerStud = 28
+	surfaceGui.LightInfluence = 0.15
+	surfaceGui.Parent = board
+
+	local sBg = Instance.new("Frame")
+	sBg.Size = UDim2.fromScale(1, 1)
+	sBg.BackgroundColor3 = Color3.fromRGB(22, 30, 22)
+	sBg.BackgroundTransparency = 0.08
+	sBg.BorderSizePixel = 0
+	sBg.Parent = surfaceGui
+
+	local sStroke = Instance.new("UIStroke")
+	sStroke.Color = abilityColor
+	sStroke.Thickness = 4
+	sStroke.Parent = sBg
+
+	local sBadge = Instance.new("TextLabel")
+	sBadge.Name = "Badge"
+	sBadge.Size = UDim2.new(1, -14, 0.24, 0)
+	sBadge.Position = UDim2.fromOffset(7, 4)
+	sBadge.BackgroundTransparency = 1
+	sBadge.Font = Enum.Font.GothamBold
+	sBadge.TextScaled = true
+	sBadge.TextColor3 = if isBoss then Palette.PortalGold elseif isEvent then Palette.EventGold else Color3.fromRGB(218, 236, 210)
+	sBadge.Text = badgeText
+	sBadge.Parent = sBg
+
+	local sTitle = Instance.new("TextLabel")
+	sTitle.Name = "Title"
+	sTitle.Size = UDim2.new(1, -14, 0.36, 0)
+	sTitle.Position = UDim2.new(0, 7, 0.26, 0)
+	sTitle.BackgroundTransparency = 1
+	sTitle.Font = Enum.Font.GothamBlack
+	sTitle.TextScaled = true
+	sTitle.TextColor3 = abilityColor
+	sTitle.Text = opts.Title
+	sTitle.Parent = sBg
+
+	local sSub = Instance.new("TextLabel")
+	sSub.Name = "SubTitle"
+	sSub.Size = UDim2.new(1, -14, 0.24, 0)
+	sSub.Position = UDim2.new(0, 7, 0.64, 0)
+	sSub.BackgroundTransparency = 1
+	sSub.Font = Enum.Font.GothamMedium
+	sSub.TextScaled = true
+	sSub.TextColor3 = Color3.fromRGB(238, 244, 236)
+	sSub.Text = subText
+	sSub.Parent = sBg
+	table.insert(parts, board)
+
+	-- BillboardGui legible desde la cámara isométrica 2.5D
+	local signAnchor = makePart("Part", Vector3.new(1, 1, 1), cf * CFrame.new(0, doorH + 12.6, 0), {
 		Name = "GateCrestOrb",
 		Transparency = 1,
-		Color = accent,
+		Color = visualAccent,
 	})
 	markDecorative(signAnchor, false)
+
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "GateSignGui"
-	gui.Size = UDim2.new(0, 270, 0, 56)
-	gui.MaxDistance = 120
+	gui.Size = UDim2.new(0, 290, 0, 96)
+	gui.MaxDistance = 240
 	gui.AlwaysOnTop = false
 	gui.Parent = signAnchor
 
+	local card = Instance.new("Frame")
+	card.Name = "SignCard"
+	card.Size = UDim2.fromScale(1, 1)
+	card.BackgroundColor3 = Color3.fromRGB(20, 28, 20)
+	card.BackgroundTransparency = 0.14
+	card.BorderSizePixel = 0
+	card.Parent = gui
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = card
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Name = "BorderStroke"
+	stroke.Color = abilityColor
+	stroke.Thickness = 2
+	stroke.Transparency = 0.1
+	stroke.Parent = card
+
+	local badgeLbl = Instance.new("TextLabel")
+	badgeLbl.Name = "Badge"
+	badgeLbl.Size = UDim2.new(1, -12, 0.2, 0)
+	badgeLbl.Position = UDim2.fromOffset(6, 4)
+	badgeLbl.BackgroundTransparency = 1
+	badgeLbl.Font = Enum.Font.GothamBold
+	badgeLbl.TextScaled = true
+	badgeLbl.TextColor3 = if isBoss then Palette.PortalGold elseif isEvent then Palette.EventGold else Color3.fromRGB(208, 232, 200)
+	badgeLbl.Text = badgeText
+	badgeLbl.Parent = card
+
 	local titleLbl = Instance.new("TextLabel")
 	titleLbl.Name = "Title"
-	titleLbl.Size = UDim2.new(1, 0, 0.56, 0)
+	titleLbl.Size = UDim2.new(1, -12, 0.28, 0)
+	titleLbl.Position = UDim2.new(0, 6, 0.22, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Font = Enum.Font.GothamBold
+	titleLbl.Font = Enum.Font.GothamBlack
 	titleLbl.TextScaled = true
-	titleLbl.TextColor3 = Color3.fromRGB(246, 244, 232)
-	titleLbl.TextStrokeTransparency = 0.25
-	titleLbl.Text = labelText
-	titleLbl.Parent = gui
+	titleLbl.TextColor3 = abilityColor
+	titleLbl.TextStrokeTransparency = 0.35
+	titleLbl.Text = "⬆ " .. opts.Title
+	titleLbl.Parent = card
+
+	local subLbl = Instance.new("TextLabel")
+	subLbl.Name = "SubTitle"
+	subLbl.Size = UDim2.new(1, -12, 0.18, 0)
+	subLbl.Position = UDim2.new(0, 6, 0.5, 0)
+	subLbl.BackgroundTransparency = 1
+	subLbl.Font = Enum.Font.GothamMedium
+	subLbl.TextScaled = true
+	subLbl.TextColor3 = Color3.fromRGB(234, 244, 232)
+	subLbl.Text = subText
+	subLbl.Parent = card
+
+	local destLbl = Instance.new("TextLabel")
+	destLbl.Name = "Destination"
+	destLbl.Size = UDim2.new(1, -12, 0.14, 0)
+	destLbl.Position = UDim2.new(0, 6, 0.67, 0)
+	destLbl.BackgroundTransparency = 1
+	destLbl.Font = Enum.Font.Gotham
+	destLbl.TextScaled = true
+	destLbl.TextColor3 = Color3.fromRGB(194, 214, 190)
+	destLbl.Text = "→ " .. destText
+	destLbl.Parent = card
 
 	local statusLbl = Instance.new("TextLabel")
 	statusLbl.Name = "Status"
-	statusLbl.Position = UDim2.fromScale(0, 0.56)
-	statusLbl.Size = UDim2.new(1, 0, 0.44, 0)
+	statusLbl.Size = UDim2.new(1, -12, 0.16, 0)
+	statusLbl.Position = UDim2.new(0, 6, 0.82, 0)
 	statusLbl.BackgroundTransparency = 1
-	statusLbl.Font = Enum.Font.GothamMedium
+	statusLbl.Font = Enum.Font.GothamBold
 	statusLbl.TextScaled = true
-	statusLbl.TextColor3 = if locked then Color3.fromRGB(255, 146, 118) else Color3.fromRGB(160, 248, 178)
-	statusLbl.TextStrokeTransparency = 0.25
-	statusLbl.Text = subLabelText
-	statusLbl.Parent = gui
+	statusLbl.TextColor3 = if locked then Color3.fromRGB(255, 146, 118) else abilityColor
+	statusLbl.Text = statusText
+	statusLbl.Parent = card
 	table.insert(parts, signAnchor)
 
+	-- Hojas corredizas de hueso y barra musgosa (sin caras coplanares)
 	local leafW = halfOpen - 0.1
 	for _, side in ipairs({ -1, 1 }) do
 		local closedCf = cf * CFrame.new(side * (leafW * 0.5), doorH * 0.5, 0)
@@ -820,8 +1494,11 @@ function KimimaroProps.ChamberSealGate(cf: CFrame, opts: SealGateOptions?): Mode
 			Material = Enum.Material.SmoothPlastic,
 			Color = if isBoss then Palette.BoneJoint else Palette.BoneMid,
 			CanCollide = locked,
+			CanTouch = false,
+			CanQuery = false,
+			CastShadow = false,
 		})
-		local bar = makePart("Part", Vector3.new(leafW - 1.2, 1.1, 2.2), if locked then closedCf else openCf, {
+		local bar = makePart("Part", Vector3.new(leafW - 0.8, 1.15, 2.25), if locked then closedCf else openCf, {
 			Name = "LeafMossBar",
 			Material = Enum.Material.Rock,
 			Color = Palette.MossStoneDark,
@@ -837,7 +1514,7 @@ function KimimaroProps.ChamberSealGate(cf: CFrame, opts: SealGateOptions?): Mode
 		Name = "SealBarrier",
 		Material = Enum.Material.ForceField,
 		Color = Palette.SealSealed,
-		Transparency = if locked then 0.45 else 1,
+		Transparency = if locked then 0.48 else 1,
 		CanCollide = locked,
 		CanQuery = false,
 		CanTouch = false,
@@ -845,25 +1522,47 @@ function KimimaroProps.ChamberSealGate(cf: CFrame, opts: SealGateOptions?): Mode
 	})
 	table.insert(parts, barrier)
 
-	local sideSpan = math.max(8, (wallLen - (openingW + 6)) * 0.5)
-	for _, side in ipairs({ -1, 1 }) do
-		local wx = side * (halfOpen + 5.2 + sideSpan * 0.5)
-		local wing = makePart("Part", Vector3.new(sideSpan, 4.8, 3.4), cf * CFrame.new(wx, 2.4, 0), {
-			Name = if side == -1 then "GateWingLeft" else "GateWingRight",
-			Material = Enum.Material.Rock,
-			Color = Palette.MossStone,
-		})
-		table.insert(parts, wing)
-	end
+	-- ThresholdGlow top = +0.60 (+0.24 sobre TrailStrip +0.36 y +0.36 sobre PathGround +0.24)
+	local thresholdGlow = makePart("Part", Vector3.new(openingW - 1, 0.26, 4.6), cf * CFrame.new(0, 0.47, 2.5), {
+		Name = "ThresholdGlow",
+		Material = Enum.Material.Neon,
+		Color = abilityColor,
+		Transparency = if locked then 1 else 0.55,
+	})
+	markDecorative(thresholdGlow, false)
+	table.insert(parts, thresholdGlow)
 
-	local model = finalizeModel("ExitSealGate", parts, cf)
+	local trigger = makePart("Part", Vector3.new(openingW - 1.5, doorH * 0.8, 6.5), cf * CFrame.new(0, doorH * 0.4, 2.2), {
+		Name = "GateExitTrigger",
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = not locked,
+		CastShadow = false,
+	})
+	trigger:SetAttribute("DoorIndex", opts.DoorIndex)
+	trigger:SetAttribute("UpgradeSlot", opts.UpgradeSlot or "")
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "DoorChoicePrompt"
+	prompt.ActionText = "Cruzar puerta (+1 Nivel)"
+	prompt.ObjectText = opts.Title .. " → " .. destText
+	prompt.HoldDuration = 0.15
+	prompt.MaxActivationDistance = 16
+	prompt.Enabled = not locked
+	prompt.Parent = trigger
+	table.insert(parts, trigger)
+
+	local model = finalizeModel("BranchDoor_" .. tostring(opts.DoorIndex), parts, cf)
 	model:SetAttribute("Locked", locked)
 	model:SetAttribute("GateStyle", style)
+	model:SetAttribute("DoorIndex", opts.DoorIndex)
+	model:SetAttribute("UpgradeSlot", opts.UpgradeSlot or "")
+	model:SetAttribute("AccentColor", abilityColor)
 	return model
 end
 
--- Portal 3D de Hunyuan (01_rift_portal_arch) envuelto en costillas óseas curvas DETRÁS de Kimimaro (KIMIMARO3.jpg).
--- Permanece sellado/apagado mientras Kimimaro vive y se activa con vórtice de arena dorada al derrotarlo.
+-- Portal 3D de Hunyuan (01_rift_portal_arch) envuelto en costillas óseas curvas DETRÁS de Kimimaro (KIMIMARO3.jpg)
 function KimimaroProps.GaaraExitPortal(cf: CFrame, opts: PortalOptions?): Model
 	local active = (opts ~= nil and opts.Active == true)
 	local archH = (opts and opts.ArchHeight) or 32
@@ -872,56 +1571,81 @@ function KimimaroProps.GaaraExitPortal(cf: CFrame, opts: PortalOptions?): Model
 
 	local parts: { Instance } = {}
 
-	-- Base escalonada de piedra musgosa bajo el arco principal (se evita 03_next_round_portal_pedestal porque incluye un arco propio)
 	local baseLower = makePart("Part", Vector3.new(38, 1.4, 15), cf * CFrame.new(0, 0.7, 0), {
 		Name = "PortalStepBaseLower",
 		Material = Enum.Material.Rock,
 		Color = Palette.MossStoneDark,
+		CanCollide = true,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
 	})
-	local baseUpper = makePart("Part", Vector3.new(32, 1.2, 11.5), cf * CFrame.new(0, 1.8, 0), {
+	local baseUpper = makePart("Part", Vector3.new(32, 1.6, 11.5), cf * CFrame.new(0, 1.8, 0), {
 		Name = "PortalStepBaseUpper",
 		Material = Enum.Material.Cobblestone,
 		Color = Palette.MossStone,
+		CanCollide = true,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
 	})
 	table.insert(parts, baseLower)
 	table.insert(parts, baseUpper)
 
-	-- Arco principal 3D hecho con Hunyuan (01_rift_portal_arch)
-	local archMesh = KimimaroProps.PropMesh("01_rift_portal_arch", cf * CFrame.new(0, 1.2, 0), archH, 38, false)
+	-- Arco principal 3D de Hunyuan calibrado (con respaldo procedural de piedra rúnica)
+	local archMesh = KimimaroProps.PropMesh("01_rift_portal_arch", cf * CFrame.new(0, 1.2, 0), archH, 38, false, true)
 	if archMesh then
 		archMesh.Name = "HunyuanPortalArch"
 		table.insert(parts, archMesh)
+	else
+		for _, side in ipairs({ -1, 1 }) do
+			table.insert(parts, makePart("Part", Vector3.new(4.4, archH * 0.85, 4.4), cf * CFrame.new(side * 10.5, archH * 0.425, 0), {
+				Name = "FallbackPortalPillar",
+				Material = Enum.Material.Rock,
+				Color = Palette.MossStoneDark,
+				CanCollide = true,
+				CanTouch = false,
+				CanQuery = false,
+			}))
+		end
+		table.insert(parts, makePart("Part", Vector3.new(30, 3.6, 5.2), cf * CFrame.new(0, archH * 0.85, 0), {
+			Name = "FallbackPortalBeam",
+			Material = Enum.Material.Cobblestone,
+			Color = Palette.MossStone,
+			CanCollide = false,
+			CanTouch = false,
+			CanQuery = false,
+		}))
 	end
 
 	-- Costillas óseas gigantes abrazando el arco 3D (fiel a KIMIMARO3.jpg)
-	local boneFrame = KimimaroProps.RibcageArchPair(cf * CFrame.new(0, 0, -0.6), 19.5, 42)
+	local boneFrame = KimimaroProps.RibcageArchPair(cf * CFrame.new(0, 0, -0.8), 19.5, 42)
 	boneFrame.Name = "PortalBoneFrame"
 	table.insert(parts, boneFrame)
 
-	local boneFrameOuter = KimimaroProps.RibcageArchPair(cf * CFrame.new(0, 0, 1.8) * CFrame.Angles(0, math.rad(10), 0), 22.5, 46)
+	local boneFrameOuter = KimimaroProps.RibcageArchPair(cf * CFrame.new(0, 0, 2.0) * CFrame.Angles(0, math.rad(10), 0), 22.8, 46)
 	boneFrameOuter.Name = "PortalBoneFrameOuter"
 	table.insert(parts, boneFrameOuter)
 
-	-- Espinas óseas flanqueando la base del portal entre rocas musgosas
 	for _, side in ipairs({ -1, 1 }) do
-		local flankSpike = KimimaroProps.BoneSpire(cf * CFrame.new(side * 24, 0, -2.2), 18, side * -18, 3.0)
+		local flankSpike = KimimaroProps.BoneSpire(cf * CFrame.new(side * 24, 0, -2.2), 18, side * -18, 3.0, false)
 		flankSpike.Name = if side == -1 then "PortalFlankBoneL" else "PortalFlankBoneR"
 		table.insert(parts, flankSpike)
 
-		local boulder = KimimaroProps.PropMesh("52_mossy_rock", cf * CFrame.new(side * 20, 0, 1.5), 6.5, nil, true)
+		local boulder = KimimaroProps.PropMesh("52_mossy_rock", cf * CFrame.new(side * 20, 0, 1.5), 6.5, nil, false, false)
 		if boulder then
 			table.insert(parts, boulder)
 		end
 	end
 
-	-- Núcleo de energía del portal (tormenta de arena dorada al activarse — KIMIMARO3.jpg)
+	-- Núcleo de energía del portal (tormenta de arena dorada moderada únicamente al activarse)
 	local coreCenter = cf * CFrame.new(0, archH * 0.43 + 1.0, 0)
 	local portalCore = makePart("Part", Vector3.new(1.5, 18.5, 18.5), coreCenter * CFrame.Angles(0, math.rad(90), 0), {
 		Name = "PortalCore",
 		Shape = Enum.PartType.Cylinder,
 		Material = Enum.Material.Neon,
 		Color = if active then Palette.PortalGold else Palette.PortalDormant,
-		Transparency = if active then 0.18 else 0.86,
+		Transparency = if active then 0.20 else 0.86,
 		CanCollide = false,
 		CanQuery = false,
 		CanTouch = false,
@@ -931,23 +1655,23 @@ function KimimaroProps.GaaraExitPortal(cf: CFrame, opts: PortalOptions?): Model
 	local coreLight = Instance.new("PointLight")
 	coreLight.Name = "PortalLight"
 	coreLight.Color = Palette.PortalGold
-	coreLight.Brightness = if active then 4.8 else 0
-	coreLight.Range = 52
+	coreLight.Brightness = if active then 3.6 else 0
+	coreLight.Range = 42
 	coreLight.Enabled = active
 	coreLight.Parent = portalCore
 
 	local vortexParticles = Instance.new("ParticleEmitter")
 	vortexParticles.Name = "PortalVortexParticles"
 	vortexParticles.Color = ColorSequence.new(Palette.PortalCoreLight, Palette.PortalAmber)
-	vortexParticles.LightEmission = 0.85
+	vortexParticles.LightEmission = 0.75
 	vortexParticles.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.6),
-		NumberSequenceKeypoint.new(0.5, 1.0),
+		NumberSequenceKeypoint.new(0, 1.4),
+		NumberSequenceKeypoint.new(0.5, 0.9),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	vortexParticles.Lifetime = NumberRange.new(0.8, 1.6)
-	vortexParticles.Rate = if active then 48 else 0
-	vortexParticles.Speed = NumberRange.new(3, 9)
+	vortexParticles.Lifetime = NumberRange.new(0.8, 1.4)
+	vortexParticles.Rate = if active then 24 else 0
+	vortexParticles.Speed = NumberRange.new(3, 8)
 	vortexParticles.SpreadAngle = Vector2.new(180, 180)
 	vortexParticles.Parent = portalCore
 
@@ -966,7 +1690,7 @@ function KimimaroProps.GaaraExitPortal(cf: CFrame, opts: PortalOptions?): Model
 		Shape = Enum.PartType.Cylinder,
 		Material = Enum.Material.Neon,
 		Color = Palette.PortalCoreLight,
-		Transparency = if active then 0.52 else 1,
+		Transparency = if active then 0.54 else 1,
 		CanCollide = false,
 		CanQuery = false,
 		CanTouch = false,

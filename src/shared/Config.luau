@@ -3,6 +3,12 @@
 
 local Config = {}
 
+-- [Provisional] Selector rápido para cambiar entre mapas de minijefes/jefes del arco Naruto.
+-- Cambia EnableStageSwitcher a false antes de publicar la versión final.
+Config.Debug = {
+	EnableStageSwitcher = true,
+}
+
 -- Tramo de mazmorra en desarrollo. La ronda 3 queda reservada al minijefe.
 Config.DungeonPrototype = {
 	Enabled = true,
