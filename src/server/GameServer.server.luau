@@ -40,6 +40,8 @@ local ProgressionService = require(Services:WaitForChild("ProgressionService"))
 local MapsFolder = script.Parent:WaitForChild("Maps")
 local NarutoArcRegistry = require(MapsFolder:WaitForChild("NarutoArcRegistry"))
 local BlackCloverArena = require(MapsFolder:WaitForChild("BlackClover"):WaitForChild("BlackCloverArena"))
+local EnemiesFolder = script.Parent:WaitForChild("Enemies")
+local ZabuzaBuilder = require(EnemiesFolder:WaitForChild("Zabuza"):WaitForChild("ZabuzaBuilder"))
 
 -- Inicializar carpetas de assets predefinidos sin sobrescribir modelos existentes en Studio
 AssetRegistry.EnsureAssetFolders()
@@ -762,7 +764,7 @@ local function resetNarutoArcProgress()
 	end
 end
 
-local function ensureArcStage(stageId: string): (NarutoArcRegistry.ArcStageDef, Model)
+local function ensureArcStage(stageId: string, silent: boolean?): (NarutoArcRegistry.ArcStageDef, Model)
 	local stageDef = NarutoArcRegistry.GetStage(stageId)
 	assert(stageDef ~= nil, "[GameServer] Stage de arco Naruto desconocido: " .. tostring(stageId))
 
@@ -771,6 +773,9 @@ local function ensureArcStage(stageId: string): (NarutoArcRegistry.ArcStageDef, 
 		return stageDef, existing
 	end
 	if buildingArcStages[stageId] then
+		if not silent then
+			broadcastState({ BannerMessage = string.format("Construyendo %s (%d/%d)...", stageDef.DisplayName, stageDef.Order, NarutoArcRegistry.GetStageCount()) })
+		end
 		while buildingArcStages[stageId] do
 			task.wait(0.05)
 		end
@@ -781,7 +786,9 @@ local function ensureArcStage(stageId: string): (NarutoArcRegistry.ArcStageDef, 
 	end
 
 	buildingArcStages[stageId] = true
-	broadcastState({ BannerMessage = string.format("Construyendo %s (%d/%d)...", stageDef.DisplayName, stageDef.Order, NarutoArcRegistry.GetStageCount()) })
+	if not silent then
+		broadcastState({ BannerMessage = string.format("Construyendo %s (%d/%d)...", stageDef.DisplayName, stageDef.Order, NarutoArcRegistry.GetStageCount()) })
+	end
 	local built = stageDef.Build()
 
 	-- Conectar avance físico al cruzar la puerta ninja abierta de cada cámara (1..4)
@@ -1647,7 +1654,7 @@ local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
 	local bossModel: Model
 	local displayName = bossId
 
-	if bossId == ZabuzaConfig.Model then
+	if bossId == ZabuzaConfig.Model or bossId == ZabuzaConfig.Id then
 		displayName = ZabuzaConfig.DisplayName
 		bossModel = assert(EnemyService.SpawnByArchetype(ZabuzaConfig.Id, roundNum, bossPos, function()
 			handleBossDefeated(ZabuzaConfig.GoldReward, ZabuzaConfig.FragmentReward)
@@ -2449,11 +2456,12 @@ mapRefs.VettoPrompt.Triggered:Connect(function(player: Player)
 	end
 end)
 
--- Portal directo del Lobby hacia Zabuza (Minijefe de Valle del Chakra · Naruto)
+-- Portal directo del Lobby hacia Zabuza (Minijefe de Puente de la Niebla · Naruto)
 mapRefs.ZabuzaPrompt.Triggered:Connect(function(player: Player)
 	local st = getOrCreateState(player)
 	if st.InRun then return end
-	if runState.Active and (activeUniverse.Id ~= "Naruto" or runState.Round ~= ZabuzaConfig.Room or runState.Phase ~= "Boss") then
+	local zabuzaBossRound = Universes.Naruto.FinalBossRound
+	if runState.Active and (activeUniverse.Id ~= "Naruto" or runState.Round ~= zabuzaBossRound or runState.Phase ~= "Boss") then
 		pushState(player, { BannerMessage = "Ya hay otra run activa en curso." })
 		return
 	end
@@ -2482,16 +2490,17 @@ mapRefs.ZabuzaPrompt.Triggered:Connect(function(player: Player)
 	st.ExtraLives = math.max(0, diff.StartingLives - 1)
 	ShopNpcService.ClearPlayer(player)
 
-	ensureNarutoStage()
-	NarutoStage.ApplyLighting()
+	narutoArcState.StageId = NarutoArcRegistry.FIRST_STAGE_ID
+	local zabuzaStageDef = ensureActiveArcStage()
+	zabuzaStageDef.ApplyLighting()
 	HeroRuntime.Start(player, st.CharacterId)
 	HeroRuntime.EnsureMinLevel(player, ZabuzaConfig.DirectChallengeHeroLevel)
 	applyPlayerCharacterStats(player, true)
 	BlackCloverArena.Deactivate()
-	teleportPlayer(player, getActiveZoneEntryPos(ZabuzaConfig.Room))
+	teleportPlayer(player, getActiveZoneEntryPos(zabuzaBossRound))
 
 	if not runState.Active then
-		startRound(ZabuzaConfig.Room, ZabuzaConfig.Model)
+		startRound(zabuzaBossRound, ZabuzaConfig.Model)
 	else
 		pushState(player)
 	end
@@ -3138,4 +3147,13 @@ end)
 
 game:BindToClose(function()
 	ProgressionService.SaveAllProfiles()
+end)
+
+-- Precarga en segundo plano del escenario de Zabuza y su plantilla R15
+-- para evitar tirones o pantalla pegada al entrar por primera vez a su portal.
+task.defer(function()
+	task.wait(1.5)
+	pcall(ensureArcStage, NarutoArcRegistry.FIRST_STAGE_ID, true)
+	task.wait(0.25)
+	pcall(ZabuzaBuilder.GetTemplate)
 end)

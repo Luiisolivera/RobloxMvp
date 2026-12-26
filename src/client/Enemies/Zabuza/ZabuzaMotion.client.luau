@@ -92,22 +92,37 @@ end
 
 type Clip = { { CFrame } }
 local clips: { [string]: Clip } = {}
+local loadingClips: { [string]: boolean } = {}
 
 local function loadClip(name: string): Clip
+	while loadingClips[name] do
+		task.wait()
+	end
 	if clips[name] then
 		return clips[name]
 	end
-	local rows = HttpService:JSONDecode((source:WaitForChild(name) :: StringValue).Value)
-	local clip: Clip = {}
-	for i, row in ipairs(rows) do
-		local frame: { CFrame } = {}
-		for j, p in ipairs(row) do
-			frame[j] = CFrame.new(p[1], p[2], p[3], p[4], p[5], p[6], p[7])
+	loadingClips[name] = true
+	local ok, result = pcall(function(): Clip
+		local rows = HttpService:JSONDecode((source:WaitForChild(name) :: StringValue).Value)
+		local clip: Clip = {}
+		for i, row in ipairs(rows) do
+			local frame: { CFrame } = {}
+			for j, p in ipairs(row) do
+				frame[j] = CFrame.new(p[1], p[2], p[3], p[4], p[5], p[6], p[7])
+			end
+			clip[i] = frame
+			if i % 40 == 0 then
+				task.wait()
+			end
 		end
-		clip[i] = frame
+		return clip
+	end)
+	loadingClips[name] = nil
+	if not ok then
+		error(result, 0)
 	end
-	clips[name] = clip
-	return clip
+	clips[name] = result
+	return result
 end
 
 local active: { [Instance]: boolean } = {}
@@ -129,6 +144,11 @@ local function animate(model: Instance)
 	local silent = loadClip("SilentKill")
 	local prison = loadClip("WaterPrison")
 	local dragon = loadClip("WaterDragon")
+
+	if not model.Parent or not root.Parent then
+		active[model] = nil
+		return
+	end
 
 	local joints: { [number]: Motor6D } = {}
 	local function bind(child: Instance)
@@ -359,3 +379,12 @@ CollectionService:GetInstanceAddedSignal("ZabuzaR15"):Connect(animate)
 for _, model in CollectionService:GetTagged("ZabuzaR15") do
 	task.spawn(animate, model)
 end
+
+-- Precarga escalonada de clips en segundo plano para evitar tirones al aparecer Zabuza.
+task.spawn(function()
+	task.wait(0.8)
+	for _, clipName in { "Walk_Agile", "Run_Ninja", "HeavySpinSlash", "SilentKill", "WaterPrison", "WaterDragon" } do
+		pcall(loadClip, clipName)
+		task.wait()
+	end
+end)
