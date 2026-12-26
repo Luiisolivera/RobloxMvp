@@ -2,13 +2,93 @@
 -- Animación en cliente para Zabuza R15 (15 piezas + Weapon/Kubikiribōchō).
 -- Lee los clips JSON empaquetados en `ReplicatedStorage.GalleryModels.ZabuzaR15`
 -- (`Walk_Agile`, `Run_Ninja`, `HeavySpinSlash`) y los aplica vía `Motor6D.Transform`.
+-- Incluye feedback de combate en cliente: pasos sincronizados, hit-confirm, gruñidos y stun.
 
 local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 
+local config = require(ReplicatedStorage.Shared.Configs.ZabuzaConfig)
 local source = ReplicatedStorage:WaitForChild("GalleryModels"):WaitForChild("ZabuzaR15")
+
+-- Buses de audio compartidos: SoundService -> Master -> { SFX_Boss, SFX_Impact }.
+local function getOrCreateSoundGroup(parent: Instance, name: string): SoundGroup
+	local existing = parent:FindFirstChild(name)
+	if existing and existing:IsA("SoundGroup") then
+		return existing
+	end
+	local group = Instance.new("SoundGroup")
+	group.Name = name
+	group.Volume = 1
+	group.Parent = parent
+	return group
+end
+
+local masterGroup = getOrCreateSoundGroup(SoundService, "Master")
+local bossSfxGroup = getOrCreateSoundGroup(masterGroup, "SFX_Boss")
+local impactSfxGroup = getOrCreateSoundGroup(masterGroup, "SFX_Impact")
+
+local function playModelSound(
+	parentPart: BasePart,
+	soundId: string,
+	group: SoundGroup,
+	volume: number,
+	pitch: number,
+	variation: number,
+	minDist: number,
+	maxDist: number
+)
+	if soundId == "" or not parentPart.Parent then
+		return
+	end
+	local sound = Instance.new("Sound")
+	sound.SoundId = soundId
+	sound.Volume = volume
+	sound.Looped = false
+	sound.SoundGroup = group
+	local var = math.clamp(variation, 0, 0.1)
+	sound.PlaybackSpeed = pitch * (1 + (math.random() * 2 - 1) * var)
+	sound.RollOffMode = Enum.RollOffMode.InverseTapered
+	sound.RollOffMinDistance = minDist
+	sound.RollOffMaxDistance = maxDist
+	sound.Parent = parentPart
+	local cleaned = false
+	local function cleanup()
+		if cleaned then
+			return
+		end
+		cleaned = true
+		if sound.Parent then
+			sound:Destroy()
+		end
+	end
+	sound.Ended:Once(cleanup)
+	sound.Stopped:Once(cleanup)
+	Debris:AddItem(sound, 4.0)
+	sound:Play()
+end
+
+-- Frames de apoyo de los pies según `art/Bosses/Zabuza/Motion/MotionManifest.json` (0-indexed en `index`).
+local WALK_STEP_FRAMES = { 1, 21 }
+local RUN_STEP_FRAMES = { 1, 13 }
+
+local function crossedStepFrame(prevIndex: number, curIndex: number, cycleLen: number, targets: { number }): number?
+	if prevIndex < 0 then
+		return nil
+	end
+	for _, target in targets do
+		local hit = if curIndex >= prevIndex
+			then (prevIndex < target and target <= curIndex)
+			else (prevIndex < target and target < cycleLen) or target <= curIndex
+		if hit then
+			return target
+		end
+	end
+	return nil
+end
 
 type Clip = { { CFrame } }
 local clips: { [string]: Clip } = {}
@@ -64,11 +144,19 @@ local function animate(model: Instance)
 		bind(child)
 	end
 
-	-- Destello breve de impacto (hit-flash) en cliente para Zabuza en combate real.
+	-- Destello breve de impacto (hit-flash), hit-confirm y gruñidos en combate real.
 	local hitFlash: Highlight? = nil
 	local healthConn: RBXScriptConnection? = nil
 	local humAddedConn: RBXScriptConnection? = nil
+	local stunConn: RBXScriptConnection? = nil
 	local flashSeq = 0
+	local lastHitSfxAt = 0
+	local lastGruntAt = 0
+	local lastStunSfxAt = 0
+	local lastStunAttr = if typeof(model:GetAttribute("StunnedUntil")) == "number"
+		then model:GetAttribute("StunnedUntil") :: number
+		else 0
+	local cachedHum: Humanoid? = nil
 
 	local function hookHitFlash(hum: Humanoid)
 		if healthConn or model:GetAttribute("GalleryMode") then
@@ -77,6 +165,18 @@ local function animate(model: Instance)
 		local lastHp = hum.Health
 		healthConn = hum.HealthChanged:Connect(function(hp)
 			if hp < lastHp and not model:GetAttribute("GalleryMode") and model.Parent then
+				local delta = lastHp - hp
+				local now = os.clock()
+				if hp > 0 and root.Parent then
+					if now - lastHitSfxAt >= 0.08 then
+						lastHitSfxAt = now
+						playModelSound(root, config.Sounds.Combat.BossHit, impactSfxGroup, 0.36, 1.0, 0.08, 24, 160)
+					end
+					if (delta >= 45 and now - lastGruntAt >= 1.5) or (now - lastGruntAt >= 2.8) then
+						lastGruntAt = now
+						playModelSound(root, config.Sounds.Combat.BossGrunt, bossSfxGroup, 0.42, 0.94, 0.06, 28, 175)
+					end
+				end
 				if not hitFlash then
 					local hl = Instance.new("Highlight")
 					hl.Name = "ZabuzaHitFlash"
@@ -104,16 +204,42 @@ local function animate(model: Instance)
 
 	local existingHum = model:FindFirstChildOfClass("Humanoid")
 	if existingHum then
+		cachedHum = existingHum
 		hookHitFlash(existingHum)
 	elseif not model:GetAttribute("GalleryMode") then
 		humAddedConn = model.ChildAdded:Connect(function(child)
 			if child:IsA("Humanoid") then
+				cachedHum = child
 				hookHitFlash(child)
 			end
 		end)
 	end
 
+	if not model:GetAttribute("GalleryMode") then
+		stunConn = model:GetAttributeChangedSignal("StunnedUntil"):Connect(function()
+			if model:GetAttribute("GalleryMode") then
+				return
+			end
+			local stunnedUntil = model:GetAttribute("StunnedUntil")
+			if stunnedUntil == nil then
+				lastStunAttr = 0
+				return
+			end
+			if typeof(stunnedUntil) == "number" and stunnedUntil > lastStunAttr then
+				lastStunAttr = stunnedUntil
+				local now = os.clock()
+				if now - lastStunSfxAt >= 0.60 and root.Parent then
+					lastStunSfxAt = now
+					playModelSound(root, config.Sounds.Combat.Stun, bossSfxGroup, 0.52, 1.05, 0.04, 42, 195)
+				end
+			end
+		end)
+	end
+
 	local phase, weight, elapsed = 0, 0, 0
+	local lastCycleIsSprint = false
+	local lastStepIndex = -1
+	local lastStepAt = 0
 	local update: RBXScriptConnection
 	update = RunService.PreSimulation:Connect(function(dt)
 		if not root:IsDescendantOf(workspace) or not model:HasTag("ZabuzaR15") then
@@ -123,6 +249,9 @@ local function animate(model: Instance)
 			end
 			if humAddedConn then
 				humAddedConn:Disconnect()
+			end
+			if stunConn then
+				stunConn:Disconnect()
 			end
 			if hitFlash then
 				hitFlash:Destroy()
@@ -138,7 +267,12 @@ local function animate(model: Instance)
 		if mode then
 			speed = if mode == 3 then 13 elseif mode == 2 then 6 else 0
 		end
-		local cycle = if speed > 10 then sprint else walk
+		local isSprint = speed > 10
+		local cycle = if isSprint then sprint else walk
+		if isSprint ~= lastCycleIsSprint then
+			lastCycleIsSprint = isSprint
+			lastStepIndex = -1
+		end
 		phase = (phase + dt * 30 / #cycle) % 1
 		local frame = phase * #cycle
 		local index = math.floor(frame)
@@ -151,6 +285,28 @@ local function animate(model: Instance)
 		local isSilent = variant == "SilentKill" or model:GetAttribute("ZabuzaSilent") == true
 		local attackClip = if isDragon then dragon elseif isPrison then prison elseif isSilent then silent else attack
 		local cast = if typeof(start) == "number" then math.max(0, (os.clock() - start) * 30) else math.huge
+
+		-- Pasos sincronizados con la locomoción (más sigilosos en Fase 2 / Niebla Oculta).
+		local hum = cachedHum
+		local camera = workspace.CurrentCamera
+		if not mode
+			and weight > 0.35
+			and cast >= #attackClip
+			and hum and hum.Health > 0
+			and camera and (root.Position - camera.CFrame.Position).Magnitude <= 145 then
+			local stepTargets = if isSprint then RUN_STEP_FRAMES else WALK_STEP_FRAMES
+			local hitFrame = crossedStepFrame(lastStepIndex, index, #cycle, stepTargets)
+			local now = os.clock()
+			if hitFrame and now - lastStepAt >= 0.16 then
+				lastStepAt = now
+				local stealthMult = if model:GetAttribute("ZabuzaPhase2") == true then 0.45 else 1.0
+				local stepId = if isSprint then config.Sounds.Movement.StepRun else config.Sounds.Movement.StepWalk
+				local baseVol = if isSprint then 0.30 else 0.22
+				local basePitch = if isSprint then 1.06 else 0.98
+				playModelSound(root, stepId, bossSfxGroup, baseVol * stealthMult, basePitch, 0.08, 18, 145)
+			end
+		end
+		lastStepIndex = index
 
 		-- En Prisión de Agua sostenemos suavemente la pose F19..F24 mientras la esfera esté activa.
 		if isPrison and typeof(start) == "number" then

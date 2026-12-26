@@ -95,6 +95,127 @@
         0.54704
       ],
       "file": "Animaciones/Run_Ninja.fbx"
+    },
+    "HeavySpinSlash": {
+      "category": "Attack",
+      "priority": "Action",
+      "looped": false,
+      "fps": 30,
+      "startFrame": 0,
+      "frames": 52,
+      "durationSeconds": 1.7,
+      "file": "Animaciones/Zabuza_HeavySpinSlash.fbx",
+      "description": "Combo pesado de dos impactos con Kubikiribōchō: tajo horizontal frontal (F21), giro 360° (F31) y clavado vertical al suelo (F36).",
+      "verified": true,
+      "verificationSource": "tools/generate_zabuza_attack.py + art/Bosses/Zabuza/R15/ZabuzaR15MeshData.rbxmx (52 muestras) + ZabuzaConfig.luau",
+      "poseMarkers": [
+        { "frame": 12, "name": "PrepPeak" },
+        { "frame": 21, "name": "HitSlash1" },
+        { "frame": 31, "name": "SpinPeak" },
+        { "frame": 36, "name": "HitSlam2" }
+      ],
+      "events": [
+        { "frame": 0, "name": "VfxCue", "detail": "TelegraphSlashAndSlam" },
+        { "frame": 12, "name": "Anticipation", "detail": "PrepPeak" },
+        { "frame": 19, "name": "HitStart", "detail": "Slash1WindupEnd" },
+        { "frame": 19, "name": "SfxCue", "detail": "HeavySlashSwing" },
+        { "frame": 21, "name": "HitFrame", "detail": "HitSlash1" },
+        { "frame": 23, "name": "HitEnd", "detail": "Slash1End" },
+        { "frame": 31, "name": "VfxCue", "detail": "SpinPeak" },
+        { "frame": 34, "name": "HitStart", "detail": "Slam2WindupEnd" },
+        { "frame": 36, "name": "HitFrame", "detail": "HitSlam2" },
+        { "frame": 36, "name": "SfxCue", "detail": "HeavySlamImpact" },
+        { "frame": 38, "name": "HitEnd", "detail": "Slam2End" },
+        { "frame": 40, "name": "Recovery", "detail": "FollowThroughRecover" }
+      ]
+    },
+    "SilentKill": {
+      "category": "Attack",
+      "priority": "Action",
+      "looped": false,
+      "fps": 30,
+      "startFrame": 0,
+      "frames": 44,
+      "durationSeconds": 1.4333,
+      "file": "Animaciones/Zabuza_SilentKill.fbx",
+      "description": "Asesinato Silencioso: acecho bajo (F0..F15), desaparición (F15..F18), reaparición para reacción (F18..F27) y corte diagonal (F29).",
+      "verified": true,
+      "verificationSource": "tools/generate_zabuza_silent_kill.py + art/Bosses/Zabuza/R15/ZabuzaR15MeshData.rbxmx (44 muestras) + ZabuzaConfig.luau",
+      "poseMarkers": [
+        { "frame": 15, "name": "VanishStart" },
+        { "frame": 18, "name": "ReappearReady" },
+        { "frame": 29, "name": "HitSilentSlash" }
+      ],
+      "events": [
+        { "frame": 0, "name": "VfxCue", "detail": "StalkMist" },
+        { "frame": 15, "name": "VfxCue", "detail": "VanishMist" },
+        { "frame": 18, "name": "Anticipation", "detail": "ReappearReady" },
+        { "frame": 27, "name": "HitStart", "detail": "SilentSlashStart" },
+        { "frame": 27, "name": "SfxCue", "detail": "SilentSlashSwing" },
+        { "frame": 29, "name": "HitFrame", "detail": "HitSilentSlash" },
+        { "frame": 31, "name": "HitEnd", "detail": "SilentSlashEnd" },
+        { "frame": 32, "name": "Recovery", "detail": "ShoulderRest" }
+      ]
+    },
+    "WaterPrison": {
+      "category": "Attack",
+      "priority": "Action",
+      "looped": false,
+      "fps": 30,
+      "startFrame": 0,
+      "frames": 36,
+      "durationSeconds": 1.1667,
+      "file": "Animaciones/Zabuza_WaterPrison.fbx",
+      "description": "Prisión de Agua (Suirō no Jutsu): aproximación (F0..F9), agarre frontal (F15), retención dinámica (2.4 s) y liberación (F26..F35).",
+      "verified": true,
+      "verificationSource": "tools/generate_zabuza_water_prison.py + art/Bosses/Zabuza/R15/ZabuzaR15MeshData.rbxmx (36 muestras) + ZabuzaConfig.luau",
+      "poseMarkers": [
+        { "frame": 15, "name": "GrabCheck" },
+        { "frame": 20, "name": "PrisonHold" },
+        { "frame": 26, "name": "ReleaseStart" }
+      ],
+      "events": [
+        { "frame": 0, "name": "VfxCue", "detail": "PrisonStepTelegraph" },
+        { "frame": 9, "name": "Anticipation", "detail": "GrabWindup" },
+        { "frame": 13, "name": "HitStart", "detail": "GrabWindowStart" },
+        { "frame": 15, "name": "HitFrame", "detail": "GrabCheck" },
+        { "frame": 15, "name": "SfxCue", "detail": "WaterPrisonTrap" },
+        { "frame": 18, "name": "HitEnd", "detail": "GrabWindowEnd" },
+        { "frame": 20, "name": "VfxCue", "detail": "PrisonHold" },
+        { "frame": 26, "name": "Recovery", "detail": "ReleaseStart" }
+      ]
+    },
+    "WaterDragon": {
+      "category": "Ultimate",
+      "priority": "Action",
+      "looped": false,
+      "fps": 30,
+      "startFrame": 0,
+      "frames": 43,
+      "durationSeconds": 1.4,
+      "file": "Animaciones/Zabuza_WaterDragon.fbx",
+      "description": "Dragón de Agua (Suiryūdan no Jutsu): sellos (F6, F12), carga trasera (F18), lanzamiento del dragón 3D (F27) y recuperación (F42).",
+      "verified": true,
+      "verificationSource": "tools/generate_zabuza_water_dragon.py + art/Bosses/Zabuza/R15/ZabuzaR15MeshData.rbxmx (43 muestras) + ZabuzaConfig.luau",
+      "poseMarkers": [
+        { "frame": 6, "name": "Seal1" },
+        { "frame": 12, "name": "Seal2" },
+        { "frame": 18, "name": "ChargeBack" },
+        { "frame": 27, "name": "DragonLaunch" },
+        { "frame": 42, "name": "RecoverEnd" }
+      ],
+      "events": [
+        { "frame": 0, "name": "VfxCue", "detail": "DangerLaneTelegraph" },
+        { "frame": 6, "name": "VfxCue", "detail": "Seal1" },
+        { "frame": 12, "name": "VfxCue", "detail": "Seal2" },
+        { "frame": 18, "name": "Anticipation", "detail": "ChargeBack" },
+        { "frame": 18, "name": "SfxCue", "detail": "WaterDragonCharge" },
+        { "frame": 25, "name": "HitStart", "detail": "DragonLaunchPrep" },
+        { "frame": 27, "name": "HitFrame", "detail": "DragonLaunch" },
+        { "frame": 27, "name": "SfxCue", "detail": "WaterDragonSurge" },
+        { "frame": 31, "name": "HitEnd", "detail": "LaunchFollowThrough" },
+        { "frame": 32, "name": "Recovery", "detail": "RecoverEnd" }
+      ]
     }
   },
   "motionReviewPromoted": true

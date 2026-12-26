@@ -1,8 +1,38 @@
 --!strict
--- Configuración del ataque principal de Zabuza (`Zabuza_HeavySpinSlash`, 30 FPS / 51 frames / 1.7 s).
+-- Configuración de Zabuza (HeavySpinSlash, 30 FPS, 52 muestras de F0 a F51, 1.7 s).
 -- Mantener sincronizados los tiempos con los markers del clip publicado en Roblox Studio.
 
+local gameConfig = require(script.Parent.Parent.Config).Game
+
+-- Mismo plano XZ que CombatUtil. La sala puede indicar la altura exacta del suelo.
+export type ArenaBounds = {
+	Shape: "Circle" | "Rect",
+	Center: Vector3,
+	FloorY: number?,
+	Radius: number?,
+	HalfSizeX: number?,
+	HalfSizeZ: number?,
+}
+
+export type DragonPayload = {
+	AttackId: number,
+	Origin: Vector3,
+	Direction: Vector3,
+	EndPosition: Vector3,
+	FloorY: number,
+	StartTime: number,
+	LaunchTime: number,
+	Speed: number,
+}
+
 return {
+	ArenaBounds = {
+		Shape = "Circle",
+		Center = gameConfig.ArenaCenter,
+		FloorY = gameConfig.ArenaCenter.Y - 6,
+		Radius = gameConfig.ArenaRadius,
+	} :: ArenaBounds,
+	ZoneCenterHeight = 3, -- GetZoneBounds coloca el centro tres studs sobre el suelo.
 	Id = "NAR_Zabuza_MiniBoss",
 	Model = "Zabuza",
 	DisplayName = "Zabuza Momochi · Demonio de la Niebla",
@@ -16,7 +46,7 @@ return {
 	AttackRange = 13.5,
 	AttackCooldown = 2.1,
 
-	-- Los clips (`Walk_Agile`, `Run_Ninja`, `HeavySpinSlash`) viven empaquetados en
+	-- Los dos clips de locomoción y los cuatro ataques viven empaquetados en
 	-- `ReplicatedStorage.GalleryModels.ZabuzaR15` (no requiere subida a la nube).
 	AnimationId = "",
 	AnimationDuration = 51 / 30,
@@ -102,26 +132,100 @@ return {
 	Phase2WalkSpeedMult = 1.22,
 	Phase2CooldownMult = 0.80,
 
-	-- Audios opcionales de agua (sin voz). Subir los .wav de `art/Bosses/Zabuza/Audio/`
-	-- en Roblox Asset Manager (universeId: 10789141073) y pegar aquí sus `rbxassetid://`.
+	-- Audios de agua subidos en Asset Manager por Aguerope06 (userId: 5689388175).
+	-- Nota: conceder permiso al universo 10789141073 (owner 11272439446) en Creator Hub
+	-- para que los 3 Sound carguen sin "Requester does not have permission for Asset."
 	WaterDragonSounds = {
-		Charge = "",
-		Surge = "",
-		Impact = "",
+		Seal = "rbxassetid://9120978251",
+		Charge = "rbxassetid://113151412899093",
+		Surge = "rbxassetid://90849144745637",
+		Impact = "rbxassetid://89211550867423",
+		Cancel = "rbxassetid://9119481909",
+		-- Rugido al emerger el dragón (Creator Store, 2.12 s, PreloadAsync Success).
+		-- Alternativas validadas: 104011232223797 (Dragon roar 1, 2.04 s) | 97158150268464 (Heavenly Dragon roar 2, 6.15 s).
+		Roar = "rbxassetid://109312518223078",
 	},
 
-	-- Texturas de agua líquida (fallbacks nativos activos mientras Roblox termina de
-	-- procesar/moderar las 4 texturas custom subidas desde `art/Bosses/Zabuza/VFX/Textures/`).
-	-- IDs custom subidos para reactivar cuando terminen de procesarse:
-	--   Stream   = "rbxassetid://92228514077657"
-	--   Splash   = "rbxassetid://104332109998704"
-	--   Mist     = "rbxassetid://128043051489635"
-	--   WaveRing = "rbxassetid://77686137450318"
+	-- Audios secos de Roblox Creator Store (ProSoundEffects + SFX anime verificados).
+	-- No requieren permisos adicionales en Team Create ni generan eco artificial.
+	Sounds = {
+		HeavySpinSlash = {
+			Prep = "rbxassetid://9119752176",          -- ProSoundEffects: Sword Whip / Metal Slide Ching
+			Slash = "rbxassetid://91292976787376",     -- Anime Sword Slash Impact
+			Spin = "rbxassetid://103483955183649",     -- sfx_whoosh_lo_long02 (giro 360° grave)
+			SpinHeavy = "rbxassetid://99790434580216", -- Monsoon_magnetic swing 2 (peso metálico/aire)
+			Slam = "rbxassetid://101023415320836",     -- JSD Downslam Hit (impacto pesado al suelo)
+			SlamMetal = "rbxassetid://9116754863",     -- ProSoundEffects: Metal Plate Concrete Hit
+			SlamSub = "rbxassetid://9113551773",       -- ProSoundEffects: Boom Thump Rattling Impacts (sub-bass)
+		},
+		SilentKill = {
+			Stalk = "rbxassetid://9118884310",        -- ProSoundEffects: Searing Bursts Hissing Pass Bys
+			Vanish = "rbxassetid://118895819033451",  -- MediumWoosh3
+			Reappear = "rbxassetid://84811684053512", -- RingingDraw
+			Slash = "rbxassetid://77478121810680",    -- Sword Slay_2
+		},
+		WaterPrison = {
+			Lunge = "rbxassetid://7260423115",   -- Magic Spells CastShort Water Aggressive
+			Grab = "rbxassetid://9120585252",    -- ProSoundEffects: Water Splash Big Dive In
+			Loop = "rbxassetid://9113604777",    -- ProSoundEffects: Bubble Swells Underwater Pulsing
+			Tick = "rbxassetid://9125558051",    -- ProSoundEffects: Fish Movement Burst Bubbles Small
+			Release = "rbxassetid://9125703162", -- ProSoundEffects: Water Splash Impact Hit
+			Break = "rbxassetid://9119913393",   -- ProSoundEffects: Taillight Break / Glass Smash
+		},
+		Kirigakure = {
+			Trigger = "rbxassetid://73117554236140",   -- Winter Blizzard Wind Gust
+			SubDrop = "rbxassetid://9113551773",       -- ProSoundEffects: Boom Thump Rattling Impacts
+			AmbienceLoop = "rbxassetid://9125443744",  -- ProSoundEffects: Clouds Swirl Steamy Rumble (36 s)
+		},
+		Death = {
+			Mist = "rbxassetid://9113842633",      -- ProSoundEffects: Cloth Whooshes Pass Bys 3
+			SwordDrop = "rbxassetid://9116761333", -- ProSoundEffects: Metal Plate Movement Concrete Hit
+		},
+		Intro = {
+			Sting = "rbxassetid://9125900844", -- ProSoundEffects: Sharpening Blades Metal Shing
+		},
+		Movement = {
+			StepWalk = "rbxassetid://82615619091463", -- Stone Footstep 6 (SFX)
+			StepRun = "rbxassetid://135139856111678", -- Land Dirt 2
+		},
+		Combat = {
+			BossHit = "rbxassetid://84911417612526",   -- sfx_hit_block_medium02
+			BossGrunt = "rbxassetid://9120417632",     -- ProSoundEffects: Fight Vocals Grunt 25
+			Stun = "rbxassetid://9125671758",          -- ProSoundEffects: Sledge Hammer Hit I-Beam Ring
+			PlayerHit = "rbxassetid://133951524018082", -- hit_medium_1
+		},
+	},
+
+	-- Banda sonora oficial de combate (APMOfficial, Roblox Creator Store, licenciada gratis).
+	-- Alternativas validadas: 1846799749 (Domination A, 118 s) | 9046503137 (Imminent Closure, 110 s) | 9046412301 (Gekido taiko, 30 s).
+	Music = {
+		Phase1 = "rbxassetid://9045929119", -- APMOfficial: Ancient Grounds underscore (128.42 s)
+		Phase2 = "rbxassetid://9043171221", -- APMOfficial: Battle Divine (114.96 s)
+		VictorySting = "rbxassetid://94590027038118", -- APMOfficial: Victorious Journey Sting (7.26 s)
+		Phase1Volume = 0.25,
+		Phase2Volume = 0.30,
+		VictoryVolume = 0.34,
+		AmbienceVolume = 0.22,
+		IntroVolume = 0.46,
+		DuckVolumeMultiplier = 0.74, -- Caída suave (~ -2.6 dB) en slams, rugidos y cambio de fase
+		DuckAttackSeconds = 0.10,
+		DuckReleaseSeconds = 0.45,
+		FadeInSeconds = 1.2,
+		CrossfadeSeconds = 1.4,
+		FadeOutSeconds = 1.8,
+		MaxAudibleDistance = 165,
+	},
+
+	-- Texturas custom de agua líquida subidas desde `art/Bosses/Zabuza/VFX/Textures/`
+	-- en Asset Manager (`PreloadAsync => Success` en placeId 71010396569731).
+	-- IDs previos (Assistant Open Cloud, 2026-12-23):
+	--   Stream = 92228514077657, Splash = 104332109998704,
+	--   Mist = 128043051489635, WaveRing = 77686137450318.
 	WaterDragonTextures = {
-		Stream = "rbxasset://textures/particles/explosion01_implosion_main.dds",
-		Splash = "rbxasset://textures/particles/sparkles_main.dds",
-		Mist = "rbxasset://textures/particles/smoke_main.dds",
-		WaveRing = "rbxasset://textures/particles/explosion01_shockwave_main.dds",
+		Stream = "rbxassetid://136412761231630",
+		Splash = "rbxassetid://118904873323493",
+		Mist = "rbxassetid://106958106488133",
+		WaveRing = "rbxassetid://127084944223822",
 	},
 
 	-- Segmentos 3D articulados del Dragón de Agua (cabeza en -Z -> cola en +Z).

@@ -338,7 +338,8 @@ function ZabuzaAttack.HoldWaterPrison(
 	baseDamage: number,
 	started: number,
 	onStart: (Vector3) -> (),
-	onRelease: (Vector3) -> ()
+	onRelease: (Vector3, boolean) -> (),
+	onTick: ((Vector3) -> ())?
 ): boolean
 	if not isCasterValid(caster, root, humanoid, started) then
 		return false
@@ -372,6 +373,7 @@ function ZabuzaAttack.HoldWaterPrison(
 	targetHum.JumpHeight = 0
 	targetHum.AutoRotate = false
 	targetModel:SetAttribute("StunnedUntil", os.clock() + duration)
+	targetModel:SetAttribute("ZabuzaWaterPrison", true)
 	humanoid.WalkSpeed = 0
 	humanoid:MoveTo(root.Position)
 
@@ -383,10 +385,12 @@ function ZabuzaAttack.HoldWaterPrison(
 	local t0 = os.clock()
 	local nextTick = t0 + tickInterval * 0.65
 	local ticksDone = 0
+	local interrupted = false
 
 	while os.clock() - t0 < duration do
 		task.wait(0.05)
 		if not isCasterValid(caster, root, humanoid, started) then
+			interrupted = true
 			break
 		end
 		if not targetModel.Parent or not targetRoot:IsDescendantOf(workspace) or targetHum.Health <= 0 then
@@ -397,6 +401,9 @@ function ZabuzaAttack.HoldWaterPrison(
 			ticksDone += 1
 			nextTick += tickInterval
 			combat.ApplyEnemyDamage(targetHum, tickDmg, "Special")
+			if onTick then
+				onTick(spherePos)
+			end
 		end
 	end
 
@@ -411,6 +418,7 @@ function ZabuzaAttack.HoldWaterPrison(
 		targetHum.AutoRotate = prevAutoRotate
 	end
 	if targetModel.Parent then
+		targetModel:SetAttribute("ZabuzaWaterPrison", nil)
 		if typeof(prevStunAttr) == "number" then
 			targetModel:SetAttribute("StunnedUntil", prevStunAttr)
 		else
@@ -423,7 +431,7 @@ function ZabuzaAttack.HoldWaterPrison(
 		humanoid.WalkSpeed = prevCasterWalk
 	end
 
-	onRelease(spherePos)
+	onRelease(spherePos, interrupted)
 	return true
 end
 
@@ -444,46 +452,110 @@ local function pointToSegmentDistXZ(p: Vector3, a: Vector3, b: Vector3): number
 	return math.sqrt(rx * rx + rz * rz)
 end
 
--- Cuarto ataque: proyectil perforante de largo recorrido (Dragón de Agua / Suiryūdan no Jutsu).
--- Mantiene la dirección fija al iniciar para respetar la telegrafía en el suelo.
+type ArenaBounds = config.ArenaBounds
+type DragonPayload = config.DragonPayload
+local nextAttackId = 0
+
+-- CombatUtil no almacena FloorY. Adaptar su estructura sin escribir en la
+-- tabla de la sala ni exigir un cambio en los demás consumidores.
+function ZabuzaAttack.ResolveArenaBounds(injected: ArenaBounds?): ArenaBounds
+	if injected then return table.clone(injected) end
+	local active = combat.GetArenaBounds()
+	local fallback = config.ArenaBounds
+	local floor = if active.Center == fallback.Center then fallback.FloorY else nil
+	return {
+		Center = active.Center,
+		Shape = active.Shape,
+		FloorY = floor or (active.Center.Y - config.ZoneCenterHeight),
+		Radius = active.Radius or fallback.Radius,
+		HalfSizeX = active.HalfSizeX or fallback.Radius,
+		HalfSizeZ = active.HalfSizeZ or fallback.Radius,
+	}
+end
+
+local function inside(bounds: ArenaBounds, point: Vector3): boolean
+	local d = point - bounds.Center
+	if bounds.Shape == "Rect" then
+		return math.abs(d.X) <= (bounds.HalfSizeX or 0) and math.abs(d.Z) <= (bounds.HalfSizeZ or 0)
+	end
+	return d.X * d.X + d.Z * d.Z <= (bounds.Radius or 0) ^ 2
+end
+
+local function axisExit(offset: number, direction: number, halfSize: number): number
+	if direction == 0 then return math.huge end
+	return (math.sign(direction) * halfSize - offset) / direction
+end
+
+-- Congelar la línea al anunciarla. Las tolerancias de selección de objetivos
+-- de otros ataques no amplían el recorrido ni el área válida de este proyectil.
+function ZabuzaAttack.PlanWaterDragon(origin: Vector3, forward: Vector3, bounds: ArenaBounds): DragonPayload?
+	local direction = Vector3.new(forward.X, 0, forward.Z)
+	if direction.Magnitude < 1e-4 or not inside(bounds, origin) then return nil end
+	direction = direction.Unit
+	local d = origin - bounds.Center
+	local distance = config.WaterDragonRange
+	if bounds.Shape == "Rect" then
+		distance = math.min(distance,
+			axisExit(d.X, direction.X, bounds.HalfSizeX or 0),
+			axisExit(d.Z, direction.Z, bounds.HalfSizeZ or 0))
+	else
+		local projection = d:Dot(direction)
+		local remaining = (bounds.Radius or 0) ^ 2 - d.X * d.X - d.Z * d.Z
+		distance = math.min(distance, math.sqrt(math.max(0, projection ^ 2 + remaining)) - projection)
+	end
+	if distance < 1e-4 or config.WaterDragonSpeed <= 0 then return nil end
+
+	local floorY = bounds.FloorY or (bounds.Center.Y - config.ZoneCenterHeight)
+	local now = workspace:GetServerTimeNow()
+	nextAttackId += 1
+	return {
+		AttackId = nextAttackId,
+		Origin = origin,
+		Direction = direction,
+		EndPosition = origin + direction * distance,
+		FloorY = floorY,
+		StartTime = now,
+		LaunchTime = now + config.WaterDragonLaunchTime,
+		Speed = config.WaterDragonSpeed,
+	}
+end
+
+-- Se distingue un fallo de puntería (impacto sin daño) de una cancelación.
 function ZabuzaAttack.FireWaterDragon(
 	caster: Model,
 	root: BasePart,
 	humanoid: Humanoid,
-	forward: Vector3,
+	path: DragonPayload,
+	bounds: ArenaBounds,
 	baseDamage: number,
-	started: number,
-	onEndBlast: ((Vector3) -> ())?
+	started: number
 ): boolean
-	if not isCasterValid(caster, root, humanoid, started) then
-		return false
-	end
+	local phase = caster:GetAttribute("ZabuzaPhase2")
+	repeat
+		task.wait()
+		if not isCasterValid(caster, root, humanoid, started) or caster:GetAttribute("ZabuzaPhase2") ~= phase then
+			return false
+		end
+	until workspace:GetServerTimeNow() >= path.LaunchTime
 
-	local facing = flatUnit(forward)
-	-- Origen en el torso del lanzador para eliminar el punto ciego cuerpo a cuerpo de 3 studs.
-	local origin = root.Position
-	local maxDist = config.WaterDragonRange
-	local speed = config.WaterDragonSpeed
+	local facing = path.Direction
+	local origin = path.Origin
+	local endPos = path.EndPosition
+	local maxDist = (endPos - origin).Magnitude
 	local hitRadius = config.WaterDragonHitRadius
 	local blastRadius = config.WaterDragonEndBlastRadius
 	local directDmg = math.max(1, math.round(baseDamage * config.WaterDragonDamageMultiplier))
 	local blastDmg = math.max(1, math.round(baseDamage * config.WaterDragonEndBlastMultiplier))
 	local hitTargets: { [Humanoid]: boolean } = {}
-	local anyHit = false
-
-	local stepDt = 0.03
-	local traveled = 0.0
 	local prevPos = origin
-	local endPos = origin
-
-	while traveled < maxDist do
-		-- El dragón ya lanzado continúa su trayectoria y explosión aunque Zabuza sea aturdido o derrotado.
-		local nextDist = math.min(maxDist, traveled + speed * stepDt)
-		local curPos = origin + facing * nextDist
-		if not combat.IsInsideArena(curPos, 18) then
-			endPos = prevPos
-			break
+	while true do
+		-- Tras el lanzamiento, el aturdimiento ya no detiene el proyectil.
+		if humanoid.Health <= 0 or not caster:IsDescendantOf(workspace)
+			or not root:IsDescendantOf(caster) or caster:GetAttribute("ZabuzaPhase2") ~= phase then
+			return false
 		end
+		local traveled = math.max(0, workspace:GetServerTimeNow() - path.LaunchTime) * path.Speed
+		local curPos = if traveled >= maxDist then endPos else origin + facing * traveled
 
 		iterateTargets(function(_, targetRoot, targetHum)
 			if hitTargets[targetHum] then
@@ -492,24 +564,20 @@ function ZabuzaAttack.FireWaterDragon(
 			if math.abs(targetRoot.Position.Y - origin.Y) > config.MaxVerticalDiff + 2.5 then
 				return
 			end
-			if not combat.IsInsideArena(targetRoot.Position, 20) then
+			if not inside(bounds, targetRoot.Position) then
 				return
 			end
 			if pointToSegmentDistXZ(targetRoot.Position, prevPos, curPos) <= hitRadius then
 				hitTargets[targetHum] = true
 				if combat.ApplyEnemyDamage(targetHum, directDmg, "Special") then
 					applyKnockback(targetRoot, facing, config.WaterDragonKnockback)
-					anyHit = true
 				end
 			end
 		end)
 
-		traveled = nextDist
+		if traveled >= maxDist then break end
 		prevPos = curPos
-		endPos = curPos
-		if traveled < maxDist then
-			task.wait(stepDt)
-		end
+		task.wait()
 	end
 
 	-- Explosión de ola final al terminar el recorrido o chocar con el límite de la arena.
@@ -519,24 +587,18 @@ function ZabuzaAttack.FireWaterDragon(
 			return
 		end
 		local flat = Vector3.new(offset.X, 0, offset.Z)
-		if flat.Magnitude > blastRadius then
+		if flat.Magnitude > blastRadius or not inside(bounds, targetRoot.Position) then
 			return
 		end
 		local pushDir = if flat.Magnitude > 0.1 then flat.Unit else facing
 		if hitTargets[targetHum] then
 			applyKnockback(targetRoot, pushDir, config.WaterDragonKnockback * 0.45)
-		elseif combat.IsInsideArena(targetRoot.Position, 20) then
-			if combat.ApplyEnemyDamage(targetHum, blastDmg, "Special") then
-				applyKnockback(targetRoot, pushDir, config.WaterDragonKnockback * 0.85)
-				anyHit = true
-			end
+		elseif combat.ApplyEnemyDamage(targetHum, blastDmg, "Special") then
+			applyKnockback(targetRoot, pushDir, config.WaterDragonKnockback * 0.85)
 		end
 	end)
 
-	if onEndBlast then
-		onEndBlast(endPos)
-	end
-	return anyHit
+	return true
 end
 
 return ZabuzaAttack

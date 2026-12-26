@@ -167,7 +167,8 @@ local function spawnConfiguredEnemy(
 	templateName: string?,
 	appearance: Types.AppearanceDef?,
 	archetypeId: string?,
-	onDied: (enemy: Model, isBoss: boolean) -> ()
+	onDied: (enemy: Model, isBoss: boolean) -> (),
+	arenaBounds: ZabuzaConfig.ArenaBounds?
 ): Model
 	local scale = isBoss and 1.75 or 1.0
 	local healthMult = math.pow(stats.HealthScalePerRound, math.max(0, roundNum - 1))
@@ -368,6 +369,9 @@ local function spawnConfiguredEnemy(
 		end
 	end
 
+	-- Cada encuentro conserva sus límites aunque la sala activa cambie después.
+	local dragonBounds = if attackId == ZabuzaConfig.Model
+		then ZabuzaAttack.ResolveArenaBounds(arenaBounds) else nil
 	local dead = false
 	humanoid.Died:Connect(function()
 		if dead then
@@ -443,28 +447,29 @@ local function spawnConfiguredEnemy(
 				elseif moveId == 3 then "WaterPrison"
 				elseif moveId == 4 then "WaterDragon"
 				else "HeavySpinSlash"
-			if attackVFXRemote then
+			if moveId ~= 4 and attackVFXRemote then
 				attackVFXRemote:FireAllClients(attackId, root.CFrame, aim, false, false, variant, model)
 			end
 
 			if moveId == 4 then
-				-- Cuarto ataque: Dragón de Agua (sellos -> vórtice -> proyectil perforante 64 studs).
+				local bounds = assert(dragonBounds)
+				local path = ZabuzaAttack.PlanWaterDragon(root.Position, delta, bounds)
+				if not path then return end
+				local pose = CFrame.lookAlong(path.Origin, path.Direction)
 				humanoid.WalkSpeed = 0
 				humanoid:MoveTo(root.Position)
 				lastZabuzaDragonAt = now
-				task.wait(ZabuzaConfig.WaterDragonLaunchTime)
-				local castStarted = now
+				if attackVFXRemote then
+					attackVFXRemote:FireAllClients(attackId, pose, path.EndPosition, false, false, variant, model, path)
+				end
 				task.spawn(function()
-					ZabuzaAttack.FireWaterDragon(
-						model, root, humanoid, delta, attackDamage, castStarted,
-						function(endPos)
-							if attackVFXRemote and model.Parent then
-								attackVFXRemote:FireAllClients(attackId, root.CFrame, endPos, true, false, "WaterDragonImpact", model)
-							end
-						end
-					)
+					local completed = ZabuzaAttack.FireWaterDragon(model, root, humanoid, path, bounds, attackDamage, now)
+					if attackVFXRemote then
+						local event = if completed then "WaterDragonImpact" else "WaterDragonCancel"
+						attackVFXRemote:FireAllClients(attackId, pose, path.EndPosition, completed, false, event, model, path)
+					end
 				end)
-				task.wait(math.max(0, ZabuzaConfig.WaterDragonDuration - ZabuzaConfig.WaterDragonLaunchTime))
+				task.wait(ZabuzaConfig.WaterDragonDuration)
 			elseif moveId == 3 then
 				-- Tercer ataque: Prisión de Agua (lunge perseguidor continuo -> agarre -> prisión 2.4 s -> liberación).
 				lastZabuzaPrisonAt = now
@@ -508,12 +513,18 @@ local function spawnConfiguredEnemy(
 								attackVFXRemote:FireAllClients(attackId, root.CFrame, spherePos, true, false, "WaterPrison", model)
 							end
 						end,
-						function(spherePos)
+						function(spherePos, interrupted)
 							if model.Parent then
 								model:SetAttribute("ZabuzaPrisonUntil", 0)
 							end
 							if attackVFXRemote and model.Parent then
-								attackVFXRemote:FireAllClients(attackId, root.CFrame, spherePos, true, false, "WaterPrisonRelease", model)
+								local variantName = if interrupted then "WaterPrisonBreak" else "WaterPrisonRelease"
+								attackVFXRemote:FireAllClients(attackId, root.CFrame, spherePos, true, false, variantName, model)
+							end
+						end,
+						function(spherePos)
+							if attackVFXRemote and model.Parent then
+								attackVFXRemote:FireAllClients(attackId, root.CFrame, spherePos, true, false, "WaterPrisonTick", model)
 							end
 						end
 					)
@@ -891,7 +902,8 @@ function EnemyService.SpawnByArchetype(
 	archetypeId: string,
 	roundNum: number,
 	spawnPos: Vector3,
-	onDied: (enemy: Model, isBoss: boolean) -> ()
+	onDied: (enemy: Model, isBoss: boolean) -> (),
+	arenaBounds: ZabuzaConfig.ArenaBounds?
 ): Model?
 	local def = Enemies[archetypeId]
 	if not def then
@@ -915,7 +927,7 @@ function EnemyService.SpawnByArchetype(
 		DamageScalePerRound = scaleCfg.DamageScalePerRound,
 	}
 
-	return spawnConfiguredEnemy(isBoss, roundNum, spawnPos, stats, def.TemplateName, def.Appearance, def.Id, onDied)
+	return spawnConfiguredEnemy(isBoss, roundNum, spawnPos, stats, def.TemplateName, def.Appearance, def.Id, onDied, arenaBounds)
 end
 
 -- Spawnea a Vorak, el Soberano de Ceniza dentro de ActiveEnemies e integra sus recompensas y ciclo de vida
