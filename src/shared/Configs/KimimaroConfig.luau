@@ -33,7 +33,7 @@ return {
 	GoldReward = 125,
 	FragmentReward = 18,
 	DirectChallengeHeroLevel = 5,
-	Health = 1180,
+	Health = 1860,
 	Damage = 24,
 	WalkSpeed = 26.5,
 	ChaseSprintMinDistance = 7.5,
