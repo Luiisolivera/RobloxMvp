@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
+local ArenaMath = require(Shared:WaitForChild("ArenaMath"))
 local Config = require(Shared:WaitForChild("Config"))
 local AssetRegistry = require(Shared:WaitForChild("AssetRegistry"))
 local Enemies = require(Shared:WaitForChild("Definitions"):WaitForChild("Enemies"))
@@ -24,6 +25,8 @@ local HornedFighterConfig = require(Shared.Configs.HornedFighterConfig)
 local KechizuConfig = require(Shared.Configs.KechizuConfig)
 local ZabuzaConfig = require(Shared.Configs.ZabuzaConfig)
 local ZabuzaAttack = require(EnemiesFolder.Zabuza.ZabuzaAttack)
+local KimimaroConfig = require(Shared.Configs.KimimaroConfig)
+local KimimaroAttack = require(EnemiesFolder.Kimimaro.KimimaroAttack)
 local ObitoConfig = require(Shared.Configs.ObitoConfig)
 local EnemyService = {}
 
@@ -168,7 +171,7 @@ local function spawnConfiguredEnemy(
 	appearance: Types.AppearanceDef?,
 	archetypeId: string?,
 	onDied: (enemy: Model, isBoss: boolean) -> (),
-	arenaBounds: ZabuzaConfig.ArenaBounds?
+	arenaBounds: ArenaMath.Bounds?
 ): Model
 	local scale = isBoss and 1.75 or 1.0
 	local healthMult = math.pow(stats.HealthScalePerRound, math.max(0, roundNum - 1))
@@ -196,6 +199,8 @@ local function spawnConfiguredEnemy(
 		then require(EnemiesFolder.Kechizu.KechizuBuilder).GetTemplate()
 		elseif archetypeId == ZabuzaConfig.Id
 		then require(EnemiesFolder.Zabuza.ZabuzaBuilder).GetTemplate()
+		elseif archetypeId == KimimaroConfig.Id
+		then require(EnemiesFolder.Kimimaro.KimimaroBuilder).GetTemplate()
 		elseif archetypeId == ObitoConfig.Id
 		then require(EnemiesFolder.Obito.ObitoBuilder).GetTemplate()
 		elseif templateName and templateName ~= ""
@@ -355,11 +360,13 @@ local function spawnConfiguredEnemy(
 		elseif archetypeId == HornedFighterConfig.Id then HornedFighterConfig.Model
 		elseif archetypeId == KechizuConfig.Id then KechizuConfig.Model
 		elseif archetypeId == ZabuzaConfig.Id then ZabuzaConfig.Model
+		elseif archetypeId == KimimaroConfig.Id then KimimaroConfig.Model
 		elseif archetypeId == ObitoConfig.Id then ObitoConfig.Model else archetypeId
 	local castConfig = if attackId == ObitoConfig.Model then ObitoConfig
 		elseif attackId == HornedFighterConfig.Model then HornedFighterConfig
 		elseif attackId == KechizuConfig.Model then KechizuConfig
 		elseif attackId == ZabuzaConfig.Model then ZabuzaConfig
+		elseif attackId == KimimaroConfig.Model then KimimaroConfig
 		elseif attackId == EsoConfig.Model then EsoConfig else nil
 	if attackId == "DemonioBlanco" or attackId == KabutoConfig.Model or castConfig then
 		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
@@ -372,6 +379,8 @@ local function spawnConfiguredEnemy(
 	-- Cada encuentro conserva sus límites aunque la sala activa cambie después.
 	local dragonBounds = if attackId == ZabuzaConfig.Model
 		then ZabuzaAttack.ResolveArenaBounds(arenaBounds) else nil
+	local kimimaroBounds = if attackId == KimimaroConfig.Model
+		then KimimaroAttack.ResolveArenaBounds(arenaBounds) else nil
 	local dead = false
 	humanoid.Died:Connect(function()
 		if dead then
@@ -380,6 +389,8 @@ local function spawnConfiguredEnemy(
 		dead = true
 		if attackId == ZabuzaConfig.Model and attackVFXRemote and root.Parent then
 			attackVFXRemote:FireAllClients(attackId, root.CFrame, root.Position, true, false, "ZabuzaDeath", model)
+		elseif attackId == KimimaroConfig.Model and attackVFXRemote and root.Parent then
+			attackVFXRemote:FireAllClients(attackId, root.CFrame, root.Position, true, false, "KimimaroDeath", model)
 		end
 		local idx = table.find(activeEnemies, model)
 		if idx then
@@ -402,11 +413,91 @@ local function spawnConfiguredEnemy(
 		local lastZabuzaSilentAt = 0
 		local lastZabuzaPrisonAt = 0
 		local lastZabuzaMove = 0
+		local lastKimimaroMove = 0
+		local lastKimimaroWillowAt = 0
+		local lastKimimaroCamelliaAt = 0
+		local lastKimimaroTenFingerAt = 0
+		local lastKimimaroBrackenAt = 0
+		local kimimaroMoveIndex = 0
+		local kimimaroPhase2 = false
+		local kimimaroPendingPhase2Bracken = false
+		local kimimaroAttacksDone = 0
 		local nextFire = false
 		local zabuzaMoveIndex = 0
 		local zabuzaPhase2 = false
 		local zabuzaPhase2Step = 0
 		local zabuzaPhase2Moves = { 2, 1, 4, 3, 2, 4 }
+
+		-- Ejecuta cualquiera de los ataques de Kimimaro (1=WillowDance, 2=CamelliaDance, 3=TenFingerBullets, 4=BrackenDance).
+		local function executeKimimaroMove(
+			moveId: number,
+			aim: Vector3,
+			delta: Vector3,
+			targetRoot: BasePart,
+			now: number,
+			phaseAtkSpeedMult: number?
+		)
+			if not kimimaroBounds then return end
+			lastKimimaroMove = moveId
+			kimimaroAttacksDone += 1
+			local clip, baseSpeed
+			if moveId == 4 then
+				lastKimimaroBrackenAt = now
+				clip, baseSpeed = "BrackenDance", KimimaroConfig.BrackenDanceSpeed
+			elseif moveId == 3 then
+				lastKimimaroTenFingerAt = now
+				clip, baseSpeed = "TenFingerBullets", KimimaroConfig.TenFingerSpeed
+			elseif moveId == 2 then
+				lastKimimaroCamelliaAt = now
+				clip, baseSpeed = "CamelliaDance", KimimaroConfig.CamelliaDanceSpeed
+			else
+				lastKimimaroWillowAt = now
+				clip, baseSpeed = "WillowDance", KimimaroConfig.WillowDanceSpeed
+			end
+			local speed = math.clamp(baseSpeed * (phaseAtkSpeedMult or 1), 0.25, 3)
+			local cast: KimimaroConfig.CastPayload = {
+				AttackId = kimimaroAttacksDone,
+				StartTime = workspace:GetServerTimeNow(),
+				Speed = speed,
+				Phase2 = kimimaroPhase2,
+				Bounds = kimimaroBounds,
+			}
+			-- Se conserva el octavo argumento del dragón y se identifica cada efecto independiente.
+			local function send(event: string, cf: CFrame, target: Vector3, data: KimimaroConfig.CastPayload)
+				if attackVFXRemote and model.Parent then
+					attackVFXRemote:FireAllClients(attackId, cf, target, false, false, event, model, nil, data)
+				end
+			end
+			local function cancel()
+				if model.Parent then
+					model:SetAttribute("KimimaroCancelledId", cast.AttackId)
+					send(clip .. "Cancel", root.CFrame, root.Position, cast)
+				end
+			end
+			model:SetAttribute("KimimaroCastClip", clip)
+			model:SetAttribute("KimimaroAttackSpeed", speed)
+			model:SetAttribute("KimimaroVulnerableUntil", 0)
+			send(clip, root.CFrame, aim, cast)
+			if moveId == 4 then
+				KimimaroAttack.ExecuteBrackenDance(model, root, humanoid, delta, attackDamage, now, speed, cancel,
+					function(zone: Vector3, radius: number, index: number, impact: number)
+						local data = table.clone(cast)
+						data.Index, data.At, data.Radius = index, impact, radius
+						send("BrackenTargetZone", CFrame.new(zone), zone, data)
+					end, kimimaroBounds)
+			elseif moveId == 3 then
+				KimimaroAttack.ExecuteTenFingerBullets(model, root, humanoid, delta, attackDamage, now, speed, cancel,
+					targetRoot, kimimaroBounds, function(index: number, cf: CFrame, distances: {number}, offset: number)
+						local data = table.clone(cast)
+						data.Index, data.At, data.Distances = index, cast.StartTime + offset, distances
+						send("TenFingerLock", cf, cf.Position, data)
+					end)
+			elseif moveId == 2 then
+				KimimaroAttack.ExecuteCamelliaDance(model, root, humanoid, delta, attackDamage, now, speed, cancel, targetRoot)
+			else
+				KimimaroAttack.ExecuteWillowDance(model, root, humanoid, delta, attackDamage, now, speed, cancel, targetRoot)
+			end
+		end
 
 		-- Ejecuta cualquiera de los 4 ataques de Zabuza (1=HeavySpinSlash, 2=SilentKill, 3=WaterPrison, 4=WaterDragon)
 		-- compartiendo lógica entre los casteos a distancia (gap-closers) y la rotación cuerpo a cuerpo.
@@ -616,8 +707,23 @@ local function spawnConfiguredEnemy(
 				end
 			end
 
+			-- Fase 2 de Kimimaro al bajar del 50% de vida: acelera combos y abre con Danza del Helecho.
+			if attackId == KimimaroConfig.Model
+				and not kimimaroPhase2
+				and humanoid.MaxHealth > 0
+				and humanoid.Health <= humanoid.MaxHealth * KimimaroConfig.Phase2HealthThreshold then
+				kimimaroPhase2 = true
+				kimimaroPendingPhase2Bracken = true
+				lastKimimaroBrackenAt = 0
+				model:SetAttribute("KimimaroPhase2", true)
+			end
+
 			local speedMult = math.clamp((model:GetAttribute("SpeedMult") :: number?) or 1, 0.05, 2)
-			local phaseSpeedMult = if attackId == ZabuzaConfig.Model and zabuzaPhase2 then ZabuzaConfig.Phase2WalkSpeedMult else 1
+			local phaseSpeedMult = if attackId == ZabuzaConfig.Model and zabuzaPhase2
+				then ZabuzaConfig.Phase2WalkSpeedMult
+				elseif attackId == KimimaroConfig.Model and kimimaroPhase2
+				then KimimaroConfig.Phase2WalkSpeedMult
+				else 1
 			humanoid.WalkSpeed = stats.WalkSpeed * speedMult * phaseSpeedMult
 
 			local displacedUntil = (model:GetAttribute("DisplacedUntil") :: number?) or 0
@@ -669,11 +775,146 @@ local function spawnConfiguredEnemy(
 				if targetRoot and targetHum then
 					local now = os.clock()
 					local atkSpeedMult = math.clamp((model:GetAttribute("AttackSpeedMult") :: number?) or 1, 0.1, 2)
-					local phaseCdMult = if attackId == ZabuzaConfig.Model and zabuzaPhase2 then ZabuzaConfig.Phase2CooldownMult else 1
+					local phaseCdMult = if attackId == ZabuzaConfig.Model and zabuzaPhase2
+						then ZabuzaConfig.Phase2CooldownMult
+						elseif attackId == KimimaroConfig.Model and kimimaroPhase2
+						then KimimaroConfig.Phase2CooldownMult
+						else 1
 					local effectiveAttackCooldown = (stats.AttackCooldown / atkSpeedMult) * phaseCdMult
 					local dragonRangedCooldown = ZabuzaConfig.WaterDragonRangedCooldown * phaseCdMult
 					local silentRangedCooldown = ZabuzaConfig.SilentRangedCooldown * phaseCdMult
 					local prisonLungeCooldown = ZabuzaConfig.WaterPrisonLungeCooldown * phaseCdMult
+					-- Consciencia de combate propia de Kimimaro (2 fases, ritmo duelista + anti-spam a distancia).
+					if attackId == KimimaroConfig.Model then
+						local kimimaroPhaseAtkMult = if kimimaroPhase2 then KimimaroConfig.Phase2AttackSpeedMult else 1
+						local globalReady = (now - lastAttack) >= effectiveAttackCooldown
+						local canWillow = (now - lastKimimaroWillowAt) >= (KimimaroConfig.WillowDanceCooldown * phaseCdMult / atkSpeedMult)
+						local canCamellia = (now - lastKimimaroCamelliaAt) >= (KimimaroConfig.CamelliaCooldown * phaseCdMult / atkSpeedMult)
+						local canTenFinger = (now - lastKimimaroTenFingerAt) >= (KimimaroConfig.TenFingerCooldown * phaseCdMult / atkSpeedMult)
+						local canBracken = (now - lastKimimaroBrackenAt) >= (KimimaroConfig.BrackenDanceCooldown * phaseCdMult / atkSpeedMult)
+							and lastKimimaroMove ~= 4
+						local vel = targetRoot.AssemblyLinearVelocity
+						local flatVel = Vector3.new(vel.X, 0, vel.Z)
+						if flatVel.Magnitude > 32 then
+							flatVel = flatVel.Unit * 32
+						end
+
+						local chosenMove: number? = nil
+						if kimimaroPendingPhase2Bracken and nearestDist <= KimimaroConfig.BrackenTriggerMax then
+							-- Apertura dramática de Fase 2: Danza del Helecho inmediata al bajar del 50% de vida.
+							kimimaroPendingPhase2Bracken = false
+							chosenMove = 4
+						elseif globalReady then
+							local meleeLimit = KimimaroConfig.AttackRange + 1.5
+							if nearestDist > meleeLimit then
+								-- Zona A (distancia): castiga alejarse/empuje con Diez Dedos una vez, luego esprinta o cierra con Camelia.
+								local camelliaRangedCd = KimimaroConfig.CamelliaRangedCooldown * phaseCdMult / atkSpeedMult
+								local tenFingerRangedCd = KimimaroConfig.TenFingerRangedCooldown * phaseCdMult / atkSpeedMult
+								local canCamelliaGap = nearestDist >= KimimaroConfig.CamelliaRangedTriggerMin
+									and nearestDist <= KimimaroConfig.CamelliaRangedTriggerMax
+									and (now - lastKimimaroCamelliaAt) >= camelliaRangedCd
+									and lastKimimaroMove ~= 2
+								local canTenFingerRanged = nearestDist >= KimimaroConfig.TenFingerRangedTriggerMin
+									and nearestDist <= KimimaroConfig.TenFingerRangedTriggerMax
+									and (now - lastKimimaroTenFingerAt) >= tenFingerRangedCd
+									and lastKimimaroMove ~= 3
+
+								if canCamelliaGap and (lastKimimaroMove == 3 or not canTenFingerRanged or nearestDist <= 14.5) then
+									chosenMove = 2
+								elseif canTenFingerRanged then
+									chosenMove = 3
+								elseif canBracken and nearestDist <= KimimaroConfig.BrackenTriggerMax and kimimaroAttacksDone >= 2 then
+									chosenMove = 4
+								elseif canCamelliaGap then
+									chosenMove = 2
+								end
+							else
+								-- Zona B (cuerpo a cuerpo): ritmo duelista Sauce <-> Camelia, tejiendo Helecho tras presión.
+								if canBracken and kimimaroAttacksDone >= 2 and (kimimaroMoveIndex == 2 or kimimaroPhase2) then
+									chosenMove = 4
+								elseif canWillow and canCamellia then
+									if lastKimimaroMove == 1 then
+										chosenMove = 2
+									elseif lastKimimaroMove == 2 then
+										chosenMove = 1
+									else
+										chosenMove = if kimimaroMoveIndex == 1 then 2 else 1
+									end
+								elseif canWillow then
+									chosenMove = 1
+								elseif canCamellia then
+									chosenMove = 2
+								elseif canBracken and kimimaroAttacksDone >= 2 then
+									chosenMove = 4
+								elseif canTenFinger and nearestDist >= 7.0 then
+									chosenMove = 3
+								end
+								if chosenMove == 1 or chosenMove == 2 then
+									kimimaroMoveIndex = chosenMove
+								end
+							end
+						end
+
+						if chosenMove then
+							local aim = targetRoot.Position + flatVel * 0.18
+							local delta = (aim - root.Position) * Vector3.new(1, 0, 1)
+							if delta.Magnitude > 0.01 then
+								root.CFrame = CFrame.lookAlong(root.Position, delta)
+							end
+							lastAttack = now
+							executeKimimaroMove(chosenMove, aim, delta, targetRoot, now, kimimaroPhaseAtkMult)
+							lastAttack = os.clock()
+							-- Restaurar velocidad y persecución inmediata al terminar el ataque (sin pausa muerta).
+							if humanoid.Health > 0 and targetRoot:IsDescendantOf(workspace)
+								and (model:GetAttribute("StunnedUntil") or 0) <= os.clock()
+								and (model:GetAttribute("DisplacedUntil") or 0) <= os.clock()
+								and (kimimaroPhase2 or humanoid.Health > humanoid.MaxHealth * KimimaroConfig.Phase2HealthThreshold) then
+								local postDelta = (targetRoot.Position - root.Position) * Vector3.new(1, 0, 1)
+								local postDist = postDelta.Magnitude
+								local postMult = if postDist >= KimimaroConfig.ChaseSprintMinDistance then KimimaroConfig.ChaseSprintMult else 1
+								humanoid.WalkSpeed = stats.WalkSpeed * speedMult * phaseSpeedMult * postMult
+								if postDist > 4.2 then
+									local postVel = targetRoot.AssemblyLinearVelocity
+									local postFlatVel = Vector3.new(postVel.X, 0, postVel.Z)
+									if postFlatVel.Magnitude > 32 then
+										postFlatVel = postFlatVel.Unit * 32
+									end
+									local leadPos = targetRoot.Position + postFlatVel * 0.24
+									local goalPos = if CombatUtil.IsInsideArena(leadPos, 20) then leadPos else targetRoot.Position
+									humanoid:MoveTo(goalPos)
+								end
+							end
+							task.wait(0.02)
+							continue
+						end
+
+						-- Persecución activa con intercepción de trayectoria para alcanzar a jugadores que corren.
+						if nearestDist >= KimimaroConfig.ChaseSprintMinDistance then
+							humanoid.WalkSpeed = stats.WalkSpeed * speedMult * phaseSpeedMult * KimimaroConfig.ChaseSprintMult
+						end
+						if nearestDist > 4.2 then
+							local leadPos = targetRoot.Position + flatVel * 0.28
+							local goalPos = if CombatUtil.IsInsideArena(leadPos, 20) then leadPos else targetRoot.Position
+							humanoid:MoveTo(goalPos)
+						else
+							-- Rodeo lateral táctico en lugar de quedarse quieto cuando el jugador está a su costado.
+							local faceDelta = (targetRoot.Position - root.Position) * Vector3.new(1, 0, 1)
+							local facing = if faceDelta.Magnitude > 0.05 then faceDelta.Unit else root.CFrame.LookVector
+							if faceDelta.Magnitude > 0.05 then
+								root.CFrame = CFrame.lookAlong(root.Position, facing)
+							end
+							local sideSign = if math.floor(now * 0.8) % 2 == 0 then 1 else -1
+							local tangent = Vector3.new(-facing.Z * sideSign, 0, facing.X * sideSign)
+							local strafePos = root.Position + tangent * 4.5
+							if CombatUtil.IsInsideArena(strafePos, 20) then
+								humanoid:MoveTo(strafePos)
+							else
+								humanoid:MoveTo(root.Position - tangent * 4.5)
+							end
+						end
+						task.wait(0.05)
+						continue
+					end
 					if nearestDist > stats.AttackRange * 0.85 then
 						-- Zabuza combina emboscada (SilentKill), lunge (WaterPrison) y Dragón de Agua anti-spam a distancia.
 						if attackId == ZabuzaConfig.Model and (now - lastAttack) >= effectiveAttackCooldown then
@@ -903,7 +1144,7 @@ function EnemyService.SpawnByArchetype(
 	roundNum: number,
 	spawnPos: Vector3,
 	onDied: (enemy: Model, isBoss: boolean) -> (),
-	arenaBounds: ZabuzaConfig.ArenaBounds?
+	arenaBounds: ArenaMath.Bounds?
 ): Model?
 	local def = Enemies[archetypeId]
 	if not def then

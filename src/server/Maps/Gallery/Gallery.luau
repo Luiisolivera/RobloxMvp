@@ -9,6 +9,7 @@ local R15Playback = require(script.Parent.R15Playback)
 local ObitoBuilder = require(script.Parent.Parent.Parent.Enemies.Obito.ObitoBuilder)
 local ZabuzaConfig = require(ReplicatedStorage.Shared.Configs.ZabuzaConfig)
 local ZabuzaAttack = require(script.Parent.Parent.Parent.Enemies.Zabuza.ZabuzaAttack)
+local KimimaroConfig = require(ReplicatedStorage.Shared.Configs.KimimaroConfig)
 local VettoPlayback = require(script.Parent.GalleryVetto)
 local Gallery = {}
 
@@ -70,6 +71,7 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 	local motionControls: {BasePart} = {}
 	local attackPrompt: ProximityPrompt? = nil
 	local zabuzaPreviewBusy = false
+	local kimimaroPreviewBusy = false
 	local function setAttackPreview(id: string?)
 		local current = attackPrompt
 		if not current then return end
@@ -86,6 +88,7 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 	end
 	local function showNative(index: number, forceNative: boolean?)
 		zabuzaPreviewBusy = false
+		kimimaroPreviewBusy = false
 		setAttackPreview(nil)
 		if playback then playback.Destroy(); playback = nil end
 		if motionLabel then motionLabel.Text = "" end
@@ -275,6 +278,7 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 	local lastPreview = setmetatable({} :: { [Player]: number }, { __mode = "k" })
 	local nextFire = setmetatable({} :: { [Player]: boolean }, { __mode = "k" })
 	local zabuzaPreviewStep = setmetatable({} :: { [Player]: number }, { __mode = "k" })
+	local kimimaroPreviewStep = setmetatable({} :: { [Player]: number }, { __mode = "k" })
 	preview.Triggered:Connect(function(player)
 		local display = nativeDisplay
 		local entry = config.Characters[folder:GetAttribute("Selected") :: number]
@@ -294,6 +298,45 @@ function Gallery.Build(lobby: Instance, lobbyCenter: Vector3, parent: Instance)
 			local target = origin + Vector3.new(0, -0.7, 6.3)
 			if entry.Id == "Eso" then
 				remote:FireClient(player, entry.Id, display:GetPivot(), target, true, true, false, display)
+				return
+			end
+			if entry.Id == "Kimimaro" then
+				if kimimaroPreviewBusy then
+					return
+				end
+				kimimaroPreviewBusy = true
+				local step = (kimimaroPreviewStep[player] or 0) % 4 + 1
+				kimimaroPreviewStep[player] = step
+				local originalPivot = display:GetPivot()
+				local variant = if step == 4
+					then "BrackenDance"
+					elseif step == 3
+					then "TenFingerBullets"
+					elseif step == 2
+					then "CamelliaDance"
+					else "WillowDance"
+				local speed = if step == 4
+					then KimimaroConfig.BrackenDanceSpeed
+					elseif step == 3
+					then KimimaroConfig.TenFingerSpeed
+					elseif step == 2
+					then KimimaroConfig.CamelliaDanceSpeed
+					else KimimaroConfig.WillowDanceSpeed
+				local duration = if step == 4
+					then KimimaroConfig.BrackenDanceDuration
+					elseif step == 3
+					then KimimaroConfig.TenFingerDuration
+					elseif step == 2
+					then KimimaroConfig.CamelliaDuration
+					else KimimaroConfig.AnimationDuration
+				remote:FireClient(player, entry.Id, originalPivot, target, false, true, variant, display)
+				task.spawn(function()
+					task.wait(duration / speed + 0.35)
+					if display == nativeDisplay and display.Parent == folder then
+						display:PivotTo(originalPivot)
+					end
+					kimimaroPreviewBusy = false
+				end)
 				return
 			end
 			if entry.Id == "Zabuza" then

@@ -632,7 +632,8 @@ end
 -- Árbol estilizado del bosque (reutiliza 21_stylized_tree de Hunyuan con respaldo procedural)
 function KimimaroProps.ForestTree(cf: CFrame, scale: number?, rng: Random?): Model
 	local s = scale or 1
-	local mesh = KimimaroProps.PropMesh("21_stylized_tree", cf, 26 * s, nil, true)
+	-- Sin colisión: ScaleMult = 8.5 infla el BoundingBox (~350 studs) sobre las cámaras; los límites reales viven en Bounds.
+	local mesh = KimimaroProps.PropMesh("21_stylized_tree", cf, 26 * s, nil, false)
 	if mesh then
 		mesh.Name = "ForestTreeMesh"
 		return mesh

@@ -1,24 +1,25 @@
 --!strict
--- Minijefe de la Etapa 2 del arco de Naruto (Bosque de Helechos): Kimimaro Kaguya.
+-- Definición declarativa de Kimimaro como Minijefe del universo Naruto.
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Types = require(Shared.Types)
+local config = require(Shared.Configs.KimimaroConfig)
 
-local Naruto_Kimimaro_MiniBoss: Types.EnemyArchetypeDef = {
-	Id = "Naruto_Kimimaro_MiniBoss",
-	Name = "Kimimaro Kaguya",
+local kimimaro: Types.EnemyArchetypeDef = {
+	Id = config.Id,
+	Name = "Kimimaro",
 	Universe = "Naruto",
 	Tier = "MiniBoss",
-	TemplateName = "CommonEnemy",
-	BaseHealth = 640,
-	BaseDamage = 25,
+	TemplateName = config.Model,
+	BaseHealth = config.Health,
+	BaseDamage = config.Damage,
 	DamageType = "Physical",
-	WalkSpeed = 15.5,
-	AttackRange = 8.5,
-	AttackCooldown = 1.2,
-	GoldReward = 80,
-	FragmentReward = 14,
-	PrimaryColor = Color3.fromRGB(220, 210, 235),
+	WalkSpeed = config.WalkSpeed,
+	AttackRange = config.AttackRange,
+	AttackCooldown = config.AttackCooldown,
+	GoldReward = config.GoldReward,
+	FragmentReward = config.FragmentReward,
+	PrimaryColor = Color3.fromRGB(221, 209, 184),
 }
 
-return Naruto_Kimimaro_MiniBoss
+return kimimaro

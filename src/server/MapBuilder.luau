@@ -256,6 +256,58 @@ function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, VettoPrompt: Proximi
 	zabuzaPrompt.MaxActivationDistance = 14
 	zabuzaPrompt.Parent = zabuzaCore
 
+	-- Portal directo de desafío: Minijefe Kimimaro en Bosque de Helechos (Naruto)
+	local kimimaroPos = lobbyCenter + Vector3.new(-38, 7.5, 16)
+	local kimimaroCore = createPart({
+		Name = "KimimaroChallengePortal",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(8.2, 11.8, 3.2),
+		Position = kimimaroPos,
+		Color = Color3.fromRGB(221, 209, 184),
+		Material = Enum.Material.Neon,
+		Transparency = 0.16,
+		CanCollide = false,
+	}, lobbyFolder)
+
+	local kimimaroLight = Instance.new("PointLight")
+	kimimaroLight.Color = Color3.fromRGB(255, 250, 233)
+	kimimaroLight.Brightness = 3.0
+	kimimaroLight.Range = 26
+	kimimaroLight.Shadows = false
+	kimimaroLight.Parent = kimimaroCore
+
+	local kimimaroParticles = Instance.new("ParticleEmitter")
+	kimimaroParticles.Color = ColorSequence.new(Color3.fromRGB(255, 252, 240), Color3.fromRGB(164, 146, 178))
+	kimimaroParticles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.85), NumberSequenceKeypoint.new(1, 0) })
+	kimimaroParticles.Lifetime = NumberRange.new(0.7, 1.3)
+	kimimaroParticles.Rate = 24
+	kimimaroParticles.Speed = NumberRange.new(2, 6)
+	kimimaroParticles.SpreadAngle = Vector2.new(180, 180)
+	kimimaroParticles.Parent = kimimaroCore
+
+	local kimimaroGui = Instance.new("BillboardGui")
+	kimimaroGui.Size = UDim2.new(0, 270, 0, 62)
+	kimimaroGui.StudsOffset = Vector3.new(0, 8.6, 0)
+	kimimaroGui.AlwaysOnTop = true
+	kimimaroGui.Parent = kimimaroCore
+
+	local kimimaroLabel = Instance.new("TextLabel")
+	kimimaroLabel.Size = UDim2.fromScale(1, 1)
+	kimimaroLabel.BackgroundTransparency = 1
+	kimimaroLabel.Text = "BOSQUE DE HELECHOS · KIMIMARO\n[Minijefe Naruto]"
+	kimimaroLabel.TextColor3 = Color3.fromRGB(255, 250, 233)
+	kimimaroLabel.TextStrokeTransparency = 0.18
+	kimimaroLabel.Font = Enum.Font.GothamBold
+	kimimaroLabel.TextScaled = true
+	kimimaroLabel.Parent = kimimaroGui
+
+	local kimimaroPrompt = Instance.new("ProximityPrompt")
+	kimimaroPrompt.ActionText = "Enfrentar a Kimimaro"
+	kimimaroPrompt.ObjectText = "Bosque de Helechos (Naruto)"
+	kimimaroPrompt.HoldDuration = 0.25
+	kimimaroPrompt.MaxActivationDistance = 14
+	kimimaroPrompt.Parent = kimimaroCore
+
 	--------------------------------------------------------------------
 	-- 2. SALA BÁSICA DE COMBATE (ARENA)
 	--------------------------------------------------------------------
@@ -356,6 +408,7 @@ function MapBuilder.Build(): { RiftPrompt: ProximityPrompt, VettoPrompt: Proximi
 		RiftPrompt = riftPrompt,
 		VettoPrompt = vettoPrompt,
 		ZabuzaPrompt = zabuzaPrompt,
+		KimimaroPrompt = kimimaroPrompt,
 		NextRoundPortal = nextPortalModel,
 		NextRoundPrompt = nextPrompt,
 	}

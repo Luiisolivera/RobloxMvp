@@ -16,6 +16,7 @@ local VorakConfig = require(Configs:WaitForChild("VorakConfig"))
 local VaelConfig = require(Configs:WaitForChild("VaelConfig"))
 local VettoConfig = require(Configs:WaitForChild("VettoConfig"))
 local ZabuzaConfig = require(Configs:WaitForChild("ZabuzaConfig"))
+local KimimaroConfig = require(Configs:WaitForChild("KimimaroConfig"))
 local AssetRegistry = require(Shared:WaitForChild("AssetRegistry"))
 local AbilityMath = require(Shared:WaitForChild("AbilityMath"))
 local Characters = require(Shared:WaitForChild("Definitions"):WaitForChild("Characters"))
@@ -42,6 +43,7 @@ local NarutoArcRegistry = require(MapsFolder:WaitForChild("NarutoArcRegistry"))
 local BlackCloverArena = require(MapsFolder:WaitForChild("BlackClover"):WaitForChild("BlackCloverArena"))
 local EnemiesFolder = script.Parent:WaitForChild("Enemies")
 local ZabuzaBuilder = require(EnemiesFolder:WaitForChild("Zabuza"):WaitForChild("ZabuzaBuilder"))
+local KimimaroBuilder = require(EnemiesFolder:WaitForChild("Kimimaro"):WaitForChild("KimimaroBuilder"))
 
 -- Inicializar carpetas de assets predefinidos sin sobrescribir modelos existentes en Studio
 AssetRegistry.EnsureAssetFolders()
@@ -1680,6 +1682,32 @@ local function spawnBossById(bossId: string, roundNum: number, isFinal: boolean)
 				end
 			end)
 		end
+	elseif bossId == KimimaroConfig.Model or bossId == KimimaroConfig.Id then
+		displayName = KimimaroConfig.DisplayName
+		bossModel = assert(EnemyService.SpawnByArchetype(KimimaroConfig.Id, roundNum, bossPos, function()
+			handleBossDefeated(KimimaroConfig.GoldReward, KimimaroConfig.FragmentReward)
+		end))
+		local kPhaseConn: RBXScriptConnection? = nil
+		kPhaseConn = bossModel:GetAttributeChangedSignal("KimimaroPhase2"):Connect(function()
+			if bossModel:GetAttribute("KimimaroPhase2") == true then
+				broadcastState({
+					BannerMessage = "¡FASE 2! Kimimaro desata la Danza del Helecho (Sawarabi no Mai)",
+				})
+				if kPhaseConn then
+					kPhaseConn:Disconnect()
+					kPhaseConn = nil
+				end
+			end
+		end)
+		local kHum = bossModel:FindFirstChildOfClass("Humanoid")
+		if kHum then
+			kHum.Died:Connect(function()
+				if kPhaseConn then
+					kPhaseConn:Disconnect()
+					kPhaseConn = nil
+				end
+			end)
+		end
 	elseif bossId == "Vetto" then
 		displayName = VettoConfig.DisplayName
 		bossModel = EnemyService.SpawnVettoMiniBoss(bossPos, isInRun, function()
@@ -2506,6 +2534,56 @@ mapRefs.ZabuzaPrompt.Triggered:Connect(function(player: Player)
 	end
 end)
 
+-- Portal directo del Lobby hacia Kimimaro (Minijefe de Bosque de Helechos · Naruto)
+mapRefs.KimimaroPrompt.Triggered:Connect(function(player: Player)
+	local st = getOrCreateState(player)
+	if st.InRun then return end
+	local kimimaroBossRound = Universes.Naruto.FinalBossRound
+	if runState.Active and (activeUniverse.Id ~= "Naruto" or runState.Round ~= kimimaroBossRound or runState.Phase ~= "Boss") then
+		pushState(player, { BannerMessage = "Ya hay otra run activa en curso." })
+		return
+	end
+
+	selectedUniverseId = "Naruto"
+	activeUniverse = Universes.Naruto
+	runState.UniverseId = "Naruto"
+	runState.TotalRounds = getTotalRounds()
+	if not runState.Active then
+		local diff = RoguelikeConfig.GetDifficulty("Normal")
+		runState.DifficultyId = diff.Id
+		runState.DifficultyDisplayName = diff.DisplayName
+		runState.ArcId = ""
+		runState.ArcDisplayName = ""
+	end
+	mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
+
+	player:SetAttribute("InDungeon", true)
+	st.InRun = true
+	if not Characters[st.CharacterId] or not Characters[st.CharacterId].KitModule then
+		st.CharacterId = Config.Hero.DefaultCharacterId
+	end
+	pendingRiftPlayers[player] = nil
+	zeroRunItemStats(st)
+	local diff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
+	st.ExtraLives = math.max(0, diff.StartingLives - 1)
+	ShopNpcService.ClearPlayer(player)
+
+	narutoArcState.StageId = "Kimimaro"
+	local kimimaroStageDef = ensureActiveArcStage()
+	kimimaroStageDef.ApplyLighting()
+	HeroRuntime.Start(player, st.CharacterId)
+	HeroRuntime.EnsureMinLevel(player, KimimaroConfig.DirectChallengeHeroLevel)
+	applyPlayerCharacterStats(player, true)
+	BlackCloverArena.Deactivate()
+	teleportPlayer(player, getActiveZoneEntryPos(kimimaroBossRound))
+
+	if not runState.Active then
+		startRound(kimimaroBossRound, KimimaroConfig.Model)
+	else
+		pushState(player)
+	end
+end)
+
 -- Pasar a la siguiente sala (desde portal o botón en tienda)
 handleNextRoundRequest = function(player: Player)
 	local st = getOrCreateState(player)
@@ -3156,4 +3234,6 @@ task.defer(function()
 	pcall(ensureArcStage, NarutoArcRegistry.FIRST_STAGE_ID, true)
 	task.wait(0.25)
 	pcall(ZabuzaBuilder.GetTemplate)
+	task.wait(0.25)
+	pcall(KimimaroBuilder.GetTemplate)
 end)

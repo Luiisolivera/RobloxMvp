@@ -10,6 +10,10 @@ local ChosoVFX = require(script.Parent:WaitForChild("ChosoVFX"))
 local ObitoVFX = require(script.Parent:WaitForChild("ObitoVFX"))
 local HornedFighterVFX = require(script.Parent:WaitForChild("HornedFighterVFX"))
 local ZabuzaVFX = require(script.Parent:WaitForChild("ZabuzaVFX"))
+local ZabuzaConfig = require(ReplicatedStorage.Shared.Configs.ZabuzaConfig)
+local KimimaroVFX = require(script.Parent:WaitForChild("KimimaroVFX"))
+local KimimaroConfig = require(ReplicatedStorage.Shared.Configs.KimimaroConfig)
+local primitives = require(script.Parent.Parent.VFXPrimitives)
 local profiles = require(ReplicatedStorage.Shared.Configs.EnemyAttackVFXConfig)
 type Profile = profiles.Profile
 type Path = (number) -> Vector3
@@ -214,11 +218,156 @@ local function playPattern(parent: Instance, profile: Profile, pose: CFrame, tar
 	end
 end
 
+-- El remoto no garantiza orden ni entrega. Un cierre anterior al aviso
+-- impide resucitar el proyectil y cada lanzamiento tiene su propia carpeta.
+type DragonPayload = ZabuzaConfig.DragonPayload
+local flights: {[number]: Folder} = {}
+local closed: {[number]: boolean} = {}
+
+local function closeFlight(key: number)
+	if closed[key] then return end
+	closed[key] = true
+	local folder = flights[key]
+	flights[key] = nil
+	if folder then folder:Destroy() end
+	task.delay(5.2, function() closed[key] = nil end)
+end
+
+local function trackFlight(path: DragonPayload, effect: Folder, caster: Model?)
+	local key = path.AttackId
+	flights[key] = effect
+	local scope = primitives.CreateEffectScope(effect)
+	scope:Add(function() flights[key] = nil end)
+	local function cancel()
+		closeFlight(key)
+	end
+	if caster then
+		scope:Add(caster.Destroying:Connect(cancel))
+		scope:Add(caster:GetAttributeChangedSignal("ZabuzaPhase2"):Connect(cancel))
+		local hum = caster:FindFirstChildOfClass("Humanoid")
+		if hum then scope:Add(hum.Died:Connect(cancel)) end
+	end
+	-- Si falta el paquete final, retirar el vuelo sin simular un impacto.
+	local arrival = path.LaunchTime + (path.EndPosition - path.Origin).Magnitude / path.Speed
+	scope:Delay(arrival - workspace:GetServerTimeNow(), function()
+		flights[key] = nil
+		effect:Destroy()
+	end)
+end
+
+local activeKimimaroEffects: { [Model]: Folder } = setmetatable({}, { __mode = "k" })
+
+local function clearKimimaroEffect(caster: Model?)
+	if not caster then return end
+	local existing = activeKimimaroEffects[caster]
+	if existing then
+		activeKimimaroEffects[caster] = nil
+		existing:Destroy()
+	end
+end
+
+-- Un ataque puede conservar zonas o balas después de liberar el movimiento.
+-- Identificar también los subeventos evita repetirlos o cerrar el ataque siguiente.
+type CastState = { Closed: boolean, Effects: {[string]: Folder} }
+local casts: {[Model]: {[number]: CastState}} = setmetatable({}, { __mode = "k" })
+
+local function closeCast(caster: Model, key: number, state: CastState)
+	if state.Closed then return end
+	state.Closed = true
+	for _, effect in state.Effects do effect:Destroy() end
+	table.clear(state.Effects)
+	if caster:GetAttribute("KimimaroVisualId") == key then
+		caster:SetAttribute("KimimaroCancelAt", os.clock())
+	end
+end
+
+local function routeCast(caster: Model, event: string, data: KimimaroConfig.CastPayload): CastState?
+	local key = data.AttackId
+	local list = casts[caster]
+	if not list then
+		list = {}
+		casts[caster] = list
+	end
+	local state = list[key]
+	if not state then
+		local entry: CastState = { Closed = false, Effects = {} }
+		list[key] = entry
+		state = entry
+		-- Si se pierde el paquete de cancelación queda el atributo replicado.
+		local function refresh()
+			if caster:GetAttribute("KimimaroCancelledId") == key
+				or (not data.Phase2 and caster:GetAttribute("KimimaroPhase2") == true)
+				or not caster.Parent then
+				closeCast(caster, key, entry)
+			end
+		end
+		local cancel = caster:GetAttributeChangedSignal("KimimaroCancelledId"):Connect(refresh)
+		local phase = caster:GetAttributeChangedSignal("KimimaroPhase2"):Connect(refresh)
+		local removed = caster.AncestryChanged:Connect(refresh)
+		local hum = caster:FindFirstChildOfClass("Humanoid")
+		local died = if hum then hum.Died:Connect(function() closeCast(caster, key, entry) end) else nil
+		if hum and hum.Health <= 0 then closeCast(caster, key, entry) end
+		refresh()
+		task.delay(10, function()
+			cancel:Disconnect()
+			phase:Disconnect()
+			removed:Disconnect()
+			if died then died:Disconnect() end
+			list[key] = nil
+		end)
+	end
+	if string.sub(event, -6) == "Cancel" then closeCast(caster, key, state) end
+	if state.Closed or state.Effects[event .. tostring(data.Index or 0)] then return nil end
+	local now = workspace:GetServerTimeNow()
+	if data.At then
+		local grace = if event == "TenFingerLock" then KimimaroConfig.TenFingerRange / KimimaroConfig.TenFingerBulletSpeed else 0
+		if now >= data.At + grace then return nil end
+	else
+		local duration = if event == "BrackenDance" then KimimaroConfig.BrackenDanceDuration
+			elseif event == "TenFingerBullets" then KimimaroConfig.TenFingerDuration
+			elseif event == "CamelliaDance" then KimimaroConfig.CamelliaDuration
+			else KimimaroConfig.AnimationDuration
+		if key <= (caster:GetAttribute("KimimaroVisualId") or 0)
+			or now - data.StartTime >= duration / data.Speed then return nil end
+	end
+	return state
+end
+
 function EnemyAttackVFX.Play(id: string, pose: CFrame, target: Vector3, landed: boolean, preview: boolean,
-	fire: (boolean | string)?, caster: Model?)
+	fire: (boolean | string)?, caster: Model?, payload: DragonPayload?, cast: KimimaroConfig.CastPayload?)
+	local state: CastState? = nil
+	if id == "Kimimaro" then
+		if cast then
+			if not caster or type(fire) ~= "string" then return end
+			state = routeCast(caster, fire, cast)
+			if not state then return end
+		elseif fire == "KimimaroDeath" then
+			clearKimimaroEffect(caster)
+			if caster and casts[caster] then
+				for key, entry in casts[caster] do closeCast(caster, key, entry) end
+			end
+		elseif type(fire) == "string" and string.sub(fire, -6) == "Cancel" then
+			clearKimimaroEffect(caster)
+			return
+		end
+	end
+	if id == "Zabuza" and payload then
+		local key = payload.AttackId
+		if closed[key] then return end
+		if fire == "WaterDragonCancel" or fire == "WaterDragonImpact" then
+			closeFlight(key)
+			if fire == "WaterDragonCancel" then return end
+			target = payload.EndPosition
+		elseif fire == "WaterDragon" then
+			local arrival = payload.LaunchTime + (payload.EndPosition - payload.Origin).Magnitude / payload.Speed
+			if flights[key] or workspace:GetServerTimeNow() >= arrival then return end
+		end
+	end
 	local profile = profiles[id]
 	local camera = workspace.CurrentCamera
-	if not profile or not camera or (camera.CFrame.Position - pose.Position).Magnitude > 140 then return end
+	if not profile or not camera then return end
+	if (camera.CFrame.Position - pose.Position).Magnitude > 140
+		and (not payload or (camera.CFrame.Position - payload.EndPosition).Magnitude > 140) then return end
 
 	local effect = Instance.new("Folder")
 	effect.Name = id .. "AttackVFX"
@@ -226,6 +375,18 @@ function EnemyAttackVFX.Play(id: string, pose: CFrame, target: Vector3, landed: 
 	local ttl = if id == "Zabuza" and fire == "KirigakureMist" then 7.5
 		elseif id == "Zabuza" and fire == "WaterDragon" then 5.2
 		elseif id == "Zabuza" and fire == "WaterPrison" then 4.6
+		elseif id == "Zabuza" and (fire == "HeavySpinSlash" or fire == nil) then 4.2
+		elseif id == "Zabuza" and fire == "WaterPrisonBreak" then 3.2
+		elseif id == "Kimimaro" and (fire == "WillowDance" or fire == nil)
+			then math.max(6.0, KimimaroConfig.AnimationDuration / math.max(0.25, KimimaroConfig.WillowDanceSpeed) + 1.5)
+		elseif id == "Kimimaro" and fire == "CamelliaDance"
+			then math.max(6.5, KimimaroConfig.CamelliaDuration / math.max(0.25, KimimaroConfig.CamelliaDanceSpeed) + 1.5)
+		elseif id == "Kimimaro" and fire == "TenFingerBullets"
+			then math.max(7.2, KimimaroConfig.TenFingerDuration / math.max(0.25, KimimaroConfig.TenFingerSpeed) + 1.8)
+		elseif id == "Kimimaro" and fire == "BrackenDance"
+			then math.max(8.5, KimimaroConfig.BrackenDanceDuration / math.max(0.25, KimimaroConfig.BrackenDanceSpeed) + 2.2)
+		elseif id == "Kimimaro" and fire == "BrackenTargetZone"
+			then 5.2
 		else 2.65
 	Debris:AddItem(effect, ttl)
 	if id == "HornedFighter" then
@@ -243,8 +404,21 @@ function EnemyAttackVFX.Play(id: string, pose: CFrame, target: Vector3, landed: 
 	elseif id == "Obito" then
 		ObitoVFX.Play(effect, pose, target, landed, preview, fire == true, caster)
 		return
+	elseif id == "Kimimaro" then
+		if state and cast and caster and type(fire) == "string" then
+			state.Effects[fire .. tostring(cast.Index or 0)] = effect
+			if not cast.Index then caster:SetAttribute("KimimaroVisualId", cast.AttackId) end
+		elseif caster and fire ~= "BrackenTargetZone" and fire ~= "KimimaroDeath" then
+			clearKimimaroEffect(caster)
+			activeKimimaroEffects[caster] = effect
+		end
+		KimimaroVFX.Play(effect, pose, target, landed, preview, fire, caster, cast)
+		return
 	elseif id == "Zabuza" then
-		ZabuzaVFX.Play(effect, pose, target, landed, preview, fire, caster)
+		if payload and fire == "WaterDragon" then trackFlight(payload, effect, caster) end
+		-- El octavo argumento es opcional para la galería y los demás ataques.
+		local play: (Instance, CFrame, Vector3, boolean, boolean, (boolean | string)?, Model?, DragonPayload?) -> () = ZabuzaVFX.Play
+		play(effect, pose, target, landed, preview, fire, caster, payload)
 		return
 	elseif profile.Pattern == "Fangs" then
 		KabutoVFX.Play(effect, pose, target, landed, preview)
