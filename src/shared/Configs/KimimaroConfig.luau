@@ -216,12 +216,12 @@ return {
 	Phase2CooldownMult = 0.78,
 	Phase2AttackSpeedMult = 1.12,
 
-	-- Frente 2 debe vincular estos recursos a las capas visuales tras su subida.
+	-- Texturas PNG propias de Danza del Sauce (subidas y verificadas en Place 71010396569731).
 	WillowDanceTextures = {
-		SlashArc = "",
-		PierceStar = "",
-		RadialBurst = "",
-		BoneShard = "",
+		SlashArc = "rbxassetid://122342975082245",
+		PierceStar = "rbxassetid://93678381423661",
+		RadialBurst = "rbxassetid://87452603318516",
+		BoneShard = "rbxassetid://73147608124783",
 	},
 
 	-- Audios verificados en Studio (Creator Store gratuitos, PreloadAsync Success) diferenciados por ataque.
@@ -259,10 +259,10 @@ return {
 		},
 		-- Ataque 3: Diez Dedos Perforantes (slots Custom* para los .wav del video + fallback Creator Store inmediato)
 		TenFinger = {
-			CustomCharge = "",                             -- art/Bosses/Kimimaro/Audio/Kimimaro_TenFinger_Charge.wav
-			CustomVolley1 = "",                            -- art/Bosses/Kimimaro/Audio/Kimimaro_TenFinger_Volley1.wav
-			CustomVolley2 = "",                            -- art/Bosses/Kimimaro/Audio/Kimimaro_TenFinger_Volley2.wav
-			CustomVolley3 = "",                            -- art/Bosses/Kimimaro/Audio/Kimimaro_TenFinger_Volley3.wav
+			CustomCharge = "rbxassetid://121902085521658",      -- art/Bosses/Kimimaro/Audio/Kimimaro_TenFinger_Charge.wav
+			CustomVolley1 = "rbxassetid://81454605376887",      -- art/Bosses/Kimimaro/Audio/Kimimaro_TenFinger_Volley1.wav
+			CustomVolley2 = "rbxassetid://80121254608457",      -- art/Bosses/Kimimaro/Audio/Kimimaro_TenFinger_Volley2.wav
+			CustomVolley3 = "rbxassetid://85606172967703",      -- art/Bosses/Kimimaro/Audio/Kimimaro_TenFinger_Volley3.wav
 			AuraStart = "rbxassetid://9114446852",         -- ProSoundEffects: Fire Whoosh 15 (0.83 s, ignición aura azul)
 			Charge = "rbxassetid://119638010243036",       -- charge_aura (2.95 s, carga de energía)
 			ChargeBone = "rbxassetid://9113542363",        -- ProSoundEffects: Bone Cracks 10 (0.59 s, dedos preparándose)
@@ -275,11 +275,11 @@ return {
 		},
 		-- Ataque 4: Danza del Helecho (slots Custom* para los .wav del video + fallback Creator Store inmediato)
 		Bracken = {
-			CustomFlameIgnite = "",                        -- art/Bosses/Kimimaro/Audio/Kimimaro_Bracken_FlameIgnite.wav
-			CustomPalmSlam = "",                           -- art/Bosses/Kimimaro/Audio/Kimimaro_Bracken_PalmSlam.wav
-			CustomWaveErupt = "",                          -- art/Bosses/Kimimaro/Audio/Kimimaro_Bracken_WaveErupt.wav
-			CustomZoneErupt = "",                          -- art/Bosses/Kimimaro/Audio/Kimimaro_Bracken_ZoneErupt.wav
-			CustomShatter = "",                            -- art/Bosses/Kimimaro/Audio/Kimimaro_Bracken_Shatter.wav
+			CustomFlameIgnite = "rbxassetid://116485136842664", -- art/Bosses/Kimimaro/Audio/Kimimaro_Bracken_FlameIgnite.wav
+			CustomPalmSlam = "rbxassetid://112766191577431",    -- art/Bosses/Kimimaro/Audio/Kimimaro_Bracken_PalmSlam.wav
+			CustomWaveErupt = "rbxassetid://83406250957556",    -- art/Bosses/Kimimaro/Audio/Kimimaro_Bracken_WaveErupt.wav
+			CustomZoneErupt = "rbxassetid://94924132174681",    -- art/Bosses/Kimimaro/Audio/Kimimaro_Bracken_ZoneErupt.wav
+			CustomShatter = "rbxassetid://94527010220510",      -- art/Bosses/Kimimaro/Audio/Kimimaro_Bracken_Shatter.wav
 			FlameIgnite = "rbxassetid://9114446183",       -- ProSoundEffects: Fire Whoosh 2 (0.72 s, encendido fuego blanco)
 			PalmSlam = "rbxassetid://74149238738530",      -- Ground Slam Impact Shockwave (2.19 s, golpe sísmico)
 			PalmSub = "rbxassetid://9113222322",           -- ProSoundEffects: Avalanche Rumble 8 (4.99 s, temblor profundo)

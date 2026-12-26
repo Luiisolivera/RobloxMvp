@@ -192,7 +192,7 @@ La Fase 2 se activa al llegar al 50 % de vida o menos y abre con Bracken al entr
 Personaje: Kimimaro
 Frente: 2 (Integración limpia sobre origin/Aguero, ajustes visuales de montículo/bordes, verificación en Studio MCP Kimimaro_Z5)
 Responsable: Antigravity
-Estado: Completado en local + verificado en Kimimaro_Z5 offline (pausado antes de subir 13 assets al Place colaborativo 71010396569731)
+Estado: Completado en local + verificado en Kimimaro_Z5 offline + 13 assets verificados en Place colaborativo 71010396569731
 Worktree / rama: C:\Users\Usuario 1\Documents\ChatGPT\SALANDO ME_KimimaroF2 (rama kimimaro-frente2 desde origin/Aguero 635018c).
                  WIP original en SALANDO ME intacto; cero Kenjaku; cero borrados de Licht/Pain; precarga y portal de Zabuza preservados.
 Archivos integrados / modificados:
@@ -214,11 +214,11 @@ Archivos integrados / modificados:
     `ForestTree` cambia `collidable = true` -> `false` porque `ScaleMult = 8.5` inflaba ~70 árboles perimetrales (`21_stylized_tree`)
     a BoundingBoxes de 300–406 studs sobre las cámaras `Z1..Z5`, empujando a Kimimaro y Zabuza +275 studs en X al aparecer.
     `KimimaroStage` ya construye muros perimetrales explícitos en `Bounds`.
-Pruebas locales (en SALANDO ME_KimimaroF2):
-  - python tools/audit_character.py --character Kimimaro --skip-build -> 0 errores, 13 pendientes (4 PNG + 9 WAV sin vincular).
+Pruebas locales finales (en SALANDO ME_KimimaroF2, tras vincular los 13 IDs):
+  - python tools/audit_character.py --character Kimimaro --skip-build -> 0 errores, 0 pendientes (AUDIT_EXIT=0).
   - python tools/audit_character.py --character Zabuza --skip-build -> 0 errores, 9 pendientes (FBX/WAV locales gitignored ausentes en el worktree limpio).
-  - python -m unittest discover -s tools/tests -p "test_*.py" -v -> 9/9 OK (0.502 s, con Luau 0.751).
-  - python build_rbxlx.py -> EXIT 0 (SalvandoDimensiones_Offline.rbxlx, 49,968,760 bytes).
+  - python -m unittest discover -s tools/tests -p "test_*.py" -v -> 9/9 OK (0.934 s, UNITTEST_EXIT=0, con Luau 0.751).
+  - python build_rbxlx.py -> EXIT 0 (SalvandoDimensiones_Offline.rbxlx, 49,969,760 bytes, BUILD_EXIT=0).
 Verificación en Roblox Studio MCP (Kimimaro_Z5, cámara isométrica Offset 42,58,42, FOV 32):
   - Spawn en MoundGrassTop: BadCollidingTrees=0, PortalBefore=false, NextStage=Gaara, BossTag=true, HP=5216/5216,
     BoundsFloorY=2, estabilidad f0=(6000.0,10.82,-726.0) -> f15=(6000.0,9.57,-726.0), jugador en (6000,7.61,-666).
@@ -243,18 +243,29 @@ Hallazgo crítico en consola (`get_console_output`) — RESUELTO con fallback se
   - Tras recompilar (`49,969,592` bytes) y re-probar los 4 ataques + `TenFingerLock` + `BrackenTargetZone` en Studio MCP:
     * `ALL_4_ATTACKS_OK | FallbackShapes=0 ()` (las 16 mallas cargaron limpio en la nueva sesión).
     * `get_console_output`: **0 errores y 0 warnings de Kimimaro** (solo el aviso previo ajeno de `SukunaMotion:128`).
-    * `unittest`: **9/9 OK** (`0.596 s`). `audit_character.py --character Kimimaro --skip-build`: **0 errores, 13 pendientes**.
-Estado de subida Open Cloud (bloqueado por configuración local de Studio, sin workaround):
-  - Permisos `open-cloud:asset:write` y `open-cloud:asset-permissions:write` YA aprobados para `universeId: 10789141073`.
-  - La subida de `willow_slash_arc.png` por `open_cloud_invoke` fue rechazada porque `upload_directories` está vacío:
-    falta añadir `C:\Users\Usuario 1\Documents\ChatGPT\SALANDO ME_KimimaroF2\art\Bosses\Kimimaro` en Studio
-    **Assistant Settings → MCP Permissions → Local file access** (o subir los 13 archivos vía **Asset Manager** en Place `71010396569731`).
-Pendientes (1 paso del usuario para subir/vincular los 13 IDs):
-  - Subir 4 PNG en art/Bosses/Kimimaro/VFX/Textures/ y vincularlos en `KimimaroConfig.WillowDanceTextures`:
-    willow_slash_arc.png, willow_pierce_star.png, willow_radial_burst.png, willow_bone_shard.png.
-  - Subir 9 WAV en art/Bosses/Kimimaro/Audio/ y vincularlos en `Sounds.TenFinger.Custom*` y `Sounds.Bracken.Custom*`:
-    Kimimaro_TenFinger_{Charge,Volley1,Volley2,Volley3}.wav y
-    Kimimaro_Bracken_{FlameIgnite,PalmSlam,WaveErupt,ZoneErupt,Shatter}.wav.
-  - Verificar permisos en `universeId: 10789141073`, `PreloadAsync` en `71010396569731` y coordinar con Acevedo el fix de `KimimaroProps.luau:635`.
-  - Commit local listo en rama `kimimaro-frente2`; push/merge únicamente tras autorización explícita.
+    * `unittest`: **9/9 OK** (`0.596 s`).
+13 assets subidos (`Aguerope06`, `userId: 5689388175`), autorizados en Open Cloud y verificados en Place `71010396569731` (`GameId=10789141073`):
+  - Permiso Open Cloud (`PATCH /asset-permissions-api/v1/assets/permissions`, `subjectType: "Universe"`, `subjectId: "10789141073"`, `action: "Use"`):
+    `200 OK`, `errors: []`, 9/9 audios concedidos (`successAssetIds` completo).
+  - `PreloadAsync` en Playtest cliente (`GameId=10789141073`, `PlaceId=71010396569731`, **0 errores de permiso** en consola):
+    * `WillowDanceTextures` (`4/4 Enum.AssetFetchStatus.Success`):
+      - `SlashArc` (`willow_slash_arc.png`): `rbxassetid://122342975082245`
+      - `PierceStar` (`willow_pierce_star.png`): `rbxassetid://93678381423661`
+      - `RadialBurst` (`willow_radial_burst.png`): `rbxassetid://87452603318516`
+      - `BoneShard` (`willow_bone_shard.png`): `rbxassetid://73147608124783`
+    * `Sounds.TenFinger` (`4/4 Enum.AssetFetchStatus.Success`, `isLoaded=true`):
+      - `CustomCharge`: `rbxassetid://121902085521658` (`0.860 s`)
+      - `CustomVolley1`: `rbxassetid://81454605376887` (`0.640 s`)
+      - `CustomVolley2`: `rbxassetid://80121254608457` (`0.820 s`)
+      - `CustomVolley3`: `rbxassetid://85606172967703` (`1.470 s`)
+    * `Sounds.Bracken` (`5/5 Enum.AssetFetchStatus.Success`, `isLoaded=true`):
+      - `CustomFlameIgnite`: `rbxassetid://116485136842664` (`1.040 s`)
+      - `CustomPalmSlam`: `rbxassetid://112766191577431` (`1.440 s`)
+      - `CustomWaveErupt`: `rbxassetid://83406250957556` (`2.060 s`)
+      - `CustomZoneErupt`: `rbxassetid://94924132174681` (`1.130 s`)
+      - `CustomShatter`: `rbxassetid://94527010220510` (`0.872 s`)
+  - Vinculados los 13 IDs en `src/shared/Configs/KimimaroConfig.luau` sin tocar ni guardar el Place colaborativo en la nube.
+Pendientes (solo coordinación de integración):
+  - Coordinar con Acevedo el fix de 1 línea en `src/server/Maps/Kimimaro/KimimaroProps.luau:635` al mergear.
+  - Frente 2 cerrado en local en rama `kimimaro-frente2`; push/merge únicamente tras autorización explícita del usuario.
 ```
