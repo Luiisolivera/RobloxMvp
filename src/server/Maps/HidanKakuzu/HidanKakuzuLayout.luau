@@ -1,245 +1,272 @@
 --!strict
--- Datos puros de diseño, coordenadas, paleta y perfiles de iluminación para el escenario de Hidan y Kakuzu
--- (Bosque del Ritual de Jashin / Ruinas del Claro), basado en HIDANYKAKUZU1.jpg, HIDANYKAKUZU2.jpg y HIDANYKAKUZU3.jpg.
--- Estructura: 4 cámaras previas amplias + Cámara 5 circular (Radio 166 = 332 studs de diámetro)
--- con el símbolo ritual de Jashin, muros cubiertos de musgo, pinos altos y el portal Torii hacia Pain.
--- Sistema de coordenadas local: x = derecha (+X), f = avance (-Z mundial), y = altura (+Y).
+-- Datos puros de diseño, plantillas no lineales, coordenadas y perfiles de iluminación
+-- para el Bosque del Ritual de Jashin (Hidan y Kakuzu), 100% nativo (sin Hunyuan ni mallas externas).
 
-export type ZoneType = "Corridor" | "Combat" | "Boss"
-export type GateStyle = "Combat" | "BossHidanKakuzu"
-export type VisualPreset = "HK1_ForestEntry" | "HK2_RitualClearing" | "HK3_StoneRuins" | "HK4_ShrineGate" | "HK5_HidanKakuzuBoss"
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
+local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
+
+export type ChamberCategory = Core.ChamberCategory
+export type EventKind = Core.EventKind
+export type ZoneShape = Core.ZoneShape
+export type GateStyle = "Combat" | "Event" | "BossHidanKakuzu"
+export type DoorBayDef = Core.DoorBayDef
+export type DoorOffer = Core.DoorOffer
+export type SpawnPointDef = Core.SpawnPointDef
+
+export type VisualPreset =
+	"Combat_SenderoSombrio"
+	| "Combat_SantuarioJashin"
+	| "Combat_RuinasClaro"
+	| "Combat_UmbralTorii"
+	| "Combat_BosqueHilos"
+	| "Combat_RiscoInmortales"
+	| "Event_Mercader"
+	| "Event_RefugioAliado"
+	| "Event_SantuarioMaldito"
+	| "Event_ClaroReliquias"
+	| "Boss_HidanKakuzuClaro"
 
 export type ZoneDef = {
 	Id: string,
 	DisplayName: string,
-	ZoneType: ZoneType,
-	Shape: "Rect" | "Circle",
-	MinX: number,
-	MaxX: number,
-	MinF: number,
-	MaxF: number,
-	CenterX: number,
-	CenterF: number,
-	Radius: number?,
-	EntryWidth: number?,
-	ExitWidth: number?,
-	ChamberNumber: number?,
-	VisualPreset: VisualPreset?,
-	ExitGateStyle: GateStyle?,
-	FirstRewardChamber: boolean?,
+	ShortName: string,
+	Category: ChamberCategory,
+	EventKind: EventKind?,
+	Shape: ZoneShape,
+	MinX: number, MaxX: number, MinF: number, MaxF: number,
+	CenterX: number, CenterF: number, Radius: number?,
+	EntryF: number, EntryWidth: number?,
+	VisualPreset: VisualPreset,
+	LightingPreset: string,
+	DoorBays: { DoorBayDef },
+	EnemySpawns: { SpawnPointDef },
+	EventSpot: SpawnPointDef?,
+	EventDescription: string?,
+}
+
+export type ZoneLightingProfile = {
+	ClockTime: number, Brightness: number, Ambient: Color3, OutdoorAmbient: Color3,
+	FogColor: Color3, AtmosphereDensity: number, AtmosphereHaze: number, CloudCover: number,
 }
 
 local HidanKakuzuLayout = {}
 
--- Origen desplazado lejos de los demás mapas (0..16000)
 HidanKakuzuLayout.DEFAULT_ORIGIN = Vector3.new(18000, 0, 0)
-
 HidanKakuzuLayout.GROUND_Y = 2
 HidanKakuzuLayout.SEED = 2091
-HidanKakuzuLayout.USE_HUNYUAN_MESHES = true
-HidanKakuzuLayout.TOTAL_CHAMBERS = 5
-HidanKakuzuLayout.BOSS_ARENA_RADIUS = 166
 
--- Paleta de bosque sombrío de pinos, tierra húmeda, ritual carmesí y portal lluvioso hacia Pain (HIDANYKAKUZU1–3.jpg)
+HidanKakuzuLayout.TOTAL_ANTECHAMBERS = 7
+HidanKakuzuLayout.TOTAL_CHAMBERS = 8
+HidanKakuzuLayout.BOSS_ROUND = 8
+HidanKakuzuLayout.BOSS_TEMPLATE_ID = "Boss_HidanKakuzuClaro"
+HidanKakuzuLayout.DEFAULT_START_TEMPLATE_ID = "Combat_SenderoSombrio"
+
 HidanKakuzuLayout.Palette = {
-	DirtMain = Color3.fromRGB(118, 96, 72),
-	DirtDark = Color3.fromRGB(84, 68, 52),
-	TerracottaTile = Color3.fromRGB(132, 82, 72),
-	GrassDark = Color3.fromRGB(58, 86, 56),
-	PineDark = Color3.fromRGB(36, 58, 46),
-	PineMid = Color3.fromRGB(48, 76, 58),
-	PineLight = Color3.fromRGB(64, 96, 72),
-	BarkDark = Color3.fromRGB(68, 50, 38),
-	StoneMoss = Color3.fromRGB(124, 128, 114),
-	StoneDark = Color3.fromRGB(78, 84, 78),
-	MossAccent = Color3.fromRGB(84, 116, 62),
-	ToriiRed = Color3.fromRGB(168, 58, 46),
-	RopeTan = Color3.fromRGB(162, 138, 98),
-	RitualCrimson = Color3.fromRGB(168, 42, 46),
-	RuneCoral = Color3.fromRGB(246, 112, 98),
-	ClothBand = Color3.fromRGB(92, 78, 66),
-	-- Sellos y portal lluvioso hacia la Aldea de la Lluvia / Pain (HIDANYKAKUZU3.jpg)
-	SealSealed = Color3.fromRGB(224, 68, 62),
-	SealOpen = Color3.fromRGB(92, 198, 224),
-	PortalRainBlue = Color3.fromRGB(98, 196, 232),
-	PortalDeep = Color3.fromRGB(32, 62, 88),
+	DirtMain = Color3.fromRGB(112, 92, 70),
+	DirtDark = Color3.fromRGB(78, 62, 48),
+	ForestFloor = Color3.fromRGB(68, 72, 56),
+	GrassDark = Color3.fromRGB(54, 78, 52),
+	PineDark = Color3.fromRGB(34, 54, 42),
+	PineMid = Color3.fromRGB(46, 72, 54),
+	PineLight = Color3.fromRGB(62, 92, 68),
+	BarkDark = Color3.fromRGB(64, 48, 36),
+	WoodMid = Color3.fromRGB(108, 78, 54),
+	WoodLight = Color3.fromRGB(142, 108, 74),
+	StoneMoss = Color3.fromRGB(116, 122, 108),
+	StoneDark = Color3.fromRGB(72, 78, 72),
+	MossAccent = Color3.fromRGB(78, 112, 58),
+	ToriiRed = Color3.fromRGB(168, 48, 42),
+	ToriiDark = Color3.fromRGB(114, 30, 28),
+	RopeTan = Color3.fromRGB(172, 148, 104),
+	ShideWhite = Color3.fromRGB(238, 234, 224),
+	RitualCrimson = Color3.fromRGB(176, 36, 44),
+	RitualDark = Color3.fromRGB(104, 22, 26),
+	RuneCoral = Color3.fromRGB(246, 104, 92),
+	ThreadBlack = Color3.fromRGB(32, 22, 24),
+	LightningCyan = Color3.fromRGB(148, 228, 255),
+	SealSealed = Color3.fromRGB(228, 62, 56),
+	SealOpen = Color3.fromRGB(92, 206, 232),
+	PortalRainBlue = Color3.fromRGB(98, 202, 238),
+	PortalDeep = Color3.fromRGB(30, 58, 86),
 	PortalMist = Color3.fromRGB(184, 228, 246),
-	PortalDormant = Color3.fromRGB(46, 52, 58),
+	PortalDormant = Color3.fromRGB(48, 54, 60),
+	EventGold = Color3.fromRGB(252, 204, 98),
+	ShaftTint = Color3.fromRGB(196, 222, 226),
+	MistColor = Color3.fromRGB(158, 182, 184),
 }
 
-HidanKakuzuLayout.ChamberOrder = {
-	"HidanKakuzu_Z1",
-	"HidanKakuzu_Z2",
-	"HidanKakuzu_Z3",
-	"HidanKakuzu_Z4",
-	"HidanKakuzu_Z5",
+HidanKakuzuLayout.SlotMeta = Core.DEFAULT_SLOT_META :: { [Types.UpgradableSlot]: { Label: string, KeyHint: string, Color: Color3 } }
+
+HidanKakuzuLayout.RoundZones = {
+	"HidanKakuzu_S1", "HidanKakuzu_S2", "HidanKakuzu_S3", "HidanKakuzu_S4",
+	"HidanKakuzu_S5", "HidanKakuzu_S6", "HidanKakuzu_S7", "HidanKakuzu_S8",
 }
 
-HidanKakuzuLayout.ZoneOrder = {
-	"HidanKakuzu_Z1", "HidanKakuzu_C1",
-	"HidanKakuzu_Z2", "HidanKakuzu_C2",
-	"HidanKakuzu_Z3", "HidanKakuzu_C3",
-	"HidanKakuzu_Z4", "HidanKakuzu_C4",
-	"HidanKakuzu_Z5",
+HidanKakuzuLayout.CombatTemplateIds = {
+	"Combat_SenderoSombrio", "Combat_SantuarioJashin", "Combat_RuinasClaro",
+	"Combat_UmbralTorii", "Combat_BosqueHilos", "Combat_RiscoInmortales",
 }
 
-local function makeChamber(
-	chamberNum: number,
-	displayName: string,
-	zoneType: ZoneType,
-	halfWidth: number,
-	minF: number,
-	maxF: number,
-	visualPreset: VisualPreset,
-	entryWidth: number?,
-	exitWidth: number?,
-	exitGateStyle: GateStyle?,
-	firstReward: boolean?
-): ZoneDef
-	return {
-		Id = "HidanKakuzu_Z" .. tostring(chamberNum),
-		DisplayName = displayName,
-		ZoneType = zoneType,
-		Shape = "Rect",
-		MinX = -halfWidth,
-		MaxX = halfWidth,
-		MinF = minF,
-		MaxF = maxF,
-		CenterX = 0,
-		CenterF = (minF + maxF) * 0.5,
-		EntryWidth = entryWidth,
-		ExitWidth = exitWidth,
-		ChamberNumber = chamberNum,
-		VisualPreset = visualPreset,
-		ExitGateStyle = exitGateStyle,
-		FirstRewardChamber = firstReward,
-	}
-end
+HidanKakuzuLayout.EventTemplateIds = {
+	"Event_Mercader", "Event_RefugioAliado", "Event_SantuarioMaldito", "Event_ClaroReliquias",
+}
 
-local function makeCorridor(index: number, displayName: string, halfWidth: number, minF: number, maxF: number): ZoneDef
-	return {
-		Id = "HidanKakuzu_C" .. tostring(index),
-		DisplayName = displayName,
-		ZoneType = "Corridor",
-		Shape = "Rect",
-		MinX = -halfWidth,
-		MaxX = halfWidth,
-		MinF = minF,
-		MaxF = maxF,
-		CenterX = 0,
-		CenterF = (minF + maxF) * 0.5,
-		EntryWidth = halfWidth * 2,
-		ExitWidth = halfWidth * 2,
-	}
-end
+HidanKakuzuLayout.AllTemplateIds = {
+	"Combat_SenderoSombrio", "Combat_SantuarioJashin", "Combat_RuinasClaro",
+	"Combat_UmbralTorii", "Combat_BosqueHilos", "Combat_RiscoInmortales",
+	"Event_Mercader", "Event_RefugioAliado", "Event_SantuarioMaldito", "Event_ClaroReliquias",
+	"Boss_HidanKakuzuClaro",
+}
 
--- 4 claros amplios entre pinos y niebla + Cámara 5 circular (332 Ø) para Hidan y Kakuzu
-HidanKakuzuLayout.Zones = {
-	HidanKakuzu_Z1 = makeChamber(1, "Cámara 1 – Sendero del Bosque Sombrío", "Combat", 84, 0, 156, "HK1_ForestEntry", nil, 28, "Combat", true),
-	HidanKakuzu_C1 = makeCorridor(1, "Pasaje – Umbral de Torii", 17, 156, 208),
-
-	HidanKakuzu_Z2 = makeChamber(2, "Cámara 2 – Santuario de Jashin", "Combat", 88, 208, 368, "HK2_RitualClearing", 28, 28, "Combat"),
-	HidanKakuzu_C2 = makeCorridor(2, "Pasaje – Raíces y Niebla", 17, 368, 420),
-
-	HidanKakuzu_Z3 = makeChamber(3, "Cámara 3 – Ruinas del Claro", "Combat", 94, 420, 588, "HK3_StoneRuins", 28, 28, "Combat"),
-	HidanKakuzu_C3 = makeCorridor(3, "Pasaje – Risco de los Inmortales", 17, 588, 640),
-
-	HidanKakuzu_Z4 = makeChamber(4, "Cámara 4 – Umbral de la Lluvia", "Combat", 88, 640, 800, "HK4_ShrineGate", 28, 32, "BossHidanKakuzu"),
-	HidanKakuzu_C4 = makeCorridor(4, "Avenida Maldita", 20, 800, 864),
-
-	HidanKakuzu_Z5 = {
-		Id = "HidanKakuzu_Z5",
-		DisplayName = "Cámara 5 – Claro de Hidan y Kakuzu",
-		ZoneType = "Boss",
-		Shape = "Circle",
-		MinX = -HidanKakuzuLayout.BOSS_ARENA_RADIUS,
-		MaxX = HidanKakuzuLayout.BOSS_ARENA_RADIUS,
-		MinF = 864,
-		MaxF = 864 + HidanKakuzuLayout.BOSS_ARENA_RADIUS * 2, -- 1196
-		CenterX = 0,
-		CenterF = 864 + HidanKakuzuLayout.BOSS_ARENA_RADIUS, -- 1030
-		Radius = HidanKakuzuLayout.BOSS_ARENA_RADIUS,
-		EntryWidth = 32,
-		ExitWidth = nil,
-		ChamberNumber = 5,
-		VisualPreset = "HK5_HidanKakuzuBoss",
+HidanKakuzuLayout.Templates = {
+	Combat_SenderoSombrio = {
+		Id = "Combat_SenderoSombrio", DisplayName = "Sendero Sombrío de Pinos", ShortName = "Sendero",
+		Category = "Combat", Shape = "Rect",
+		MinX = -68, MaxX = 68, MinF = 0, MaxF = 128, CenterX = 0, CenterF = 64, EntryF = 16, EntryWidth = 28,
+		VisualPreset = "Combat_SenderoSombrio", LightingPreset = "ForestDusk",
+		DoorBays = Core.ThreeSideDoorBays(68, 128, 64, 64, 22),
+		EnemySpawns = Core.RectEnemySpawns(68, 16, 128, 16, 16, 5),
+	},
+	Combat_SantuarioJashin = {
+		Id = "Combat_SantuarioJashin", DisplayName = "Santuario del Ritual de Jashin", ShortName = "Santuario",
+		Category = "Combat", Shape = "Rect",
+		MinX = -72, MaxX = 72, MinF = 0, MaxF = 132, CenterX = 0, CenterF = 66, EntryF = 16, EntryWidth = 28,
+		VisualPreset = "Combat_SantuarioJashin", LightingPreset = "BloodMoonFog",
+		DoorBays = Core.ThreeSideDoorBays(72, 132, 66, 66, 22),
+		EnemySpawns = Core.RectEnemySpawns(72, 16, 132, 16, 16, 6),
+	},
+	Combat_RuinasClaro = {
+		Id = "Combat_RuinasClaro", DisplayName = "Ruinas Musgosas del Claro", ShortName = "Ruinas",
+		Category = "Combat", Shape = "Rect",
+		MinX = -70, MaxX = 70, MinF = 0, MaxF = 124, CenterX = 0, CenterF = 62, EntryF = 16, EntryWidth = 28,
+		VisualPreset = "Combat_RuinasClaro", LightingPreset = "ForestMist",
+		DoorBays = Core.ThreeSideDoorBays(70, 124, 62, 62, 22),
+		EnemySpawns = Core.RectEnemySpawns(70, 16, 124, 16, 16, 5),
+	},
+	Combat_UmbralTorii = {
+		Id = "Combat_UmbralTorii", DisplayName = "Umbral de los Torii Carmesí", ShortName = "Torii",
+		Category = "Combat", Shape = "Rect",
+		MinX = -66, MaxX = 66, MinF = 0, MaxF = 138, CenterX = 0, CenterF = 69, EntryF = 16, EntryWidth = 26,
+		VisualPreset = "Combat_UmbralTorii", LightingPreset = "ForestDusk",
+		DoorBays = Core.ThreeSideDoorBays(66, 138, 69, 69, 22),
+		EnemySpawns = Core.RectEnemySpawns(66, 16, 138, 16, 16, 6),
+	},
+	Combat_BosqueHilos = {
+		Id = "Combat_BosqueHilos", DisplayName = "Bosque de los Hilos Negros", ShortName = "Hilos",
+		Category = "Combat", Shape = "Rect",
+		MinX = -74, MaxX = 74, MinF = 0, MaxF = 130, CenterX = 0, CenterF = 65, EntryF = 16, EntryWidth = 28,
+		VisualPreset = "Combat_BosqueHilos", LightingPreset = "ForestMist",
+		DoorBays = Core.ThreeSideDoorBays(74, 130, 65, 65, 22),
+		EnemySpawns = Core.RectEnemySpawns(74, 16, 130, 16, 16, 6),
+	},
+	Combat_RiscoInmortales = {
+		Id = "Combat_RiscoInmortales", DisplayName = "Claro de los Inmortales", ShortName = "Claro",
+		Category = "Combat", Shape = "Circle",
+		MinX = -64, MaxX = 64, MinF = 0, MaxF = 128, CenterX = 0, CenterF = 64, Radius = 64, EntryF = 18, EntryWidth = 26,
+		VisualPreset = "Combat_RiscoInmortales", LightingPreset = "BloodMoonFog",
+		DoorBays = {
+			{ Index = 1, X = -63, F = 64, YawDeg = 90, Width = 22, Side = "Left" },
+			{ Index = 2, X = 0, F = 127, YawDeg = 0, Width = 22, Side = "Front" },
+			{ Index = 3, X = 63, F = 64, YawDeg = -90, Width = 22, Side = "Right" },
+		},
+		EnemySpawns = Core.CircleEnemySpawns(64, 64, 18, 18, 6),
+	},
+	Event_Mercader = {
+		Id = "Event_Mercader", DisplayName = "Puesto del Mercader (Vacío)", ShortName = "Mercader",
+		Category = "Event", EventKind = "Merchant", Shape = "Rect",
+		MinX = -52, MaxX = 52, MinF = 0, MaxF = 92, CenterX = 0, CenterF = 46, EntryF = 14, EntryWidth = 24,
+		VisualPreset = "Event_Mercader", LightingPreset = "ForestMist",
+		DoorBays = Core.ThreeSideDoorBays(52, 92, 46, 46, 20),
+		EnemySpawns = {}, EventSpot = { X = 0, F = 50 }, EventDescription = "Cámara vacía — Mercader",
+	},
+	Event_RefugioAliado = {
+		Id = "Event_RefugioAliado", DisplayName = "Refugio Shinobi (Vacío)", ShortName = "Aliado",
+		Category = "Event", EventKind = "HelperNPC", Shape = "Rect",
+		MinX = -52, MaxX = 52, MinF = 0, MaxF = 92, CenterX = 0, CenterF = 46, EntryF = 14, EntryWidth = 24,
+		VisualPreset = "Event_RefugioAliado", LightingPreset = "ForestDusk",
+		DoorBays = Core.ThreeSideDoorBays(52, 92, 46, 46, 20),
+		EnemySpawns = {}, EventSpot = { X = 0, F = 50 }, EventDescription = "Cámara vacía — Aliado",
+	},
+	Event_SantuarioMaldito = {
+		Id = "Event_SantuarioMaldito", DisplayName = "Altar Silencioso (Vacío)", ShortName = "Santuario",
+		Category = "Event", EventKind = "Shrine", Shape = "Rect",
+		MinX = -54, MaxX = 54, MinF = 0, MaxF = 96, CenterX = 0, CenterF = 48, EntryF = 14, EntryWidth = 24,
+		VisualPreset = "Event_SantuarioMaldito", LightingPreset = "ForestMist",
+		DoorBays = Core.ThreeSideDoorBays(54, 96, 48, 48, 20),
+		EnemySpawns = {}, EventSpot = { X = 0, F = 52 }, EventDescription = "Cámara vacía — Santuario",
+	},
+	Event_ClaroReliquias = {
+		Id = "Event_ClaroReliquias", DisplayName = "Claro de Reliquias (Vacío)", ShortName = "Reliquias",
+		Category = "Event", EventKind = "CustomEvent", Shape = "Rect",
+		MinX = -52, MaxX = 52, MinF = 0, MaxF = 92, CenterX = 0, CenterF = 46, EntryF = 14, EntryWidth = 24,
+		VisualPreset = "Event_ClaroReliquias", LightingPreset = "ForestDusk",
+		DoorBays = Core.ThreeSideDoorBays(52, 92, 46, 46, 20),
+		EnemySpawns = {}, EventSpot = { X = 0, F = 50 }, EventDescription = "Cámara vacía — Reliquias",
+	},
+	Boss_HidanKakuzuClaro = {
+		Id = "Boss_HidanKakuzuClaro", DisplayName = "Claro del Ritual de Jashin (Hidan y Kakuzu)", ShortName = "Ritual",
+		Category = "Boss", Shape = "Circle",
+		MinX = -126, MaxX = 126, MinF = 10, MaxF = 262, CenterX = 0, CenterF = 136, Radius = 126, EntryF = 30, EntryWidth = 30,
+		VisualPreset = "Boss_HidanKakuzuClaro", LightingPreset = "BossRainDusk",
+		DoorBays = {}, EnemySpawns = Core.CircleEnemySpawns(136, 126, 30, 26, 6),
 	},
 } :: { [string]: ZoneDef }
 
-HidanKakuzuLayout.BOSS_SPAWN_LOCAL = { X = 0, F = 1038 }
-HidanKakuzuLayout.EXIT_PORTAL_LOCAL = { X = 0, F = 1166 }
+HidanKakuzuLayout.Zones = HidanKakuzuLayout.Templates
+HidanKakuzuLayout.BOSS_SPAWN_LOCAL = { X = 0, F = 136 }
+HidanKakuzuLayout.EXIT_PORTAL_LOCAL = { X = 0, F = 226 }
 
-export type ZoneLightingProfile = {
-	ClockTime: number,
-	Brightness: number,
-	Ambient: Color3,
-	OutdoorAmbient: Color3,
-	FogColor: Color3,
-	AtmosphereDensity: number,
-	AtmosphereHaze: number,
-	CloudCover: number,
-}
-
-local LIGHTING_PRESETS: { [string]: ZoneLightingProfile } = {
-	ForestMisty = {
-		ClockTime = 17.6,
-		Brightness = 1.65,
-		Ambient = Color3.fromRGB(76, 92, 92),
-		OutdoorAmbient = Color3.fromRGB(102, 120, 118),
-		FogColor = Color3.fromRGB(74, 102, 108),
-		AtmosphereDensity = 0.42,
-		AtmosphereHaze = 2.4,
-		CloudCover = 0.78,
+HidanKakuzuLayout.LightingPresets = {
+	ForestDusk = {
+		ClockTime = 17.5, Brightness = 1.75, Ambient = Color3.fromRGB(78, 92, 92), OutdoorAmbient = Color3.fromRGB(108, 124, 122),
+		FogColor = Color3.fromRGB(132, 152, 154), AtmosphereDensity = 0.34, AtmosphereHaze = 2.0, CloudCover = 0.64,
 	},
-	ForestDeep = {
-		ClockTime = 18.0,
-		Brightness = 1.50,
-		Ambient = Color3.fromRGB(68, 86, 90),
-		OutdoorAmbient = Color3.fromRGB(92, 112, 116),
-		FogColor = Color3.fromRGB(62, 92, 102),
-		AtmosphereDensity = 0.46,
-		AtmosphereHaze = 2.7,
-		CloudCover = 0.84,
+	ForestMist = {
+		ClockTime = 16.4, Brightness = 1.85, Ambient = Color3.fromRGB(88, 104, 104), OutdoorAmbient = Color3.fromRGB(120, 138, 136),
+		FogColor = Color3.fromRGB(152, 174, 174), AtmosphereDensity = 0.38, AtmosphereHaze = 2.3, CloudCover = 0.72,
 	},
-	ForestBoss = {
-		ClockTime = 17.8,
-		Brightness = 1.58,
-		Ambient = Color3.fromRGB(72, 90, 96),
-		OutdoorAmbient = Color3.fromRGB(98, 118, 124),
-		FogColor = Color3.fromRGB(68, 98, 108),
-		AtmosphereDensity = 0.44,
-		AtmosphereHaze = 2.5,
-		CloudCover = 0.82,
+	BloodMoonFog = {
+		ClockTime = 18.2, Brightness = 1.55, Ambient = Color3.fromRGB(86, 74, 78), OutdoorAmbient = Color3.fromRGB(118, 98, 102),
+		FogColor = Color3.fromRGB(142, 118, 122), AtmosphereDensity = 0.36, AtmosphereHaze = 2.2, CloudCover = 0.68,
 	},
-}
-
-HidanKakuzuLayout.ZoneLightingProfiles = {
-	HidanKakuzu_Z1 = LIGHTING_PRESETS.ForestMisty,
-	HidanKakuzu_Z2 = LIGHTING_PRESETS.ForestDeep,
-	HidanKakuzu_Z3 = LIGHTING_PRESETS.ForestMisty,
-	HidanKakuzu_Z4 = LIGHTING_PRESETS.ForestDeep,
-	HidanKakuzu_Z5 = LIGHTING_PRESETS.ForestBoss,
+	BossRainDusk = {
+		ClockTime = 18.4, Brightness = 1.60, Ambient = Color3.fromRGB(84, 88, 96), OutdoorAmbient = Color3.fromRGB(112, 118, 128),
+		FogColor = Color3.fromRGB(126, 138, 154), AtmosphereDensity = 0.37, AtmosphereHaze = 2.4, CloudCover = 0.78,
+	},
 } :: { [string]: ZoneLightingProfile }
 
+HidanKakuzuLayout.ZoneLightingProfiles = HidanKakuzuLayout.LightingPresets
 HidanKakuzuLayout.TerrainBounds = {
-	MinX = -420,
-	MaxX = 420,
-	MinY = -28,
-	MaxY = 120,
-	MinF = -180,
-	MaxF = 1400,
+	MinX = -340, MaxX = 340, MinY = -28, MaxY = 96, MinF = -180, MaxF = 400,
 }
+
+function HidanKakuzuLayout.GetActiveDoorBayIndices(doorCount: number, rng: Random?): { number }
+	return Core.GetActiveDoorBayIndices(doorCount, rng)
+end
+
+function HidanKakuzuLayout.RollDoorCount(stepNumber: number, rng: Random?): number
+	return Core.RollDoorCount(stepNumber, HidanKakuzuLayout.TOTAL_ANTECHAMBERS, rng)
+end
+
+function HidanKakuzuLayout.PickTemplateId(category: ChamberCategory, visited: { [string]: boolean }?, rng: Random?, excludeId: string?): string
+	return Core.PickTemplateId(category, HidanKakuzuLayout.CombatTemplateIds, HidanKakuzuLayout.EventTemplateIds, HidanKakuzuLayout.BOSS_TEMPLATE_ID, visited, rng, excludeId)
+end
+
+function HidanKakuzuLayout.PickInitialTemplateId(rng: Random?): string
+	return HidanKakuzuLayout.PickTemplateId("Combat", nil, rng, nil)
+end
 
 function HidanKakuzuLayout.ToWorld(origin: Vector3, x: number, y: number, f: number): Vector3
 	return origin + Vector3.new(x, y, -f)
 end
 
 function HidanKakuzuLayout.ToCFrame(origin: Vector3, x: number, y: number, f: number, yawDeg: number?): CFrame
-	local pos = HidanKakuzuLayout.ToWorld(origin, x, y, f)
+	local cf = CFrame.new(HidanKakuzuLayout.ToWorld(origin, x, y, f))
 	if yawDeg and yawDeg ~= 0 then
-		return CFrame.new(pos) * CFrame.Angles(0, math.rad(yawDeg), 0)
+		return cf * CFrame.Angles(0, math.rad(yawDeg), 0)
 	end
-	return CFrame.new(pos)
+	return cf
 end
 
 return HidanKakuzuLayout

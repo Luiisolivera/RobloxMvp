@@ -160,7 +160,7 @@ local function makeStandardAdapter(config: {
 			return built
 		end,
 
-		Clear = if (config.Id == "Zabuza" or config.Id == "Kimimaro") and stageMod.Clear
+		Clear = if stageMod.Clear
 			then function()
 				stageMod.Clear(orig)
 			end
@@ -333,91 +333,118 @@ NarutoArcRegistry.Stages = {
 		KimimaroStage
 	),
 
-	Gaara = makeStandardAdapter({
-		Id = "Gaara",
-		Order = 3,
-		DisplayName = "Estadio Chunin · Gaara / Shukaku",
-		BossArenaLabel = "Estadio Chunin (Gaara / Shukaku)",
-		BossLabel = "Gaara / Shukaku",
-		BossKind = "Boss",
-		NextStageId = "Deidara",
-		Origin = GaaraLayout.DEFAULT_ORIGIN,
-		StageModule = GaaraStage,
-	}),
+	Gaara = attachNonLinearHooks(
+		makeStandardAdapter({
+			Id = "Gaara",
+			Order = 3,
+			DisplayName = "Estadio Chunin · Gaara / Shukaku",
+			BossArenaLabel = "Estadio Chunin (Gaara / Shukaku)",
+			BossLabel = "Gaara / Shukaku",
+			BossKind = "Boss",
+			NextStageId = "Deidara",
+			Origin = GaaraLayout.DEFAULT_ORIGIN,
+			StageModule = GaaraStage,
+		}),
+		GaaraLayout,
+		GaaraStage
+	),
 
-	Deidara = makeStandardAdapter({
-		Id = "Deidara",
-		Order = 4,
-		DisplayName = "Cañón de Arcilla · Deidara",
-		BossArenaLabel = "Cráter de Deidara",
-		BossLabel = "Deidara",
-		BossKind = "MiniBoss",
-		NextStageId = "HidanKakuzu",
-		Origin = DeidaraLayout.DEFAULT_ORIGIN,
-		StageModule = DeidaraStage,
-	}),
+	Deidara = attachNonLinearHooks(
+		makeStandardAdapter({
+			Id = "Deidara",
+			Order = 4,
+			DisplayName = "Cañón de Arcilla · Deidara",
+			BossArenaLabel = "Cráter de Deidara",
+			BossLabel = "Deidara",
+			BossKind = "MiniBoss",
+			NextStageId = "HidanKakuzu",
+			Origin = DeidaraLayout.DEFAULT_ORIGIN,
+			StageModule = DeidaraStage,
+		}),
+		DeidaraLayout,
+		DeidaraStage
+	),
 
-	HidanKakuzu = makeStandardAdapter({
-		Id = "HidanKakuzu",
-		Order = 5,
-		DisplayName = "Bosque de Jashin · Hidan y Kakuzu",
-		BossArenaLabel = "Claro de Hidan y Kakuzu",
-		BossLabel = "Hidan y Kakuzu",
-		BossKind = "MiniBoss",
-		NextStageId = "Naruto",
-		Origin = HidanKakuzuLayout.DEFAULT_ORIGIN,
-		StageModule = HidanKakuzuStage,
-	}),
+	HidanKakuzu = attachNonLinearHooks(
+		makeStandardAdapter({
+			Id = "HidanKakuzu",
+			Order = 5,
+			DisplayName = "Bosque de Jashin · Hidan y Kakuzu",
+			BossArenaLabel = "Claro de Hidan y Kakuzu",
+			BossLabel = "Hidan y Kakuzu",
+			BossKind = "MiniBoss",
+			NextStageId = "Naruto",
+			Origin = HidanKakuzuLayout.DEFAULT_ORIGIN,
+			StageModule = HidanKakuzuStage,
+		}),
+		HidanKakuzuLayout,
+		HidanKakuzuStage
+	),
 
-	Naruto = makeStandardAdapter({
-		Id = "Naruto",
-		Order = 6,
-		DisplayName = "Aldea de la Lluvia · Pain",
-		BossArenaLabel = "Cráter de Pain",
-		BossLabel = "Pain",
-		BossKind = "Boss",
-		NextStageId = "Kabuto",
-		Origin = NarutoLayout.DEFAULT_ORIGIN,
-		StageModule = NarutoStage,
-		UsesZoneIdForBossSpawn = true,
-		UseBlenderLandmarks = true,
-	}),
+	Naruto = attachNonLinearHooks(
+		makeStandardAdapter({
+			Id = "Naruto",
+			Order = 6,
+			DisplayName = "Konoha Asediada · Pain",
+			BossArenaLabel = "Cráter de Pain",
+			BossLabel = "Pain",
+			BossKind = "Boss",
+			NextStageId = "Kabuto",
+			Origin = NarutoLayout.DEFAULT_ORIGIN,
+			StageModule = NarutoStage,
+			UsesZoneIdForBossSpawn = true,
+		}),
+		NarutoLayout,
+		NarutoStage
+	),
 
-	Kabuto = makeStandardAdapter({
-		Id = "Kabuto",
-		Order = 7,
-		DisplayName = "Cueva del Sabio · Kabuto",
-		BossArenaLabel = "Cueva del Sabio Serpiente (Kabuto)",
-		BossLabel = "Kabuto Yakushi",
-		BossKind = "MiniBoss",
-		NextStageId = "Obito",
-		Origin = KabutoLayout.DEFAULT_ORIGIN,
-		StageModule = KabutoStage,
-	}),
+	Kabuto = attachNonLinearHooks(
+		makeStandardAdapter({
+			Id = "Kabuto",
+			Order = 7,
+			DisplayName = "Cueva del Sabio · Kabuto",
+			BossArenaLabel = "Cueva del Sabio Serpiente (Kabuto)",
+			BossLabel = "Kabuto Yakushi",
+			BossKind = "MiniBoss",
+			NextStageId = "Obito",
+			Origin = KabutoLayout.DEFAULT_ORIGIN,
+			StageModule = KabutoStage,
+		}),
+		KabutoLayout,
+		KabutoStage
+	),
 
-	Obito = makeStandardAdapter({
-		Id = "Obito",
-		Order = 8,
-		DisplayName = "Dimensión Kamui · Obito",
-		BossArenaLabel = "Núcleo de Kamui (Obito)",
-		BossLabel = "Obito Uchiha",
-		BossKind = "MiniBoss",
-		NextStageId = "Madara",
-		Origin = ObitoLayout.DEFAULT_ORIGIN,
-		StageModule = ObitoStage,
-	}),
+	Obito = attachNonLinearHooks(
+		makeStandardAdapter({
+			Id = "Obito",
+			Order = 8,
+			DisplayName = "Dimensión Kamui · Obito",
+			BossArenaLabel = "Núcleo de Kamui (Obito)",
+			BossLabel = "Obito Uchiha",
+			BossKind = "MiniBoss",
+			NextStageId = "Madara",
+			Origin = ObitoLayout.DEFAULT_ORIGIN,
+			StageModule = ObitoStage,
+		}),
+		ObitoLayout,
+		ObitoStage
+	),
 
-	Madara = makeStandardAdapter({
-		Id = "Madara",
-		Order = 9,
-		DisplayName = "Campo de Guerra · Madara",
-		BossArenaLabel = "Cráter de la Luna Carmesí (Madara)",
-		BossLabel = "Madara Uchiha",
-		BossKind = "Boss",
-		NextStageId = nil,
-		Origin = MadaraLayout.DEFAULT_ORIGIN,
-		StageModule = MadaraStage,
-	}),
+	Madara = attachNonLinearHooks(
+		makeStandardAdapter({
+			Id = "Madara",
+			Order = 9,
+			DisplayName = "Campo de Guerra · Madara",
+			BossArenaLabel = "Cráter de la Luna Carmesí (Madara)",
+			BossLabel = "Madara Uchiha",
+			BossKind = "Boss",
+			NextStageId = nil,
+			Origin = MadaraLayout.DEFAULT_ORIGIN,
+			StageModule = MadaraStage,
+		}),
+		MadaraLayout,
+		MadaraStage
+	),
 } :: { [string]: ArcStageDef }
 
 local bossDefeatedCallbacks: { (stageId: string) -> () } = {}

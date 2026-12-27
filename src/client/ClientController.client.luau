@@ -22,7 +22,9 @@ local InputController = require(Controllers:WaitForChild("InputController"))
 local UIController = require(Controllers:WaitForChild("UIController"))
 local VFXController = require(Controllers:WaitForChild("VFXController"))
 local PlayerMovement = require(Controllers:WaitForChild("PlayerMovement"))
+local MapAmbientController = require(Controllers:WaitForChild("MapAmbientController"))
 PlayerMovement.Start(player)
+MapAmbientController.Start()
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local castAbilityRemote = remotes:WaitForChild("CastAbility") :: RemoteEvent

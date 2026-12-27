@@ -36,7 +36,6 @@ local stage = KimimaroStage.Build({
 	Origin = origin,
 	ApplyLighting = true,
 	CreateSpawnLocation = true,
-	UseHunyuanMeshes = true,
 	InitialTemplateId = initialId,
 })
 

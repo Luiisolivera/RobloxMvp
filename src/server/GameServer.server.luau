@@ -2037,8 +2037,14 @@ handleStageExitPortal = function(player: Player, sourceStageId: string)
 	local nextDef, nextStageModel = ensureArcStage(nextStageId)
 	narutoArcState.StageId = nextStageId
 	narutoArcState.VisitedTemplates = {}
-	narutoArcState.CurrentTemplateId = ""
 	narutoArcState.CurrentDoorOffers = {}
+	if nextDef.IsNonLinear and nextDef.GetActiveTemplateId then
+		local curId = nextDef.GetActiveTemplateId(nextStageModel)
+		narutoArcState.CurrentTemplateId = curId
+		narutoArcState.VisitedTemplates[curId] = true
+	else
+		narutoArcState.CurrentTemplateId = ""
+	end
 	nextDef.ApplyLighting()
 	nextDef.SetExitPortalActive(nextStageModel, false, true)
 	broadcastState({ BannerMessage = string.format("Avanzando a [%d/%d] %s...", nextDef.Order, NarutoArcRegistry.GetStageCount(), nextDef.DisplayName) })
@@ -2268,14 +2274,20 @@ local function onCharacterAdded(player: Player, char: Model)
 		if not Characters[st.CharacterId] or not Characters[st.CharacterId].KitModule then
 			st.CharacterId = Config.Hero.DefaultCharacterId
 		end
-		local painDef = ensureActiveArcStage()
+		local painDef, painStageModel = ensureActiveArcStage()
+		if painDef.IsNonLinear and painDef.LoadChamber and painDef.BossTemplateId then
+			painDef.LoadChamber(painStageModel, painDef.BossTemplateId, getActiveFinalBossRound())
+			narutoArcState.CurrentTemplateId = painDef.BossTemplateId
+			narutoArcState.VisitedTemplates[painDef.BossTemplateId] = true
+		end
 		painDef.ApplyLighting()
 		HeroRuntime.Start(player, st.CharacterId)
 		HeroRuntime.EnsureMinLevel(player, Config.Hero.MaxLevel)
 		applyPlayerCharacterStats(player, true)
-		teleportPlayer(player, getActiveZoneEntryPos(activeUniverse.FinalBossRound))
+		local bossRound = getActiveFinalBossRound()
+		teleportPlayer(player, getActiveZoneEntryPos(bossRound))
 		if not runState.Active then
-			startRound(activeUniverse.FinalBossRound)
+			startRound(bossRound)
 		else
 			pushState(player)
 		end

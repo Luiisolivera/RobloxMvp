@@ -1,17 +1,15 @@
 --!strict
--- Orquestador principal para construir el escenario de Gaara (Estadio de los Exámenes Chunin).
--- 4 cámaras previas de combate + Cámara 5 GIGANTE (264 studs de diámetro) diseñada para
--- Fase 1 (Gaara) y Fase 2 gigante (Shukaku).
--- Detrás del jefe reposa el portal 3D Hunyuan (01_rift_portal_arch) que se activa al vencerlo.
+-- Orquestador dinámico y NO LINEAL del escenario de Gaara (100% nativo, sin Hunyuan ni estatuas humanoides).
+-- Preserva GetShukakuAnchor() y usa LoadChamber + SafetyFloor + 3 trampas únicas de arena (GaaraHazards).
 
-local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
+local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local GaaraLayout = require(script.Parent:WaitForChild("GaaraLayout"))
 local GaaraProps = require(script.Parent:WaitForChild("GaaraProps"))
+local GaaraHazards = require(script.Parent:WaitForChild("GaaraHazards"))
 
 local Palette = GaaraLayout.Palette
 
@@ -19,142 +17,33 @@ export type BuildOptions = {
 	Origin: Vector3?,
 	ApplyLighting: boolean?,
 	CreateSpawnLocation: boolean?,
-	UseHunyuanMeshes: boolean?,
+	InitialTemplateId: string?,
 }
+export type CandidateSlot = Core.CandidateSlot
+export type DoorTriggerHandle = Core.DoorTriggerHandle
 
 local GaaraStage = {}
-
-GaaraStage.ROUND_ZONES = GaaraLayout.ChamberOrder
-
-local gateAnimTokens: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
-
-local function makePart(size: Vector3, cframe: CFrame, props: { [string]: any }?): Part
-	local part = Instance.new("Part")
-	part.Anchored = true
-	part.Size = size
-	part.CFrame = cframe
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
-	if props then
-		for key, value in pairs(props) do
-			(part :: any)[key] = value
-		end
-	end
-	return part
-end
-
-local function makeBoundWall(centerWorld: Vector3, size: Vector3, yawDeg: number?, name: string): Part
-	local cf = CFrame.new(centerWorld)
-	if yawDeg and yawDeg ~= 0 then
-		cf = cf * CFrame.Angles(0, math.rad(yawDeg), 0)
-	end
-	return makePart(size, cf, {
-		Name = name,
-		Transparency = 1,
-		CanCollide = true,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	})
-end
-
-local function makeZoneGate(origin: Vector3, x: number, f: number, width: number, zoneId: string, role: string): Part
-	local cf = GaaraLayout.ToCFrame(origin, x, GaaraLayout.GROUND_Y + 12, f, 0)
-	local gate = makePart(Vector3.new(width, 24, 2.2), cf, {
-		Name = "ZoneGate_" .. role,
-		Material = Enum.Material.ForceField,
-		Color = Palette.SealSealed,
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	})
-	gate:SetAttribute("ZoneId", zoneId)
-	gate:SetAttribute("GateRole", role)
-	CollectionService:AddTag(gate, "GaaraZoneGate")
-	return gate
-end
-
-local function makeExitTrigger(origin: Vector3, z: GaaraLayout.ZoneDef): Part
-	local nextChamber = (z.ChamberNumber or 1) + 1
-	local trigger = makePart(
-		Vector3.new((z.ExitWidth or 26) - 1, 16, 7),
-		GaaraLayout.ToCFrame(origin, 0, GaaraLayout.GROUND_Y + 8, z.MaxF + 4.5, 0),
-		{
-			Name = "GateExitTrigger",
-			Transparency = 1,
-			CanCollide = false,
-			CanQuery = false,
-			CanTouch = true,
-			CastShadow = false,
-		}
-	)
-	trigger:SetAttribute("ZoneId", z.Id)
-	trigger:SetAttribute("NextChamberNumber", nextChamber)
-	CollectionService:AddTag(trigger, "GaaraGateTrigger")
-	return trigger
-end
-
-local function makeMarker(origin: Vector3, name: string, x: number, y: number, f: number, zoneId: string, tagName: string?): Part
-	local marker = makePart(Vector3.new(2, 0.5, 2), GaaraLayout.ToCFrame(origin, x, y + 0.25, f, 0), {
-		Name = name,
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	})
-	marker:SetAttribute("ZoneId", zoneId)
-	if tagName then
-		CollectionService:AddTag(marker, tagName)
-	end
-	return marker
-end
-
-local function fillTerrainBlock(origin: Vector3, xMin: number, xMax: number, yMin: number, yMax: number, fMin: number, fMax: number, mat: Enum.Material)
-	local cx = (xMin + xMax) * 0.5
-	local cy = (yMin + yMax) * 0.5
-	local cf = (fMin + fMax) * 0.5
-	local size = Vector3.new(math.abs(xMax - xMin), math.abs(yMax - yMin), math.abs(fMax - fMin))
-	workspace.Terrain:FillBlock(CFrame.new(GaaraLayout.ToWorld(origin, cx, cy, cf)), size, mat)
-end
+GaaraStage.ROUND_ZONES = GaaraLayout.RoundZones
+GaaraStage.TOTAL_ANTECHAMBERS = GaaraLayout.TOTAL_ANTECHAMBERS
+GaaraStage.TOTAL_CHAMBERS = GaaraLayout.TOTAL_CHAMBERS
 
 function GaaraStage.Clear(origin: Vector3?)
-	local orig = origin or GaaraLayout.DEFAULT_ORIGIN
-	local existing = workspace:FindFirstChild("GaaraStage")
-	if existing then
-		existing:Destroy()
-	end
-
-	for _, effectName in ipairs({ "GaaraColorCorrection", "GaaraBloom", "GaaraSunRays" }) do
-		local eff = Lighting:FindFirstChild(effectName)
-		if eff then
-			eff:Destroy()
-		end
-	end
-
-	local existingClouds = workspace.Terrain:FindFirstChild("GaaraClouds")
-	if existingClouds then
-		existingClouds:Destroy()
-	end
-
-	local tb = GaaraLayout.TerrainBounds
-	local chunkSize = 360
-	for fStart = tb.MinF, tb.MaxF, chunkSize do
-		local fEnd = math.min(tb.MaxF, fStart + chunkSize)
-		fillTerrainBlock(orig, tb.MinX, tb.MaxX, tb.MinY, tb.MaxY, fStart, fEnd, Enum.Material.Air)
-		task.wait()
-	end
+	Core.ClearStageBase(
+		"GaaraStage",
+		{ "GaaraColorCorrection", "GaaraBloom", "GaaraSunRays" },
+		"GaaraClouds",
+		GaaraLayout.TerrainBounds,
+		origin or GaaraLayout.DEFAULT_ORIGIN,
+		GaaraLayout.ToWorld,
+		GaaraHazards.StopAll
+	)
 end
 
--- Atardecer dorado cálido del desierto (GAARA1–3.jpg)
 function GaaraStage.ApplyLighting()
 	pcall(function()
 		(Lighting :: any).LightingStyle = Enum.LightingStyle.Soft
 	end)
-
-	Lighting.ClockTime = 16.9
+	Lighting.ClockTime = 16.8
 	Lighting.GeographicLatitude = 24
 	Lighting.Brightness = 2.65
 	Lighting.Ambient = Color3.fromRGB(138, 112, 82)
@@ -168,12 +57,12 @@ function GaaraStage.ApplyLighting()
 		atmosphere = Instance.new("Atmosphere")
 		atmosphere.Parent = Lighting
 	end
-	atmosphere.Density = 0.32
+	atmosphere.Density = 0.30
 	atmosphere.Offset = 0.16
 	atmosphere.Color = Color3.fromRGB(242, 204, 144)
 	atmosphere.Decay = Color3.fromRGB(206, 152, 94)
-	atmosphere.Glare = 0.38
-	atmosphere.Haze = 2.0
+	atmosphere.Glare = 0.34
+	atmosphere.Haze = 1.9
 
 	local cc = Lighting:FindFirstChild("GaaraColorCorrection") :: ColorCorrectionEffect?
 	if not cc then
@@ -191,9 +80,9 @@ function GaaraStage.ApplyLighting()
 		bloom.Name = "GaaraBloom"
 		bloom.Parent = Lighting
 	end
-	bloom.Intensity = 0.55
-	bloom.Size = 24
-	bloom.Threshold = 1.35
+	bloom.Intensity = 0.45
+	bloom.Size = 22
+	bloom.Threshold = 1.38
 
 	local clouds = workspace.Terrain:FindFirstChild("GaaraClouds") :: Clouds?
 	if not clouds then
@@ -201,13 +90,15 @@ function GaaraStage.ApplyLighting()
 		clouds.Name = "GaaraClouds"
 	end
 	clouds.Cover = 0.36
-	clouds.Density = 0.30
+	clouds.Density = 0.28
 	clouds.Color = Color3.fromRGB(255, 228, 180)
 	clouds.Parent = workspace.Terrain
 end
 
-function GaaraStage.ApplyZoneLighting(zoneId: string)
-	local profile = GaaraLayout.ZoneLightingProfiles[zoneId]
+function GaaraStage.ApplyZoneLighting(templateIdOrPreset: string)
+	local z = GaaraLayout.Templates[templateIdOrPreset]
+	local presetKey = if z then z.LightingPreset else templateIdOrPreset
+	local profile = GaaraLayout.LightingPresets[presetKey] or GaaraLayout.LightingPresets.DesertAfternoon
 	if not profile then
 		return
 	end
@@ -215,168 +106,130 @@ function GaaraStage.ApplyZoneLighting(zoneId: string)
 	Lighting.Brightness = profile.Brightness
 	Lighting.Ambient = profile.Ambient
 	Lighting.OutdoorAmbient = profile.OutdoorAmbient
-
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
 		atmosphere.Density = profile.AtmosphereDensity
 		atmosphere.Color = profile.FogColor
 		atmosphere.Haze = profile.AtmosphereHaze
 	end
-
 	local clouds = workspace.Terrain:FindFirstChild("GaaraClouds")
 	if clouds and clouds:IsA("Clouds") then
 		clouds.Cover = profile.CloudCover
 	end
 end
 
--- Desierto dorado continuo y dunas/acantilados exteriores rodeando el estadio gigante de Shukaku
 function GaaraStage.BuildTerrain(origin: Vector3?)
 	local orig = origin or GaaraLayout.DEFAULT_ORIGIN
 	local terrain = workspace.Terrain
-
 	terrain:SetMaterialColor(Enum.Material.Sand, Palette.SandGolden)
 	terrain:SetMaterialColor(Enum.Material.Sandstone, Palette.SandstoneMid)
 	terrain:SetMaterialColor(Enum.Material.Rock, Palette.SandstoneDark)
 
 	local chunk = 360
-	for fStart = -200, 1560, chunk do
-		local fEnd = math.min(1560, fStart + chunk)
-		fillTerrainBlock(orig, -460, 460, -20, 0, fStart, fEnd, Enum.Material.Sand)
+	for fStart = -160, 420, chunk do
+		local fEnd = math.min(420, fStart + chunk)
+		Core.FillTerrainBlock(orig, -340, 340, -20, 0, fStart, fEnd, Enum.Material.Sand, GaaraLayout.ToWorld)
 		task.wait()
 	end
-
-	-- Acantilados/mesetas de arenisca lejanas flanqueando el estadio ampliado
-	fillTerrainBlock(orig, -460, -295, 0, 46, 860, 1440, Enum.Material.Sandstone)
-	fillTerrainBlock(orig, 295, 460, 0, 46, 860, 1440, Enum.Material.Sandstone)
-	fillTerrainBlock(orig, -340, 340, 0, 34, 1380, 1540, Enum.Material.Sand)
+	Core.FillTerrainBlock(orig, -340, -210, 0, 36, -120, 400, Enum.Material.Sandstone, GaaraLayout.ToWorld)
+	Core.FillTerrainBlock(orig, 210, 340, 0, 36, -120, 400, Enum.Material.Sandstone, GaaraLayout.ToWorld)
 	task.wait()
 end
 
-local function buildZoneBounds(orig: Vector3, z: GaaraLayout.ZoneDef, boundsFolder: Folder)
+local function buildDesertBackdrop(orig: Vector3): Folder
+	local folder = Instance.new("Folder")
+	folder.Name = "DesertBackdrop"
 	local groundY = GaaraLayout.GROUND_Y
-	local wallH = 72
-	local wallY = groundY + 34
-	local thick = 5
+	GaaraProps.GiantSandWave(GaaraLayout.ToCFrame(orig, 0, groundY + 12, 372, 0), 1.65).Parent = folder
+	for _, side in ipairs({ -1, 1 }) do
+		GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, side * 195, groundY, 210, 0), 58, side == 1).Parent = folder
+		GaaraProps.DesertSandstoneArchway(GaaraLayout.ToCFrame(orig, side * 165, groundY, 285, side * -28), 32, 38).Parent = folder
+	end
+	return folder
+end
 
-	if z.Shape == "Circle" and z.Radius then
-		local r = z.Radius + thick * 0.5
-		local segs = 32
-		local stepAng = (math.pi * 2) / segs
-		local segWidth = 2 * r * math.tan(stepAng * 0.5) + 2.0
-		local entryHalf = (z.EntryWidth or 30) * 0.5
+local function addRectFraming(orig: Vector3, z: GaaraLayout.ZoneDef, structuresFolder: Folder)
+	local groundY = GaaraLayout.GROUND_Y
+	local leftBays: { Core.DoorBayDef } = {}
+	local frontBays: { Core.DoorBayDef } = {}
+	local rightBays: { Core.DoorBayDef } = {}
+	for _, bay in ipairs(z.DoorBays) do
+		local s = Core.GetBaySide(bay)
+		if s == "Left" then table.insert(leftBays, bay)
+		elseif s == "Right" then table.insert(rightBays, bay)
+		else table.insert(frontBays, bay) end
+	end
 
-		for i = 1, segs do
-			local ang = (i - 0.5) * stepAng
-			local lx = math.sin(ang) * r
-			local lf = z.CenterF - math.cos(ang) * r
-			if not (lf < z.CenterF and math.abs(lx) < entryHalf) then
-				local worldPos = GaaraLayout.ToWorld(orig, lx, wallY, lf)
-				makeBoundWall(worldPos, Vector3.new(segWidth, wallH, thick), math.deg(ang), "CircleBound_" .. tostring(i)).Parent = boundsFolder
+	local function sideAlongF(xPos: number, bays: { Core.DoorBayDef }, bleacherYaw: number)
+		local sorted = table.clone(bays)
+		table.sort(sorted, function(a, b) return a.F < b.F end)
+		local cursor = z.MinF + 1
+		for _, bay in ipairs(sorted) do
+			local gap = (bay.F - bay.Width * 0.5 - 1.5) - cursor
+			if gap > 6 then
+				local mid = cursor + gap * 0.5
+				if z.Category == "Combat" then
+					GaaraProps.ColiseumBleacherSegment(GaaraLayout.ToCFrame(orig, xPos, groundY, mid, bleacherYaw), gap, gap >= 32).Parent = structuresFolder
+				else
+					GaaraProps.DesertWallRailing(GaaraLayout.ToCFrame(orig, xPos, groundY, mid, 0), gap).Parent = structuresFolder
+				end
+			end
+			cursor = bay.F + bay.Width * 0.5 + 1.5
+		end
+		local tail = (z.MaxF - 1) - cursor
+		if tail > 6 then
+			local mid = cursor + tail * 0.5
+			if z.Category == "Combat" then
+				GaaraProps.ColiseumBleacherSegment(GaaraLayout.ToCFrame(orig, xPos, groundY, mid, bleacherYaw), tail, tail >= 32).Parent = structuresFolder
+			else
+				GaaraProps.DesertWallRailing(GaaraLayout.ToCFrame(orig, xPos, groundY, mid, 0), tail).Parent = structuresFolder
 			end
 		end
+	end
 
-		for _, side in ipairs({ -1, 1 }) do
-			makeBoundWall(
-				GaaraLayout.ToWorld(orig, side * 24, wallY, z.CenterF - z.Radius + 1),
-				Vector3.new(18, wallH, thick),
-				0,
-				if side == -1 then "EntryFlankLeft" else "EntryFlankRight"
-			).Parent = boundsFolder
+	GaaraProps.DesertWallRailing(GaaraLayout.ToCFrame(orig, 0, groundY, z.MinF - 1, 90), z.MaxX - z.MinX - 2).Parent = structuresFolder
+	sideAlongF(z.MinX - 2.0, leftBays, -90)
+	sideAlongF(z.MaxX + 2.0, rightBays, 90)
+
+	local sortedF = table.clone(frontBays)
+	table.sort(sortedF, function(a, b) return a.X < b.X end)
+	local cursorX = z.MinX + 2
+	for _, bay in ipairs(sortedF) do
+		local gap = (bay.X - bay.Width * 0.5 - 1.5) - cursorX
+		if gap > 4 then
+			GaaraProps.DesertWallRailing(GaaraLayout.ToCFrame(orig, cursorX + gap * 0.5, groundY, z.MaxF + 1, 90), gap).Parent = structuresFolder
 		end
-
-		makeZoneGate(orig, 0, z.CenterF - (z.Radius - 2), z.EntryWidth or 30, z.Id, "Entry").Parent = boundsFolder
-		return
+		cursorX = bay.X + bay.Width * 0.5 + 1.5
 	end
-
-	if z.ZoneType == "Corridor" then
-		local len = (z.MaxF - z.MinF) + 6
-		local midF = (z.MinF + z.MaxF) * 0.5
-		makeBoundWall(GaaraLayout.ToWorld(orig, z.MinX - thick * 0.5, wallY, midF), Vector3.new(thick, wallH, len), 0, "CorridorLeft").Parent = boundsFolder
-		makeBoundWall(GaaraLayout.ToWorld(orig, z.MaxX + thick * 0.5, wallY, midF), Vector3.new(thick, wallH, len), 0, "CorridorRight").Parent = boundsFolder
-		return
-	end
-
-	local depth = (z.MaxF - z.MinF) + 8
-	local midF = (z.MinF + z.MaxF) * 0.5
-	makeBoundWall(GaaraLayout.ToWorld(orig, z.MinX - thick * 0.5, wallY, midF), Vector3.new(thick, wallH, depth), 0, "LeftBound").Parent = boundsFolder
-	makeBoundWall(GaaraLayout.ToWorld(orig, z.MaxX + thick * 0.5, wallY, midF), Vector3.new(thick, wallH, depth), 0, "RightBound").Parent = boundsFolder
-
-	if z.EntryWidth then
-		local halfOpen = z.EntryWidth * 0.5
-		local segW = (z.MaxX - halfOpen) + thick
-		makeBoundWall(GaaraLayout.ToWorld(orig, -halfOpen - segW * 0.5, wallY, z.MinF - thick * 0.5), Vector3.new(segW, wallH, thick), 0, "BackBoundLeft").Parent = boundsFolder
-		makeBoundWall(GaaraLayout.ToWorld(orig, halfOpen + segW * 0.5, wallY, z.MinF - thick * 0.5), Vector3.new(segW, wallH, thick), 0, "BackBoundRight").Parent = boundsFolder
-		makeZoneGate(orig, 0, z.MinF + 1, z.EntryWidth, z.Id, "Entry").Parent = boundsFolder
-	else
-		local fullW = (z.MaxX - z.MinX) + thick * 2
-		makeBoundWall(GaaraLayout.ToWorld(orig, 0, wallY, z.MinF - thick * 0.5), Vector3.new(fullW, wallH, thick), 0, "BackBoundFull").Parent = boundsFolder
-	end
-
-	if z.ExitWidth then
-		local halfOpen = z.ExitWidth * 0.5
-		local segW = (z.MaxX - halfOpen) + thick
-		makeBoundWall(GaaraLayout.ToWorld(orig, -halfOpen - segW * 0.5, wallY, z.MaxF + thick * 0.5), Vector3.new(segW, wallH, thick), 0, "FrontBoundLeft").Parent = boundsFolder
-		makeBoundWall(GaaraLayout.ToWorld(orig, halfOpen + segW * 0.5, wallY, z.MaxF + thick * 0.5), Vector3.new(segW, wallH, thick), 0, "FrontBoundRight").Parent = boundsFolder
-		makeZoneGate(orig, 0, z.MaxF - 0.5, z.ExitWidth, z.Id, "Exit").Parent = boundsFolder
-		makeExitTrigger(orig, z).Parent = boundsFolder
+	local tailX = (z.MaxX - 2) - cursorX
+	if tailX > 4 then
+		GaaraProps.DesertWallRailing(GaaraLayout.ToCFrame(orig, cursorX + tailX * 0.5, groundY, z.MaxF + 1, 90), tailX).Parent = structuresFolder
 	end
 end
 
-local function buildZoneMarkers(orig: Vector3, z: GaaraLayout.ZoneDef, markersFolder: Folder)
+local function addCircleFraming(orig: Vector3, z: GaaraLayout.ZoneDef, structuresFolder: Folder)
+	local r = (z.Radius or 66) + 1.5
 	local groundY = GaaraLayout.GROUND_Y
-	makeMarker(orig, "ZoneCenter", z.CenterX, groundY, z.CenterF, z.Id, nil).Parent = markersFolder
-
-	if z.ZoneType == "Corridor" then
-		return
-	end
-
-	if z.ChamberNumber == 1 then
-		for i, offX in ipairs({ -6, -2, 2, 6 }) do
-			makeMarker(orig, "PlayerSpawn_" .. tostring(i), offX, groundY, 16, z.Id, "GaaraPlayerSpawn").Parent = markersFolder
+	local segs = if z.Category == "Boss" then 20 else 16
+	local segLen = (2 * math.pi * r) / segs
+	for i = 1, segs do
+		local ang = ((i - 0.5) / segs) * math.pi * 2
+		local lx = math.sin(ang) * r
+		local lf = z.CenterF - math.cos(ang) * r
+		local isBossRear = z.Category == "Boss" and lf > z.CenterF and math.abs(lx) < 38
+		local isBossEntry = z.Category == "Boss" and lf < z.CenterF and math.abs(lx) < 28
+		if not isBossRear and not isBossEntry and not Core.IsNearDoorBay(z.DoorBays, lx, lf) then
+			if z.Category == "Boss" then
+				GaaraProps.ColiseumBleacherSegment(GaaraLayout.ToCFrame(orig, lx, groundY, lf, math.deg(ang)), segLen + 1.6, i % 2 == 0).Parent = structuresFolder
+			else
+				GaaraProps.DesertWallRailing(GaaraLayout.ToCFrame(orig, lx, groundY, lf, math.deg(ang) + 90), math.max(4, segLen - 1.2)).Parent = structuresFolder
+			end
 		end
-	end
-
-	if z.ZoneType == "Boss" then
-		local r = (z.Radius or GaaraLayout.BOSS_ARENA_RADIUS) - 26
-		for i = 1, 6 do
-			local ang = (i - 1) * (math.pi * 2 / 6) + 0.52
-			local sx = z.CenterX + math.cos(ang) * (r * 0.72)
-			local sf = z.CenterF + math.sin(ang) * (r * 0.72)
-			makeMarker(orig, "EnemySpawn_" .. tostring(i), sx, groundY, sf, z.Id, "GaaraEnemySpawn").Parent = markersFolder
-		end
-		local b = GaaraLayout.BOSS_SPAWN_LOCAL
-		makeMarker(orig, "BossSpawn", b.X, groundY + GaaraLayout.BOSS_DAIS_HEIGHT, b.F, z.Id, "GaaraBossSpawn").Parent = markersFolder
-		-- Marcador central amplio reservado para la aparición/transformación de Shukaku (Fase 2)
-		makeMarker(orig, "ShukakuPhase2Anchor", 0, groundY, z.CenterF - 14, z.Id, "ShukakuSpawnAnchor").Parent = markersFolder
-		return
-	end
-
-	local rx = (z.MaxX - z.MinX) * 0.5 - 14
-	local rf = (z.MaxF - z.MinF) * 0.5 - 16
-	for i = 1, 8 do
-		local ang = (i - 1) * (math.pi * 2 / 8)
-		local sx = z.CenterX + math.cos(ang) * rx
-		local sf = z.CenterF + math.sin(ang) * rf
-		makeMarker(orig, "EnemySpawn_" .. tostring(i), sx, groundY, sf, z.Id, "GaaraEnemySpawn").Parent = markersFolder
 	end
 end
 
-local function getExitGateLabel(z: GaaraLayout.ZoneDef): string
-	local nextNum = (z.ChamberNumber or 1) + 1
-	if nextNum >= GaaraLayout.TOTAL_CHAMBERS then
-		return "ESTADIO CHUNIN · GAARA / SHUKAKU"
-	end
-	return string.format("CÁMARA %d · ARENA", nextNum)
-end
-
-local function populateZoneGeometry(
-	orig: Vector3,
-	z: GaaraLayout.ZoneDef,
-	structuresFolder: Folder,
-	propsFolder: Folder,
-	createSpawnLocation: boolean?
-)
-	local rng = Random.new(GaaraLayout.SEED + (z.ChamberNumber or 0) * 41 + #z.Id * 19)
+local function populateZoneGeometry(orig: Vector3, z: GaaraLayout.ZoneDef, structuresFolder: Folder, propsFolder: Folder, createSpawnLocation: boolean?)
+	local rng = Random.new(GaaraLayout.SEED + #z.Id * 37)
 	local groundY = GaaraLayout.GROUND_Y
 	local midF = z.CenterF
 	local width = z.MaxX - z.MinX
@@ -385,212 +238,158 @@ local function populateZoneGeometry(
 
 	if z.Shape == "Rect" then
 		GaaraProps.SandstoneFloorGrid(GaaraLayout.ToCFrame(orig, 0, groundY, midF, 0), width + 2, length + 2).Parent = structuresFolder
+		addRectFraming(orig, z, structuresFolder)
+	else
+		addCircleFraming(orig, z, structuresFolder)
 	end
 
-	-- Pasillos C1–C4
-	if z.ZoneType == "Corridor" then
-		if z.Id == "Gaara_C4" then
-			-- Avenida monumental abriendo hacia el gigantesco Estadio Chunin (GAARA1.jpg)
-			for _, lf in ipairs({ z.MinF + 14, z.MaxF - 14 }) do
-				GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, -z.MaxX - 2, groundY, lf, 0), 42, false).Parent = structuresFolder
-				GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, z.MaxX + 2, groundY, lf, 0), 42, false).Parent = structuresFolder
-				GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, -z.MaxX + 4, groundY, lf, 0)).Parent = propsFolder
-				GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, z.MaxX - 4, groundY, lf, 0)).Parent = propsFolder
-			end
-			GaaraProps.DesertDustVolume(GaaraLayout.ToCFrame(orig, 0, groundY + 10, midF, 0), Vector3.new(44, 14, length + 10), 18).Parent = propsFolder
-		else
+	-- Vida ambiental ligera: 2 haces solares cálidos + 1 emisor de polvo dorado (Rate = 5)
+	if z.Category ~= "Event" then
+		Core.CreateLightShaftBeam(propsFolder, GaaraLayout.ToWorld(orig, -24, groundY + 56, midF - 14), GaaraLayout.ToWorld(orig, -8, groundY + 0.6, midF + 12), 12, 26, Palette.SunbeamColor, 0.85, 0)
+		Core.CreateLightShaftBeam(propsFolder, GaaraLayout.ToWorld(orig, 26, groundY + 56, midF + 18), GaaraLayout.ToWorld(orig, 36, groundY + 0.6, midF + 30), 10, 22, Palette.SunbeamColor, 0.87, 1.7)
+		Core.CreateAmbientEmitter(GaaraLayout.ToCFrame(orig, 0, groundY + 10, midF, 0), Vector3.new(width * 0.72, 12, length * 0.72), Palette.DustColor, Palette.SandWaveCrest, 5, 0.52, 0.8, 2.2, 3.8, 6.2, 0.35).Parent = propsFolder
+	end
+
+	if createSpawnLocation then
+		local spawnLoc = Instance.new("SpawnLocation")
+		spawnLoc.Name = "GaaraSpawn"
+		spawnLoc.Anchored = true
+		spawnLoc.Neutral = true
+		spawnLoc.Size = Vector3.new(10, 1, 10)
+		spawnLoc.CFrame = GaaraLayout.ToCFrame(orig, 0, groundY + 0.6, z.EntryF, 0)
+		spawnLoc.Material = Enum.Material.Sandstone
+		spawnLoc.Color = Palette.SandstoneLight
+		spawnLoc.CanQuery = false
+		spawnLoc.CastShadow = false
+		spawnLoc.Parent = structuresFolder
+	end
+
+	if preset == "Combat_PatioArenisca" then
+		for _, side in ipairs({ -1, 1 }) do
+			GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, side * 46, groundY, 26, 0), 34, false).Parent = propsFolder
+			GaaraProps.SandDrift(GaaraLayout.ToCFrame(orig, side * 48, groundY, 82, 0), 18, 24, 3.6).Parent = propsFolder
+			GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, side * 24, groundY, 24, 0), false).Parent = propsFolder
+			GaaraProps.SunaClayUrnCluster(GaaraLayout.ToCFrame(orig, side * 40, groundY, 44, side * 22), 1.1).Parent = propsFolder
+			GaaraProps.SunaWindPole(GaaraLayout.ToCFrame(orig, side * 52, groundY, 84, 0), 16, side).Parent = propsFolder
+			Core.BuildBannerPole(GaaraLayout.ToCFrame(orig, side * 52, groundY, 56, if side == -1 then 0 else 180), 15, Palette.BronzeDark, Palette.BannerCrimson, Palette.BannerGold, side).Parent = propsFolder
+		end
+		GaaraProps.WindblownSandRibbon(propsFolder, GaaraLayout.ToWorld(orig, -46, groundY + 2.4, 24), GaaraLayout.ToWorld(orig, 46, groundY + 3.2, 72), 0.4)
+	elseif preset == "Combat_GradasColiseo" then
+		for _, side in ipairs({ -1, 1 }) do
+			GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, side * 44, groundY, midF - 30, 0), 38, side == -1).Parent = propsFolder
+			GaaraProps.BrokenStoneArch(GaaraLayout.ToCFrame(orig, side * 42, groundY, midF + 32, side * 22), 14).Parent = propsFolder
+			GaaraProps.SandbagBarricade(GaaraLayout.ToCFrame(orig, side * 32, groundY, midF, side * -16), 9).Parent = propsFolder
+		end
+	elseif preset == "Combat_PlazaDunas" then
+		for _, side in ipairs({ -1, 1 }) do
+			GaaraProps.SandDrift(GaaraLayout.ToCFrame(orig, side * 48, groundY, midF - 20, 0), 28, 34, 5.2).Parent = propsFolder
+			GaaraProps.SunagakureObelisk(GaaraLayout.ToCFrame(orig, side * 54, groundY, midF + 32, side * 18), 0.72, side).Parent = propsFolder
+		end
+	elseif preset == "Combat_ColumnataSol" then
+		for _, lf in ipairs({ 34, 70, 106 }) do
 			for _, side in ipairs({ -1, 1 }) do
-				GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, side * (z.MaxX + 2), groundY, midF, 0), 28, side == 1 and z.Id == "Gaara_C2").Parent = structuresFolder
-				GaaraProps.SandDrift(GaaraLayout.ToCFrame(orig, side * (z.MaxX - 2), groundY, midF, 0), 14, 24, 3.2).Parent = propsFolder
-				local jar = GaaraProps.PropMesh("48_ceramic_jar", GaaraLayout.ToCFrame(orig, side * (z.MaxX - 3.5), groundY, midF - 10, 0), 3.6, nil, true)
-				if jar then jar.Parent = propsFolder end
-			end
-			GaaraProps.DesertDustVolume(GaaraLayout.ToCFrame(orig, 0, groundY + 8, midF, 0), Vector3.new(34, 10, length), 10).Parent = propsFolder
-		end
-		return
-	end
-
-	-- Puerta corrediza en cámaras 1–4
-	if z.ExitWidth then
-		local style: GaaraLayout.GateStyle = z.ExitGateStyle or "Combat"
-		local exitGate = GaaraProps.ChamberSealGate(GaaraLayout.ToCFrame(orig, 0, groundY, z.MaxF, 0), {
-			OpeningWidth = z.ExitWidth,
-			WallLength = width + 6,
-			Style = style,
-			Label = getExitGateLabel(z),
-			SubLabel = "SELLADA — Derrota a los enemigos",
-			Locked = true,
-		})
-		exitGate.Name = "ExitSealGate"
-		exitGate.Parent = structuresFolder
-	end
-
-	-- Gradas y dunas de arena compartidas en los flancos de las cámaras rectangulares
-	if z.Shape == "Rect" then
-		for _, side in ipairs({ -1, 1 }) do
-			GaaraProps.ColiseumBleacherSegment(
-				GaaraLayout.ToCFrame(orig, side * (width * 0.5 + 3), groundY, midF, if side == -1 then -90 else 90),
-				length - 6,
-				preset == "G2_Bleachers" or preset == "G4_ColiseumGate"
-			).Parent = structuresFolder
-			GaaraProps.SandDrift(
-				GaaraLayout.ToCFrame(orig, side * (width * 0.5 - 8), groundY, midF + rng:NextNumber(-14, 14), 0),
-				26,
-				36,
-				4.2
-			).Parent = propsFolder
-		end
-		GaaraProps.DesertDustVolume(GaaraLayout.ToCFrame(orig, 0, groundY + 12, midF, 0), Vector3.new(width - 6, 16, length - 10), 18).Parent = propsFolder
-	end
-
-	if preset == "G1_Courtyard" then
-		if createSpawnLocation then
-			local spawnLoc = Instance.new("SpawnLocation")
-			spawnLoc.Name = "GaaraSpawn"
-			spawnLoc.Anchored = true
-			spawnLoc.Neutral = true
-			spawnLoc.Size = Vector3.new(12, 1, 12)
-			spawnLoc.CFrame = GaaraLayout.ToCFrame(orig, 0, groundY + 0.5, 16, 0)
-			spawnLoc.Material = Enum.Material.Sandstone
-			spawnLoc.Color = Palette.SandstoneLight
-			spawnLoc.Parent = structuresFolder
-		end
-
-		for _, side in ipairs({ -1, 1 }) do
-			GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, side * 62, groundY, 34, 0), 38, false).Parent = propsFolder
-			GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, side * 62, groundY, 122, 0), 36, side == 1).Parent = propsFolder
-			GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, side * 26, groundY, 26, 0)).Parent = propsFolder
-			local rubble = GaaraProps.PropMesh("27_rubble_pile", GaaraLayout.ToCFrame(orig, side * 48, groundY, 80, rng:NextNumber(0, 360)), 5.4, nil, true)
-			if rubble then rubble.Parent = propsFolder end
-		end
-		local crateL = GaaraProps.PropMesh("28_wooden_crate", GaaraLayout.ToCFrame(orig, -38, groundY, 106, 16), 4.6, nil, true)
-		if crateL then crateL.Parent = propsFolder end
-		local jarR = GaaraProps.PropMesh("48_ceramic_jar", GaaraLayout.ToCFrame(orig, 40, groundY, 98, -12), 4.8, nil, true)
-		if jarR then jarR.Parent = propsFolder end
-
-	elseif preset == "G2_Bleachers" then
-		for _, side in ipairs({ -1, 1 }) do
-			GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, side * 64, groundY, midF - 38, 0), 40, side == -1).Parent = propsFolder
-			local arch = GaaraProps.PropMesh("19_stone_arch_broken", GaaraLayout.ToCFrame(orig, side * 62, groundY, midF + 38, side * 20), 17, nil, true)
-			if arch then arch.Parent = propsFolder end
-			local sandbags = GaaraProps.PropMesh("36_sandbag_barricade", GaaraLayout.ToCFrame(orig, side * 38, groundY, midF, side * -18), 4.2, nil, true)
-			if sandbags then sandbags.Parent = propsFolder end
-		end
-
-	elseif preset == "G3_Dunes" then
-		for _, side in ipairs({ -1, 1 }) do
-			GaaraProps.SandDrift(GaaraLayout.ToCFrame(orig, side * 52, groundY, midF - 26, 0), 54, 62, 7.6).Parent = propsFolder
-			local rock = GaaraProps.PropMesh("25_stylized_rock", GaaraLayout.ToCFrame(orig, side * 62, groundY, midF + 36, rng:NextNumber(0, 360)), 7.8, nil, true)
-			if rock then rock.Parent = propsFolder end
-			local slab = GaaraProps.PropMesh("26_rock_slab_tilted", GaaraLayout.ToCFrame(orig, side * 42, groundY, midF - 40, side * 25), 6.2, nil, true)
-			if slab then slab.Parent = propsFolder end
-		end
-		local monolith = GaaraProps.PropMesh("44_broken_runic_monolith", GaaraLayout.ToCFrame(orig, -68, groundY, midF, 18), 20, nil, true)
-		if monolith then monolith.Parent = propsFolder end
-
-	elseif preset == "G4_ColiseumGate" then
-		for _, side in ipairs({ -1, 1 }) do
-			GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, side * 60, groundY, z.MinF + 34, 0), 44, false).Parent = structuresFolder
-			GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, side * 60, groundY, z.MaxF - 34, 0), 46, false).Parent = structuresFolder
-			GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, side * 28, groundY, z.MaxF - 18, 0)).Parent = propsFolder
-			GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, side * 28, groundY, z.MinF + 22, 0)).Parent = propsFolder
-		end
-
-	elseif preset == "G5_GaaraShukakuBoss" then
-		-- Arena CIRCULAR GIGANTE (Radio 210 = 420 studs de diámetro) para Gaara y su 2.ª fase Shukaku
-		local r = z.Radius or GaaraLayout.BOSS_ARENA_RADIUS
-
-		-- Gran disco de arenisca agrietada en el suelo (totalmente despejado al centro para Shukaku!)
-		local arenaFloor = makePart(
-			Vector3.new(0.8, r * 2.02, r * 2.02),
-			GaaraLayout.ToCFrame(orig, 0, groundY - 0.1, midF, 0) * CFrame.Angles(0, 0, math.rad(90)),
-			{
-				Name = "ShukakuArenaFloor",
-				Shape = Enum.PartType.Cylinder,
-				Material = Enum.Material.Sandstone,
-				Color = Palette.SandstoneLight,
-			}
-		)
-		arenaFloor.Parent = structuresFolder
-
-		-- Anillo exterior dorado de arena y gradas monumentales (24 segmentos para curvatura amplia y limpia)
-		local segs = 24
-		for i = 1, segs do
-			local ang = ((i - 0.5) / segs) * math.pi * 2
-			local lx = math.sin(ang) * (r + 2)
-			local lf = midF - math.cos(ang) * (r + 2)
-			local isEntry = (lf < midF and math.abs(lx) < 30)
-			local isPortalRear = (lf > midF and math.abs(lx) < 42)
-			if not isEntry and not isPortalRear then
-				local segLen = (2 * math.pi * (r + 2)) / segs + 3.5
-				GaaraProps.ColiseumBleacherSegment(
-					GaaraLayout.ToCFrame(orig, lx, groundY, lf, math.deg(ang) + 180),
-					segLen,
-					i % 2 == 0
-				).Parent = structuresFolder
-				-- Dunas anchas y suaves abrazando el muro perimetral (GAARA2.jpg)
-				local dx = math.sin(ang) * (r - 20)
-				local df = midF - math.cos(ang) * (r - 20)
-				GaaraProps.SandDrift(GaaraLayout.ToCFrame(orig, dx, groundY, df, math.deg(ang)), 74, 50, 7.2).Parent = propsFolder
+				GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, side * 38, groundY, lf, 0), 32, lf == 70 and side == 1).Parent = propsFolder
 			end
 		end
-
-		-- Pilares monumentales en el borde exterior (enmarcan la vista sin obstruir el combate central de Shukaku)
-		for _, side in ipairs({ -1, 1 }) do
-			GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, side * 80, groundY, midF - r + 38, 0), 58, false).Parent = structuresFolder
-			GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, side * 142, groundY, midF - 30, 0), 54, side == 1).Parent = structuresFolder
-			GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, side * 34, groundY, midF - r + 28, 0)).Parent = propsFolder
-			GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, side * 46, groundY, midF + r - 56, 0)).Parent = propsFolder
+		Core.BuildBannerPole(GaaraLayout.ToCFrame(orig, -34, groundY, 108, 0), 16, Palette.BronzeDark, Palette.BannerCrimson, Palette.BannerGold, 0.5).Parent = propsFolder
+	elseif preset == "Combat_FosoArena" then
+		local r = (z.Radius or 66) - 10
+		for i = 1, 6 do
+			local ang = math.rad(42 + (i - 1) * 56)
+			local px = math.cos(ang) * r
+			local pf = midF + math.sin(ang) * r
+			if not Core.IsNearDoorBay(z.DoorBays, px, pf) then
+				GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, px, groundY, pf, math.deg(ang)), 30, i % 2 == 0).Parent = propsFolder
+			end
 		end
+		for _, side in ipairs({ -1, 1 }) do
+			GaaraProps.SandDrift(GaaraLayout.ToCFrame(orig, side * 38, groundY, midF + 26, 0), 20, 24, 3.8).Parent = propsFolder
+		end
+	elseif preset == "Combat_UmbralTormenta" then
+		for _, side in ipairs({ -1, 1 }) do
+			GaaraProps.SunagakureObelisk(GaaraLayout.ToCFrame(orig, side * 44, groundY, midF - 24, 0), 0.80, side * 1.1).Parent = propsFolder
+			GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, side * 26, groundY, z.MaxF - 22, 0), false).Parent = propsFolder
+			GaaraProps.SandbagBarricade(GaaraLayout.ToCFrame(orig, side * 34, groundY, midF + 26, side * 18), 10).Parent = propsFolder
+		end
+	elseif preset == "Event_Mercader" then
+		Core.BuildSupplyCluster(GaaraLayout.ToCFrame(orig, z.MaxX - 12, groundY, 54, -18), Palette.WoodMid, Palette.WoodLight, Palette.WoodDark).Parent = propsFolder
+		Core.BuildTimberBundle(GaaraLayout.ToCFrame(orig, z.MinX + 12, groundY, 24, 86), Palette.WoodMid, Palette.WoodDark).Parent = propsFolder
+		GaaraProps.DesertCanopyAwning(GaaraLayout.ToCFrame(orig, z.MaxX - 16, groundY, 52, -90), 16, 10).Parent = propsFolder
+		GaaraProps.SunaClayUrnCluster(GaaraLayout.ToCFrame(orig, z.MinX + 12, groundY, 58, 12), 1.15).Parent = propsFolder
+		GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, z.MinX + 10, groundY, 52, 0), true).Parent = propsFolder
+		if z.EventSpot then
+			GaaraProps.EventPlaceholderPad(GaaraLayout.ToCFrame(orig, z.EventSpot.X, groundY, z.EventSpot.F, 0), "Merchant", "CÁMARA VACÍA · MERCADER", "Espacio reservado para tienda / Mercader").Parent = structuresFolder
+		end
+	elseif preset == "Event_RefugioAliado" then
+		GaaraProps.SandbagBarricade(GaaraLayout.ToCFrame(orig, -22, groundY, 44, 24), 9).Parent = propsFolder
+		GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, -16, groundY, 36, 0), true).Parent = propsFolder
+		GaaraProps.SandDrift(GaaraLayout.ToCFrame(orig, 24, groundY, 54, 0), 16, 18, 3.2).Parent = propsFolder
+		if z.EventSpot then
+			GaaraProps.EventPlaceholderPad(GaaraLayout.ToCFrame(orig, z.EventSpot.X, groundY, z.EventSpot.F, 0), "HelperNPC", "CÁMARA VACÍA · ALIADO", "Espacio reservado para personaje que ayude").Parent = structuresFolder
+		end
+	elseif preset == "Event_SantuarioArena" then
+		GaaraProps.SunagakureObelisk(GaaraLayout.ToCFrame(orig, -24, groundY, 62, 18), 0.72, 0).Parent = propsFolder
+		GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, 24, groundY, 62, 0), true).Parent = propsFolder
+		if z.EventSpot then
+			GaaraProps.EventPlaceholderPad(GaaraLayout.ToCFrame(orig, z.EventSpot.X, groundY, z.EventSpot.F, 0), "Shrine", "CÁMARA VACÍA · SANTUARIO", "Espacio reservado para bendición o evento").Parent = structuresFolder
+		end
+	elseif preset == "Event_ClaroReliquias" then
+		Core.BuildSupplyCluster(GaaraLayout.ToCFrame(orig, z.MaxX - 13, groundY, 56, -16), Palette.WoodMid, Palette.WoodLight, Palette.WoodDark).Parent = propsFolder
+		Core.BuildTimberBundle(GaaraLayout.ToCFrame(orig, z.MinX + 13, groundY, 24, 88), Palette.WoodMid, Palette.WoodDark).Parent = propsFolder
+		GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, z.MaxX - 10, groundY, 24, 0), true).Parent = propsFolder
+		if z.EventSpot then
+			GaaraProps.EventPlaceholderPad(GaaraLayout.ToCFrame(orig, z.EventSpot.X, groundY, z.EventSpot.F, 0), "CustomEvent", "CÁMARA VACÍA · EVENTO", "Espacio reservado para futuro evento / NPC").Parent = structuresFolder
+		end
+	elseif preset == "Boss_GaaraEstadio" then
+		local r = z.Radius or 150
+		-- Disco de arenisca amplia (300 Ø despejado para Gaara y Shukaku Fase 2)
+		Core.MakePart(Vector3.new(0.8, r * 2.02, r * 2.02), GaaraLayout.ToCFrame(orig, 0, groundY - 0.14, midF, 0) * CFrame.Angles(0, 0, math.rad(90)), {
+			Name = "ShukakuArenaFloor", Shape = Enum.PartType.Cylinder, Material = Enum.Material.Sandstone, Color = Palette.SandstoneLight,
+			CanCollide = true, CanTouch = false, CanQuery = true, CastShadow = false,
+		}).Parent = structuresFolder
 
-		-- Dos estatuas guardianas colosales flanqueando el portal trasero (GAARA2.jpg)
-		GaaraProps.GuardianStatue(GaaraLayout.ToCFrame(orig, -82, groundY, midF + r - 24, -18), 2.3).Parent = structuresFolder
-		GaaraProps.GuardianStatue(GaaraLayout.ToCFrame(orig, 82, groundY, midF + r - 24, 18), 2.3).Parent = structuresFolder
-
-		-- Plataforma elevada de Gaara (con enorme espacio plano al frente para Shukaku gigante en Fase 2)
 		local b = GaaraLayout.BOSS_SPAWN_LOCAL
-		GaaraProps.BossSandDais(
-			GaaraLayout.ToCFrame(orig, b.X, groundY, b.F, 0),
-			32,
-			GaaraLayout.BOSS_DAIS_HEIGHT
-		).Parent = structuresFolder
+		GaaraProps.BossSandDais(GaaraLayout.ToCFrame(orig, b.X, groundY, b.F, 0), 26, GaaraLayout.BOSS_DAIS_HEIGHT).Parent = structuresFolder
 
-		-- Ola colosal de arena dorada curvándose tras el borde del estadio (GAARA1.jpg)
-		GaaraProps.GiantSandWave(GaaraLayout.ToCFrame(orig, 0, groundY + 14, midF + r + 82, 0), 2.0).Parent = structuresFolder
+		-- Dos obeliscos monumentales de Sunagakure reemplazando GuardianStatue
+		GaaraProps.SunagakureObelisk(GaaraLayout.ToCFrame(orig, -68, groundY, midF + r - 28, -18), 1.45, 0).Parent = structuresFolder
+		GaaraProps.SunagakureObelisk(GaaraLayout.ToCFrame(orig, 68, groundY, midF + r - 28, 18), 1.45, 1.5).Parent = structuresFolder
 
-		-- Portal 3D de Hunyuan (01_rift_portal_arch) DETRÁS de Gaara/Shukaku (GAARA3.jpg)
-		-- Inicia SELLADO/APAGADO hasta vencer a Gaara y Shukaku.
+		for _, side in ipairs({ -1, 1 }) do
+			GaaraProps.TallArenaPillar(GaaraLayout.ToCFrame(orig, side * 62, groundY, midF - r + 34, 0), 48, false).Parent = structuresFolder
+			GaaraProps.SandBrazier(GaaraLayout.ToCFrame(orig, side * 28, groundY, midF - r + 26, 0), true).Parent = propsFolder
+			GaaraProps.SandDrift(GaaraLayout.ToCFrame(orig, side * 108, groundY, midF - 20, 0), 42, 46, 5.8).Parent = propsFolder
+			GaaraProps.SunaWindPole(GaaraLayout.ToCFrame(orig, side * 88, groundY, midF + 56, 0), 20, side * 0.9).Parent = propsFolder
+			GaaraProps.SunaClayUrnCluster(GaaraLayout.ToCFrame(orig, side * 74, groundY, midF - 76, side * 18), 1.25).Parent = propsFolder
+		end
+		GaaraProps.DesertSandstoneArchway(GaaraLayout.ToCFrame(orig, 0, groundY, midF - r + 14, 0), 34, 28).Parent = propsFolder
+		GaaraProps.WindblownSandRibbon(propsFolder, GaaraLayout.ToWorld(orig, -110, groundY + 3.2, midF - 30), GaaraLayout.ToWorld(orig, 110, groundY + 4.0, midF + 28), 0.2)
+
 		local p = GaaraLayout.EXIT_PORTAL_LOCAL
-		local exitPortal = GaaraProps.NextArcExitPortal(
-			GaaraLayout.ToCFrame(orig, p.X, groundY, p.F, 0),
-			{
-				Active = false,
-				ArchHeight = 46,
-				TargetLabel = "CAÑÓN DE ARCILLA · DEIDARA",
-				SubLabel = "SELLADO — Derrota a Gaara y Shukaku",
-			}
-		)
-		exitPortal.Parent = structuresFolder
-
-		-- Niebla/polvo dorado ambiental recorriendo toda la gran arena
-		GaaraProps.DesertDustVolume(GaaraLayout.ToCFrame(orig, 0, groundY + 18, midF, 0), Vector3.new(r * 1.75, 30, r * 1.75), 42).Parent = propsFolder
+		GaaraProps.DeidaraExitPortal(GaaraLayout.ToCFrame(orig, p.X, groundY, p.F, 0), {
+			Active = false, ArchHeight = 38, TargetLabel = "CAÑÓN DE ARCILLA · DEIDARA", SubLabel = "SELLADO — Derrota a Gaara y Shukaku",
+		}).Parent = structuresFolder
 	end
 end
 
-function GaaraStage.BuildZone(stage: Model, zoneId: string, origin: Vector3?, createSpawnLocation: boolean?): Model
-	local orig = origin or GaaraLayout.DEFAULT_ORIGIN
-	local z = GaaraLayout.Zones[zoneId]
-	assert(z ~= nil, "Zona desconocida en GaaraLayout: " .. tostring(zoneId))
+function GaaraStage.PickBranchOffers(roundNum: number, visitedTemplates: { [string]: boolean }?, candidateSlots: { CandidateSlot }?, isBeforeBoss: boolean?, rng: Random?): { GaaraLayout.DoorOffer }
+	return Core.PickBranchOffers(GaaraLayout, roundNum, visitedTemplates, candidateSlots, isBeforeBoss, rng)
+end
 
-	local zoneModel = Instance.new("Model")
-	zoneModel.Name = z.Id
-	zoneModel:SetAttribute("ZoneId", z.Id)
-	zoneModel:SetAttribute("ZoneType", z.ZoneType)
-	zoneModel:SetAttribute("ChamberNumber", z.ChamberNumber or 0)
-	zoneModel:SetAttribute("BoundsCenter", GaaraLayout.ToWorld(orig, z.CenterX, GaaraLayout.GROUND_Y, z.CenterF))
-	zoneModel:SetAttribute("BoundsSize", Vector3.new(z.MaxX - z.MinX, 72, z.MaxF - z.MinF))
-	zoneModel.WorldPivot = GaaraLayout.ToCFrame(orig, z.CenterX, GaaraLayout.GROUND_Y, z.CenterF, 0)
-	zoneModel.Parent = stage
+local function buildChamberModel(orig: Vector3, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
+	local z = GaaraLayout.Templates[templateId]
+	assert(z ~= nil, "Plantilla desconocida en GaaraLayout: " .. tostring(templateId))
+
+	local chamber = Instance.new("Model")
+	chamber.Name = "ActiveChamber"
+	chamber:SetAttribute("TemplateId", z.Id)
+	chamber:SetAttribute("DisplayName", z.DisplayName)
+	chamber:SetAttribute("Category", z.Category)
+	chamber:SetAttribute("EventKind", z.EventKind or "")
+	chamber:SetAttribute("ChamberNumber", roundNum)
+	chamber:SetAttribute("BoundsCenter", GaaraLayout.ToWorld(orig, z.CenterX, GaaraLayout.GROUND_Y, z.CenterF))
+	chamber:SetAttribute("BoundsSize", Vector3.new(z.MaxX - z.MinX, 68, z.MaxF - z.MinF))
+	chamber.WorldPivot = GaaraLayout.ToCFrame(orig, z.CenterX, GaaraLayout.GROUND_Y, z.CenterF, 0)
 
 	local structuresFolder = Instance.new("Folder")
 	structuresFolder.Name = "Structures"
@@ -600,36 +399,114 @@ function GaaraStage.BuildZone(stage: Model, zoneId: string, origin: Vector3?, cr
 	boundsFolder.Name = "Bounds"
 	local markersFolder = Instance.new("Folder")
 	markersFolder.Name = "Markers"
+	local doorsFolder = Instance.new("Folder")
+	doorsFolder.Name = "Doors"
 
 	populateZoneGeometry(orig, z, structuresFolder, propsFolder, createSpawnLocation)
-	buildZoneBounds(orig, z, boundsFolder)
-	buildZoneMarkers(orig, z, markersFolder)
+	Core.BuildSafetyBounds(orig, GaaraLayout.GROUND_Y, z, boundsFolder, GaaraLayout.ToWorld, GaaraLayout.ToCFrame)
+	local shukakuAnchor = GaaraLayout.SHUKAKU_ANCHOR_LOCAL
+	Core.BuildZoneMarkers(orig, GaaraLayout.GROUND_Y, z, markersFolder, GaaraLayout.ToCFrame, "Gaara", GaaraLayout.BOSS_SPAWN_LOCAL, GaaraLayout.BOSS_DAIS_HEIGHT, {
+		Name = "ShukakuPhase2Anchor", X = shukakuAnchor.X, Y = 0, F = shukakuAnchor.F, Tag = "ShukakuSpawnAnchor",
+	})
 
-	structuresFolder.Parent = zoneModel
-	task.wait()
-	propsFolder.Parent = zoneModel
-	task.wait()
-	boundsFolder.Parent = zoneModel
-	markersFolder.Parent = zoneModel
-	task.wait()
+	structuresFolder.Parent = chamber
+	propsFolder.Parent = chamber
+	boundsFolder.Parent = chamber
+	markersFolder.Parent = chamber
+	doorsFolder.Parent = chamber
+	return chamber
+end
 
-	return zoneModel
+function GaaraStage.LoadChamber(stage: Model, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
+	local orig = stage:GetPivot().Position
+	local newChamber = buildChamberModel(orig, templateId, roundNum, createSpawnLocation)
+	local old = stage:FindFirstChild("ActiveChamber")
+	if old then old:Destroy() end
+	Core.SetStageDoorOffers(stage, {})
+
+	newChamber.Parent = stage
+	stage:SetAttribute("ActiveTemplateId", templateId)
+	stage:SetAttribute("ActiveRound", roundNum)
+	GaaraStage.ApplyZoneLighting(templateId)
+
+	local zoneDef = GaaraLayout.Templates[templateId]
+	if zoneDef then
+		GaaraHazards.StartForChamber(stage, newChamber, zoneDef)
+	end
+	return newChamber
+end
+
+function GaaraStage.SetupBranchDoors(stage: Model, doorOffers: { GaaraLayout.DoorOffer }, locked: boolean, instant: boolean?)
+	local chamber = stage:FindFirstChild("ActiveChamber")
+	if not chamber then return end
+	local templateId = chamber:GetAttribute("TemplateId") :: string?
+	local z = if templateId then GaaraLayout.Templates[templateId] else nil
+	if not z or #z.DoorBays == 0 then return end
+
+	local orig = stage:GetPivot().Position
+	local groundY = GaaraLayout.GROUND_Y
+	local doorsFolder = chamber:FindFirstChild("Doors") :: Folder?
+	if not doorsFolder then
+		doorsFolder = Instance.new("Folder")
+		doorsFolder.Name = "Doors"
+		doorsFolder.Parent = chamber
+	end
+	doorsFolder:ClearAllChildren()
+
+	local boundsFolder = chamber:FindFirstChild("Bounds") :: Folder?
+	if boundsFolder then
+		for _, child in ipairs(boundsFolder:GetChildren()) do
+			if string.sub(child.Name, 1, 14) == "ZoneGate_Exit_" then child:Destroy() end
+		end
+	end
+
+	local offerByBay: { [number]: GaaraLayout.DoorOffer } = {}
+	for _, o in ipairs(doorOffers) do offerByBay[o.DoorIndex] = o end
+	Core.SetStageDoorOffers(stage, doorOffers)
+	chamber:SetAttribute("DoorCount", #doorOffers)
+
+	for _, bay in ipairs(z.DoorBays) do
+		local bayCf = GaaraLayout.ToCFrame(orig, bay.X, groundY + (bay.ElevatedY or 0), bay.F, bay.YawDeg)
+		local offer = offerByBay[bay.Index]
+		if offer then
+			local gateStyle: GaaraLayout.GateStyle = if offer.TargetCategory == "Boss" then "BossGaara" elseif offer.TargetCategory == "Event" then "Event" else "Combat"
+			GaaraProps.AbilityDoorGate(bayCf, {
+				DoorIndex = bay.Index, OpeningWidth = bay.Width, Style = gateStyle, UpgradeSlot = offer.Slot,
+				Title = offer.Title, SubTitle = offer.SubTitle, DestinationLabel = offer.TargetDisplayName,
+				AccentColor = offer.AccentColor, Locked = locked,
+			}).Parent = doorsFolder
+			local pathSpan = GaaraProps.ConnectingSandPath(bayCf, bay.Width + 4, 56, offer.AccentColor)
+			pathSpan.Name = "DoorPath_" .. tostring(bay.Index)
+			pathSpan.Parent = doorsFolder
+			if boundsFolder then
+				local blocker = Core.MakePart(Vector3.new(bay.Width + 1, 20, 2.2), bayCf * CFrame.new(0, 10, 0), {
+					Name = "ZoneGate_Exit_" .. tostring(bay.Index), Transparency = 1, CanCollide = locked, CanQuery = false, CanTouch = false, CastShadow = false,
+				})
+				blocker:SetAttribute("DoorIndex", bay.Index)
+				blocker.Parent = boundsFolder
+			end
+		else
+			GaaraProps.ClosedBayWall(bayCf, bay.Width).Parent = doorsFolder
+		end
+	end
+	Core.SetBranchDoorsLocked(stage, locked, if instant ~= nil then instant else true)
+end
+
+function GaaraStage.SetBranchDoorsLocked(stage: Model, locked: boolean, instant: boolean?)
+	Core.SetBranchDoorsLocked(stage, locked, instant)
+end
+
+function GaaraStage.GetDoorTriggers(stage: Model): { DoorTriggerHandle }
+	return Core.GetDoorTriggers(stage)
 end
 
 function GaaraStage.Build(options: BuildOptions?): Model
 	local orig = (options and options.Origin) or GaaraLayout.DEFAULT_ORIGIN
 	local shouldApplyLighting = if options and options.ApplyLighting ~= nil then options.ApplyLighting else true
 	local createSpawnLocation = (options ~= nil and options.CreateSpawnLocation == true)
-	if options and options.UseHunyuanMeshes ~= nil then
-		GaaraLayout.USE_HUNYUAN_MESHES = options.UseHunyuanMeshes
-	else
-		GaaraLayout.USE_HUNYUAN_MESHES = true
-	end
 
 	GaaraStage.Clear(orig)
-	if shouldApplyLighting then
-		GaaraStage.ApplyLighting()
-	end
+	if shouldApplyLighting then GaaraStage.ApplyLighting() end
 	GaaraStage.BuildTerrain(orig)
 
 	local stage = Instance.new("Model")
@@ -637,65 +514,100 @@ function GaaraStage.Build(options: BuildOptions?): Model
 	stage.WorldPivot = CFrame.new(orig)
 	stage.Parent = workspace
 
-	for _, zoneId in ipairs(GaaraLayout.ZoneOrder) do
-		GaaraStage.BuildZone(stage, zoneId, orig, createSpawnLocation)
-	end
+	buildDesertBackdrop(orig).Parent = stage
 
+	local initialId = (options and options.InitialTemplateId) or GaaraLayout.PickInitialTemplateId()
+	if not GaaraLayout.Templates[initialId] then initialId = GaaraLayout.PickInitialTemplateId() end
+	GaaraStage.LoadChamber(stage, initialId, 1, createSpawnLocation)
 	return stage
 end
 
+function GaaraStage.GetActiveTemplateId(stage: Model): string
+	local id = stage:GetAttribute("ActiveTemplateId")
+	return if typeof(id) == "string" and GaaraLayout.Templates[id] then id else GaaraLayout.DEFAULT_START_TEMPLATE_ID
+end
+
+function GaaraStage.GetActiveZoneDef(stage: Model): GaaraLayout.ZoneDef
+	return GaaraLayout.Templates[GaaraStage.GetActiveTemplateId(stage)]
+end
+
+function GaaraStage.IsActiveEventChamber(stage: Model): boolean
+	return GaaraStage.GetActiveZoneDef(stage).Category == "Event"
+end
+
+function GaaraStage.GetActiveEventLabel(stage: Model): string?
+	local z = GaaraStage.GetActiveZoneDef(stage)
+	return if z.Category == "Event" then (z.EventDescription or z.DisplayName) else nil
+end
+
+function GaaraStage.GetActiveEntryPosition(stage: Model): Vector3
+	local orig = stage:GetPivot().Position
+	local z = GaaraStage.GetActiveZoneDef(stage)
+	return GaaraLayout.ToWorld(orig, 0, GaaraLayout.GROUND_Y + 3, z.EntryF)
+end
+
+function GaaraStage.GetActiveZoneBounds(stage: Model, includeExit: boolean?): Types.ActiveZoneInfo
+	local orig = stage:GetPivot().Position
+	local z = GaaraStage.GetActiveZoneDef(stage)
+	local exitPos: Vector3? = nil
+	if includeExit then
+		if z.Category == "Boss" then
+			local p = GaaraLayout.EXIT_PORTAL_LOCAL
+			exitPos = GaaraLayout.ToWorld(orig, p.X, GaaraLayout.GROUND_Y + 5, p.F)
+		elseif #z.DoorBays > 0 then
+			local offers = Core.GetStageDoorOffers(stage)
+			local bay: Core.DoorBayDef? = nil
+			if #offers > 0 then
+				for _, b in ipairs(z.DoorBays) do
+					if b.Index == offers[1].DoorIndex then bay = b; break end
+				end
+			end
+			local chosen = bay or z.DoorBays[2] or z.DoorBays[1]
+			exitPos = (GaaraLayout.ToCFrame(orig, chosen.X, GaaraLayout.GROUND_Y + 4, chosen.F, chosen.YawDeg) * CFrame.new(0, 0, 2)).Position
+		end
+	end
+	return {
+		Id = z.Id, Name = z.DisplayName, Shape = z.Shape,
+		Center = GaaraLayout.ToWorld(orig, z.CenterX, GaaraLayout.GROUND_Y + 3, z.CenterF),
+		Radius = z.Radius, HalfSizeX = (z.MaxX - z.MinX) * 0.5, HalfSizeZ = (z.MaxF - z.MinF) * 0.5,
+		ExitPos = exitPos,
+	}
+end
+
 function GaaraStage.GetZoneIdForRound(roundNum: number): string
-	local idx = math.clamp(roundNum, 1, #GaaraStage.ROUND_ZONES)
-	return GaaraStage.ROUND_ZONES[idx]
+	return GaaraStage.ROUND_ZONES[math.clamp(roundNum, 1, #GaaraStage.ROUND_ZONES)]
 end
 
 function GaaraStage.GetZoneDef(zoneId: string): GaaraLayout.ZoneDef?
-	return GaaraLayout.Zones[zoneId]
+	return GaaraLayout.Templates[zoneId] or GaaraLayout.Templates[GaaraLayout.DEFAULT_START_TEMPLATE_ID]
 end
 
 function GaaraStage.GetZoneEntryPosition(zoneId: string, origin: Vector3?): Vector3
 	local orig = origin or GaaraLayout.DEFAULT_ORIGIN
-	local z = GaaraLayout.Zones[zoneId]
-	local entryF = if z then z.MinF + 18 else 16
-	return GaaraLayout.ToWorld(orig, 0, GaaraLayout.GROUND_Y + 3, entryF)
-end
-
-function GaaraStage.GetZoneExitPosition(zoneId: string, origin: Vector3?): Vector3?
-	local orig = origin or GaaraLayout.DEFAULT_ORIGIN
-	local z = GaaraLayout.Zones[zoneId]
-	if not z then
-		return nil
-	end
-	if z.ZoneType == "Boss" then
-		local p = GaaraLayout.EXIT_PORTAL_LOCAL
-		return GaaraLayout.ToWorld(orig, p.X, GaaraLayout.GROUND_Y + 5, p.F)
-	end
-	if not z.ExitWidth then
-		return nil
-	end
-	return GaaraLayout.ToWorld(orig, 0, GaaraLayout.GROUND_Y + 4, z.MaxF - 2)
+	local z = GaaraLayout.Templates[zoneId]
+	return GaaraLayout.ToWorld(orig, 0, GaaraLayout.GROUND_Y + 3, if z then z.EntryF else 16)
 end
 
 function GaaraStage.GetZoneBounds(zoneId: string, origin: Vector3?, includeExit: boolean?): Types.ActiveZoneInfo
 	local orig = origin or GaaraLayout.DEFAULT_ORIGIN
-	local z = GaaraLayout.Zones[zoneId]
-	assert(z ~= nil, "Zona desconocida en GaaraLayout: " .. tostring(zoneId))
+	local z = GaaraLayout.Templates[zoneId] or GaaraLayout.Templates[GaaraLayout.DEFAULT_START_TEMPLATE_ID]
+	local exitPos: Vector3? = nil
+	if includeExit and z.Category == "Boss" then
+		local p = GaaraLayout.EXIT_PORTAL_LOCAL
+		exitPos = GaaraLayout.ToWorld(orig, p.X, GaaraLayout.GROUND_Y + 5, p.F)
+	end
 	return {
-		Id = z.Id,
-		Name = z.DisplayName,
-		Shape = z.Shape,
+		Id = z.Id, Name = z.DisplayName, Shape = z.Shape,
 		Center = GaaraLayout.ToWorld(orig, z.CenterX, GaaraLayout.GROUND_Y + 3, z.CenterF),
-		Radius = z.Radius,
-		HalfSizeX = (z.MaxX - z.MinX) * 0.5,
-		HalfSizeZ = (z.MaxF - z.MinF) * 0.5,
-		ExitPos = if includeExit then GaaraStage.GetZoneExitPosition(zoneId, orig) else nil,
+		Radius = z.Radius, HalfSizeX = (z.MaxX - z.MinX) * 0.5, HalfSizeZ = (z.MaxF - z.MinF) * 0.5,
+		ExitPos = exitPos,
 	}
 end
 
-function GaaraStage.GetZoneEnemySpawns(stage: Model, zoneId: string): { Vector3 }
+function GaaraStage.GetZoneEnemySpawns(stage: Model, _zoneId: string): { Vector3 }
 	local spawns: { Vector3 } = {}
-	local zoneModel = stage:FindFirstChild(zoneId)
-	local markers = if zoneModel then zoneModel:FindFirstChild("Markers") else nil
+	local chamber = stage:FindFirstChild("ActiveChamber")
+	local markers = if chamber then chamber:FindFirstChild("Markers") else nil
 	if markers then
 		for _, child in ipairs(markers:GetChildren()) do
 			if child:IsA("BasePart") and string.sub(child.Name, 1, 11) == "EnemySpawn_" then
@@ -703,266 +615,66 @@ function GaaraStage.GetZoneEnemySpawns(stage: Model, zoneId: string): { Vector3 
 			end
 		end
 	end
-	if #spawns == 0 then
-		table.insert(spawns, GaaraStage.GetZoneBounds(zoneId).Center)
-	end
+	if #spawns == 0 then table.insert(spawns, GaaraStage.GetActiveZoneBounds(stage, false).Center) end
 	return spawns
 end
 
 function GaaraStage.GetBossSpawn(stage: Model, origin: Vector3?): Vector3
-	local zoneModel = stage:FindFirstChild("Gaara_Z5")
-	local markers = if zoneModel then zoneModel:FindFirstChild("Markers") else nil
+	local chamber = stage:FindFirstChild("ActiveChamber")
+	local markers = if chamber then chamber:FindFirstChild("Markers") else nil
 	local bossMarker = if markers then markers:FindFirstChild("BossSpawn") else nil
-	if bossMarker and bossMarker:IsA("BasePart") then
-		return bossMarker.Position + Vector3.new(0, 1, 0)
-	end
+	if bossMarker and bossMarker:IsA("BasePart") then return bossMarker.Position + Vector3.new(0, 1, 0) end
 	local orig = origin or GaaraLayout.DEFAULT_ORIGIN
 	local b = GaaraLayout.BOSS_SPAWN_LOCAL
 	return GaaraLayout.ToWorld(orig, b.X, GaaraLayout.GROUND_Y + GaaraLayout.BOSS_DAIS_HEIGHT + 1, b.F)
 end
 
+-- Ancla reservada para Shukaku Fase 2 dentro de la arena circular amplia
 function GaaraStage.GetShukakuAnchor(stage: Model, origin: Vector3?): Vector3
-	local zoneModel = stage:FindFirstChild("Gaara_Z5")
-	local markers = if zoneModel then zoneModel:FindFirstChild("Markers") else nil
-	local anchor = if markers then markers:FindFirstChild("ShukakuPhase2Anchor") else nil
-	if anchor and anchor:IsA("BasePart") then
-		return anchor.Position
-	end
+	local chamber = stage:FindFirstChild("ActiveChamber")
+	local markers = if chamber then chamber:FindFirstChild("Markers") else nil
+	local m = if markers then markers:FindFirstChild("ShukakuPhase2Anchor") else nil
+	if m and m:IsA("BasePart") then return m.Position + Vector3.new(0, 1, 0) end
 	local orig = origin or GaaraLayout.DEFAULT_ORIGIN
-	return GaaraLayout.ToWorld(orig, 0, GaaraLayout.GROUND_Y, GaaraLayout.Zones.Gaara_Z5.CenterF - 14)
+	local a = GaaraLayout.SHUKAKU_ANCHOR_LOCAL
+	return GaaraLayout.ToWorld(orig, a.X, GaaraLayout.GROUND_Y + 1, a.F)
 end
 
-function GaaraStage.GetZoneExitTrigger(stage: Model, zoneId: string): BasePart?
-	local zoneModel = stage:FindFirstChild(zoneId)
-	local bounds = if zoneModel then zoneModel:FindFirstChild("Bounds") else nil
-	local trig = if bounds then bounds:FindFirstChild("GateExitTrigger") else nil
-	if trig and trig:IsA("BasePart") then
-		return trig
-	end
-	return nil
+function GaaraStage.GetZoneExitTrigger(stage: Model, _zoneId: string): BasePart?
+	local handles = GaaraStage.GetDoorTriggers(stage)
+	return if #handles > 0 then handles[1].Trigger else nil
+end
+
+function GaaraStage.SetZoneGatesLocked(stage: Model, _zoneId: string, _lockEntry: boolean, lockExit: boolean, instant: boolean?)
+	GaaraStage.SetBranchDoorsLocked(stage, lockExit, instant)
+end
+
+function GaaraStage.IsEventChamber(zoneId: string): boolean
+	local z = GaaraLayout.Templates[zoneId]
+	return z ~= nil and z.Category == "Event"
 end
 
 function GaaraStage.GetExitPortal(stage: Model): Model?
-	local zoneModel = stage:FindFirstChild("Gaara_Z5")
-	local structures = if zoneModel then zoneModel:FindFirstChild("Structures") else nil
-	local portal = if structures then structures:FindFirstChild("NextArcExitPortal") else nil
-	if portal and portal:IsA("Model") then
-		return portal
-	end
-	return nil
+	local chamber = stage:FindFirstChild("ActiveChamber")
+	local structs = if chamber then chamber:FindFirstChild("Structures") else nil
+	local portal = if structs then structs:FindFirstChild("NextArcExitPortal") else nil
+	return if portal and portal:IsA("Model") then portal else nil
 end
 
 function GaaraStage.GetExitPortalTrigger(stage: Model): BasePart?
 	local portal = GaaraStage.GetExitPortal(stage)
-	local trig = if portal then portal:FindFirstChild("GaaraExitTrigger") else nil
-	if trig and trig:IsA("BasePart") then
-		return trig
-	end
-	return nil
+	local trig = if portal then portal:FindFirstChild("NextArcPortalTrigger") else nil
+	return if trig and trig:IsA("BasePart") then trig else nil
 end
 
-local function applySealGateState(gateModel: Model, locked: boolean, instant: boolean?)
-	local alreadyLocked = gateModel:GetAttribute("Locked")
-	gateModel:SetAttribute("Locked", locked)
-
-	local style = (gateModel:GetAttribute("GateStyle") :: string?) or "Combat"
-	local activeColor = if locked then Palette.SealSealed else (if style == "BossGaara" then Palette.PortalGold else Palette.SealOpen)
-
-	local barrier = gateModel:FindFirstChild("SealBarrier")
-	if barrier and barrier:IsA("BasePart") then
-		barrier.CanCollide = locked
-		barrier.Transparency = if locked then 0.45 else 1
-	end
-
-	for _, child in ipairs(gateModel:GetChildren()) do
-		if child:IsA("BasePart") and child.Name == "SealLantern" then
-			child.Color = activeColor
-			local light = child:FindFirstChildOfClass("PointLight")
-			if light then
-				light.Color = activeColor
-			end
-		elseif child:IsA("BasePart") and child.Name == "GateCrestOrb" then
-			local gui = child:FindFirstChild("GateSignGui")
-			local statusLbl = if gui then gui:FindFirstChild("Status") else nil
-			if statusLbl and statusLbl:IsA("TextLabel") then
-				statusLbl.Text = if locked then "SELLADA — Derrota a los enemigos" else "ABIERTA — Avanza"
-				statusLbl.TextColor3 = if locked then Color3.fromRGB(255, 146, 118) else Palette.PortalGold
-			end
-		end
-	end
-
-	local token = (gateAnimTokens[gateModel] or 0) + 1
-	gateAnimTokens[gateModel] = token
-
-	for _, leafName in ipairs({ "LeftDoorLeaf", "RightDoorLeaf" }) do
-		local leafModel = gateModel:FindFirstChild(leafName)
-		if leafModel and leafModel:IsA("Model") then
-			local closedCf = leafModel:GetAttribute("ClosedCFrame") :: CFrame?
-			local openCf = leafModel:GetAttribute("OpenCFrame") :: CFrame?
-			local panel = leafModel:FindFirstChild("LeafPanel")
-			if panel and panel:IsA("BasePart") then
-				panel.CanCollide = locked
-			end
-			if closedCf and openCf then
-				local targetCf = if locked then closedCf else openCf
-				if instant or alreadyLocked == locked then
-					leafModel:PivotTo(targetCf)
-				else
-					local startCf = leafModel:GetPivot()
-					local alphaVal = Instance.new("NumberValue")
-					alphaVal.Value = 0
-					local conn = alphaVal:GetPropertyChangedSignal("Value"):Connect(function()
-						if gateAnimTokens[gateModel] ~= token or not leafModel.Parent then
-							return
-						end
-						leafModel:PivotTo(startCf:Lerp(targetCf, alphaVal.Value))
-					end)
-					local tween = TweenService:Create(
-						alphaVal,
-						TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-						{ Value = 1 }
-					)
-					tween.Completed:Once(function()
-						conn:Disconnect()
-						alphaVal:Destroy()
-						if gateAnimTokens[gateModel] == token and leafModel.Parent then
-							leafModel:PivotTo(targetCf)
-						end
-					end)
-					tween:Play()
-				end
-			end
-		end
-	end
-end
-
-function GaaraStage.SetZoneGatesLocked(stage: Model, zoneId: string, lockEntry: boolean, lockExit: boolean, instant: boolean?)
-	local zoneModel = stage:FindFirstChild(zoneId)
-	if not zoneModel then
-		return
-	end
-
-	local bounds = zoneModel:FindFirstChild("Bounds")
-	if bounds then
-		local entryGate = bounds:FindFirstChild("ZoneGate_Entry")
-		if entryGate and entryGate:IsA("BasePart") then
-			entryGate.CanCollide = lockEntry
-			entryGate.Transparency = if lockEntry then 0.55 else 1
-		end
-		local exitGate = bounds:FindFirstChild("ZoneGate_Exit")
-		if exitGate and exitGate:IsA("BasePart") then
-			exitGate.CanCollide = lockExit
-			exitGate.Transparency = 1
-		end
-	end
-
-	local structures = zoneModel:FindFirstChild("Structures")
-	local sealGate = if structures then structures:FindFirstChild("ExitSealGate") else nil
-	if sealGate and sealGate:IsA("Model") then
-		applySealGateState(sealGate, lockExit, instant)
-	end
-end
-
--- Activa o desactiva el portal 3D ámbar-índigo detrás de Gaara / Shukaku (GAARA3.jpg).
 function GaaraStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?)
-	local portal = GaaraStage.GetExitPortal(stage)
-	if not portal then
-		return
-	end
-	portal:SetAttribute("Active", active)
-
-	local core = portal:FindFirstChild("PortalCore")
-	if core and core:IsA("BasePart") then
-		local targetColor = if active then Palette.PortalIndigo else Palette.PortalDormant
-		local targetTransparency = if active then 0.18 else 0.86
-		if instant then
-			core.Color = targetColor
-			core.Transparency = targetTransparency
-		else
-			TweenService:Create(
-				core,
-				TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Color = targetColor, Transparency = targetTransparency }
-			):Play()
-		end
-
-		local light = core:FindFirstChild("PortalLight")
-		if light and light:IsA("PointLight") then
-			light.Enabled = active
-			light.Brightness = if active then 5.2 else 0
-		end
-
-		local particles = core:FindFirstChild("PortalVortexParticles")
-		if particles and particles:IsA("ParticleEmitter") then
-			particles.Rate = if active then 52 else 0
-			if active then
-				particles:Emit(34)
-			end
-		end
-
-		local prompt = core:FindFirstChild("GaaraExitPrompt")
-		if prompt and prompt:IsA("ProximityPrompt") then
-			prompt.Enabled = active
-		end
-	end
-
-	local ring = portal:FindFirstChild("PortalEnergyRing")
-	if ring and ring:IsA("BasePart") then
-		local targetT = if active then 0.45 else 1
-		if instant then
-			ring.Transparency = targetT
-		else
-			TweenService:Create(
-				ring,
-				TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Transparency = targetT }
-			):Play()
-		end
-	end
-
-	local trigger = portal:FindFirstChild("GaaraExitTrigger")
-	if trigger and trigger:IsA("BasePart") then
-		trigger.CanTouch = active
-	end
-
-	local signAnchor = portal:FindFirstChild("PortalSignAnchor")
-	local gui = if signAnchor then signAnchor:FindFirstChild("PortalSignGui") else nil
-	if gui then
-		local titleLbl = gui:FindFirstChild("Title")
-		local statusLbl = gui:FindFirstChild("Status")
-		if titleLbl and titleLbl:IsA("TextLabel") then
-			titleLbl.TextColor3 = if active then Palette.PortalWhiteGold else Color3.fromRGB(218, 206, 186)
-		end
-		if statusLbl and statusLbl:IsA("TextLabel") then
-			statusLbl.Text = if active then "PORTAL ACTIVO — Entra para avanzar" else "SELLADO — Derrota a Gaara y Shukaku"
-			statusLbl.TextColor3 = if active then Palette.PortalGold else Color3.fromRGB(255, 146, 118)
-		end
-	end
+	Core.SetExitPortalActive(GaaraStage.GetExitPortal(stage), active, instant)
 end
 
--- Enlaza automáticamente la derrota del jefe (Gaara / Shukaku Fase 2) con la activación del portal 3D.
 function GaaraStage.BindPortalToBoss(stage: Model, bossModel: Model, onEnterPortal: ((player: Player) -> ())?)
-	GaaraStage.SetExitPortalActive(stage, false, true)
-
-	local hum = bossModel:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum.Died:Once(function()
-			GaaraStage.SetExitPortalActive(stage, true, false)
-		end)
-	end
-
-	if onEnterPortal then
-		local portal = GaaraStage.GetExitPortal(stage)
-		local core = if portal then portal:FindFirstChild("PortalCore") else nil
-		local prompt = if core then core:FindFirstChild("GaaraExitPrompt") else nil
-		if prompt and prompt:IsA("ProximityPrompt") then
-			prompt.Triggered:Connect(function(player: Player)
-				if portal and portal:GetAttribute("Active") == true then
-					onEnterPortal(player)
-				end
-			end)
-		end
-	end
+	Core.BindPortalToBoss(GaaraStage.GetExitPortal(stage), bossModel, function(a: boolean, inst: boolean?)
+		GaaraStage.SetExitPortalActive(stage, a, inst)
+	end, onEnterPortal)
 end
 
 return GaaraStage

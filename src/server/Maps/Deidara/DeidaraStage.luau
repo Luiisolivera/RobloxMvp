@@ -1,183 +1,48 @@
 --!strict
--- Orquestador principal para construir el escenario de Deidara (Cañón de Arcilla Explosiva).
--- 4 cámaras amplias entre mesas de arenisca + Cámara 5 circular (344 studs Ø) con el dragón C2,
--- el ave gigante de arcilla blanca, cráteres y el portal alado hacia Hidan y Kakuzu.
+-- Orquestador dinámico y NO LINEAL del Cañón de Arcilla (Deidara), 100% nativo (sin Hunyuan ni dragón/ave).
 
-local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
+local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local DeidaraLayout = require(script.Parent:WaitForChild("DeidaraLayout"))
 local DeidaraProps = require(script.Parent:WaitForChild("DeidaraProps"))
+local DeidaraHazards = require(script.Parent:WaitForChild("DeidaraHazards"))
 
 local Palette = DeidaraLayout.Palette
 
 export type BuildOptions = {
-	Origin: Vector3?,
-	ApplyLighting: boolean?,
-	CreateSpawnLocation: boolean?,
-	UseHunyuanMeshes: boolean?,
+	Origin: Vector3?, ApplyLighting: boolean?, CreateSpawnLocation: boolean?, InitialTemplateId: string?,
 }
+export type CandidateSlot = Core.CandidateSlot
+export type DoorTriggerHandle = Core.DoorTriggerHandle
 
 local DeidaraStage = {}
-
-DeidaraStage.ROUND_ZONES = DeidaraLayout.ChamberOrder
-
-local gateAnimTokens: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
-
-local function makePart(size: Vector3, cframe: CFrame, props: { [string]: any }?): Part
-	local part = Instance.new("Part")
-	part.Anchored = true
-	part.Size = size
-	part.CFrame = cframe
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
-	if props then
-		for key, value in pairs(props) do
-			(part :: any)[key] = value
-		end
-	end
-	return part
-end
-
-local function makeBoundWall(centerWorld: Vector3, size: Vector3, yawDeg: number?, name: string): Part
-	local cf = CFrame.new(centerWorld)
-	if yawDeg and yawDeg ~= 0 then
-		cf = cf * CFrame.Angles(0, math.rad(yawDeg), 0)
-	end
-	return makePart(size, cf, {
-		Name = name,
-		Transparency = 1,
-		CanCollide = true,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	})
-end
-
-local function makeZoneGate(origin: Vector3, x: number, f: number, width: number, zoneId: string, role: string): Part
-	local cf = DeidaraLayout.ToCFrame(origin, x, DeidaraLayout.GROUND_Y + 12, f, 0)
-	local gate = makePart(Vector3.new(width, 24, 2.2), cf, {
-		Name = "ZoneGate_" .. role,
-		Material = Enum.Material.ForceField,
-		Color = Palette.SealSealed,
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	})
-	gate:SetAttribute("ZoneId", zoneId)
-	gate:SetAttribute("GateRole", role)
-	CollectionService:AddTag(gate, "DeidaraZoneGate")
-	return gate
-end
-
-local function makeExitTrigger(origin: Vector3, z: DeidaraLayout.ZoneDef): Part
-	local nextChamber = (z.ChamberNumber or 1) + 1
-	local trigger = makePart(
-		Vector3.new((z.ExitWidth or 28) - 1, 16, 7),
-		DeidaraLayout.ToCFrame(origin, 0, DeidaraLayout.GROUND_Y + 8, z.MaxF + 4.5, 0),
-		{
-			Name = "GateExitTrigger",
-			Transparency = 1,
-			CanCollide = false,
-			CanQuery = false,
-			CanTouch = true,
-			CastShadow = false,
-		}
-	)
-	trigger:SetAttribute("ZoneId", z.Id)
-	trigger:SetAttribute("NextChamberNumber", nextChamber)
-	CollectionService:AddTag(trigger, "DeidaraGateTrigger")
-	return trigger
-end
-
-local function makeMarker(origin: Vector3, name: string, x: number, y: number, f: number, zoneId: string, tagName: string?): Part
-	local marker = makePart(Vector3.new(2, 0.5, 2), DeidaraLayout.ToCFrame(origin, x, y + 0.25, f, 0), {
-		Name = name,
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	})
-	marker:SetAttribute("ZoneId", zoneId)
-	if tagName then
-		CollectionService:AddTag(marker, tagName)
-	end
-	return marker
-end
-
-local function fillTerrainBlock(origin: Vector3, xMin: number, xMax: number, yMin: number, yMax: number, fMin: number, fMax: number, mat: Enum.Material)
-	local cx = (xMin + xMax) * 0.5
-	local cy = (yMin + yMax) * 0.5
-	local cf = (fMin + fMax) * 0.5
-	local size = Vector3.new(math.abs(xMax - xMin), math.abs(yMax - yMin), math.abs(fMax - fMin))
-	workspace.Terrain:FillBlock(CFrame.new(DeidaraLayout.ToWorld(origin, cx, cy, cf)), size, mat)
-end
+DeidaraStage.ROUND_ZONES = DeidaraLayout.RoundZones
+DeidaraStage.TOTAL_ANTECHAMBERS = DeidaraLayout.TOTAL_ANTECHAMBERS
+DeidaraStage.TOTAL_CHAMBERS = DeidaraLayout.TOTAL_CHAMBERS
 
 function DeidaraStage.Clear(origin: Vector3?)
-	local orig = origin or DeidaraLayout.DEFAULT_ORIGIN
-	local existing = workspace:FindFirstChild("DeidaraStage")
-	if existing then
-		existing:Destroy()
-	end
-
-	for _, effectName in ipairs({ "DeidaraColorCorrection", "DeidaraBloom" }) do
-		local eff = Lighting:FindFirstChild(effectName)
-		if eff then
-			eff:Destroy()
-		end
-	end
-
-	local existingClouds = workspace.Terrain:FindFirstChild("DeidaraClouds")
-	if existingClouds then
-		existingClouds:Destroy()
-	end
-
-	local tb = DeidaraLayout.TerrainBounds
-	local chunkSize = 360
-	for fStart = tb.MinF, tb.MaxF, chunkSize do
-		local fEnd = math.min(tb.MaxF, fStart + chunkSize)
-		fillTerrainBlock(orig, tb.MinX, tb.MaxX, tb.MinY, tb.MaxY, fStart, fEnd, Enum.Material.Air)
-		task.wait()
-	end
+	Core.ClearStageBase(
+		"DeidaraStage", { "DeidaraColorCorrection", "DeidaraBloom" }, "DeidaraClouds",
+		DeidaraLayout.TerrainBounds, origin or DeidaraLayout.DEFAULT_ORIGIN, DeidaraLayout.ToWorld, DeidaraHazards.StopAll
+	)
 end
 
 function DeidaraStage.ApplyLighting()
-	pcall(function()
-		(Lighting :: any).LightingStyle = Enum.LightingStyle.Soft
-	end)
-
+	pcall(function() (Lighting :: any).LightingStyle = Enum.LightingStyle.Soft end)
 	Lighting.ClockTime = 13.8
 	Lighting.GeographicLatitude = 28
-	Lighting.Brightness = 2.85
+	Lighting.Brightness = 2.8
 	Lighting.Ambient = Color3.fromRGB(132, 114, 96)
 	Lighting.OutdoorAmbient = Color3.fromRGB(178, 152, 124)
 	Lighting.ExposureCompensation = 0.08
 	Lighting.EnvironmentDiffuseScale = 0.62
 	Lighting.EnvironmentSpecularScale = 0.28
 
-	local sky = Lighting:FindFirstChildOfClass("Sky")
-	if not sky then
-		sky = Instance.new("Sky")
-		sky.Parent = Lighting
-	end
-	sky.SkyboxBk = "rbxassetid://6444884337"
-	sky.SkyboxDn = "rbxassetid://6444884785"
-	sky.SkyboxFt = "rbxassetid://6444884337"
-	sky.SkyboxLf = "rbxassetid://6444884337"
-	sky.SkyboxRt = "rbxassetid://6444884337"
-	sky.SkyboxUp = "rbxassetid://6412503613"
-
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
-	if not atmosphere then
-		atmosphere = Instance.new("Atmosphere")
-		atmosphere.Parent = Lighting
-	end
+	if not atmosphere then atmosphere = Instance.new("Atmosphere"); atmosphere.Parent = Lighting end
 	atmosphere.Density = 0.24
 	atmosphere.Offset = 0.20
 	atmosphere.Color = Color3.fromRGB(194, 218, 240)
@@ -186,748 +51,406 @@ function DeidaraStage.ApplyLighting()
 	atmosphere.Haze = 1.4
 
 	local cc = Lighting:FindFirstChild("DeidaraColorCorrection") :: ColorCorrectionEffect?
-	if not cc then
-		cc = Instance.new("ColorCorrectionEffect")
-		cc.Name = "DeidaraColorCorrection"
-		cc.Parent = Lighting
-	end
-	cc.Saturation = 0.10
-	cc.Contrast = 0.06
-	cc.TintColor = Color3.fromRGB(255, 246, 232)
+	if not cc then cc = Instance.new("ColorCorrectionEffect"); cc.Name = "DeidaraColorCorrection"; cc.Parent = Lighting end
+	cc.Saturation = 0.10; cc.Contrast = 0.06; cc.TintColor = Color3.fromRGB(255, 246, 232)
 
 	local bloom = Lighting:FindFirstChild("DeidaraBloom") :: BloomEffect?
-	if not bloom then
-		bloom = Instance.new("BloomEffect")
-		bloom.Name = "DeidaraBloom"
-		bloom.Parent = Lighting
-	end
-	bloom.Intensity = 0.45
-	bloom.Size = 22
-	bloom.Threshold = 1.5
+	if not bloom then bloom = Instance.new("BloomEffect"); bloom.Name = "DeidaraBloom"; bloom.Parent = Lighting end
+	bloom.Intensity = 0.42; bloom.Size = 20; bloom.Threshold = 1.48
 
 	local clouds = workspace.Terrain:FindFirstChild("DeidaraClouds") :: Clouds?
-	if not clouds then
-		clouds = Instance.new("Clouds")
-		clouds.Name = "DeidaraClouds"
-	end
-	clouds.Cover = 0.42
-	clouds.Density = 0.36
-	clouds.Color = Color3.fromRGB(255, 252, 244)
-	clouds.Parent = workspace.Terrain
+	if not clouds then clouds = Instance.new("Clouds"); clouds.Name = "DeidaraClouds" end
+	clouds.Cover = 0.42; clouds.Density = 0.34; clouds.Color = Color3.fromRGB(255, 252, 244); clouds.Parent = workspace.Terrain
 end
 
-function DeidaraStage.ApplyZoneLighting(zoneId: string)
-	local profile = DeidaraLayout.ZoneLightingProfiles[zoneId]
-	if not profile then
-		return
-	end
+function DeidaraStage.ApplyZoneLighting(templateIdOrPreset: string)
+	local z = DeidaraLayout.Templates[templateIdOrPreset]
+	local key = if z then z.LightingPreset else templateIdOrPreset
+	local profile = DeidaraLayout.LightingPresets[key] or DeidaraLayout.LightingPresets.CanyonDay
+	if not profile then return end
 	Lighting.ClockTime = profile.ClockTime
 	Lighting.Brightness = profile.Brightness
 	Lighting.Ambient = profile.Ambient
 	Lighting.OutdoorAmbient = profile.OutdoorAmbient
-
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
 		atmosphere.Density = profile.AtmosphereDensity
 		atmosphere.Color = profile.FogColor
 		atmosphere.Haze = profile.AtmosphereHaze
 	end
-
 	local clouds = workspace.Terrain:FindFirstChild("DeidaraClouds")
-	if clouds and clouds:IsA("Clouds") then
-		clouds.Cover = profile.CloudCover
-	end
+	if clouds and clouds:IsA("Clouds") then clouds.Cover = profile.CloudCover end
 end
 
 function DeidaraStage.BuildTerrain(origin: Vector3?)
 	local orig = origin or DeidaraLayout.DEFAULT_ORIGIN
 	local terrain = workspace.Terrain
-
 	terrain:SetMaterialColor(Enum.Material.Sand, Palette.SandLight)
 	terrain:SetMaterialColor(Enum.Material.Sandstone, Palette.MesaMid)
 	terrain:SetMaterialColor(Enum.Material.Rock, Palette.MesaDark)
 
-	-- Base ligeramente por debajo de GROUND_Y para evitar z-fighting con los pisos de arenisca
 	local chunk = 360
-	for fStart = -180, 1400, chunk do
-		local fEnd = math.min(1400, fStart + chunk)
-		fillTerrainBlock(orig, -380, 380, -24, -1, fStart, fEnd, Enum.Material.Sand)
+	for fStart = -160, 380, chunk do
+		Core.FillTerrainBlock(orig, -320, 320, -22, -1, fStart, math.min(380, fStart + chunk), Enum.Material.Sand, DeidaraLayout.ToWorld)
 		task.wait()
 	end
-
-	-- Mesetas escalonadas del cañón flanqueando las cámaras rectangulares
-	for _, zoneId in ipairs(DeidaraLayout.ChamberOrder) do
-		local z = DeidaraLayout.Zones[zoneId]
-		if z.Shape == "Rect" then
-			local hw = (z.MaxX - z.MinX) * 0.5
-			fillTerrainBlock(orig, -hw - 120, -hw - 14, -1, 44, z.MinF, z.MaxF, Enum.Material.Sandstone)
-			fillTerrainBlock(orig, hw + 14, hw + 120, -1, 44, z.MinF, z.MaxF, Enum.Material.Sandstone)
-		end
-	end
-	-- Paredes lejanas de la mesa detrás del cráter del jefe
-	fillTerrainBlock(orig, -360, -210, -1, 52, 864, 1280, Enum.Material.Sandstone)
-	fillTerrainBlock(orig, 210, 360, -1, 52, 864, 1280, Enum.Material.Sandstone)
-	fillTerrainBlock(orig, -260, 260, -1, 38, 1245, 1360, Enum.Material.Sandstone)
+	Core.FillTerrainBlock(orig, -320, -195, -1, 42, -120, 360, Enum.Material.Sandstone, DeidaraLayout.ToWorld)
+	Core.FillTerrainBlock(orig, 195, 320, -1, 42, -120, 360, Enum.Material.Sandstone, DeidaraLayout.ToWorld)
 	task.wait()
 end
 
-local function buildZoneBounds(orig: Vector3, z: DeidaraLayout.ZoneDef, boundsFolder: Folder)
-	local groundY = DeidaraLayout.GROUND_Y
-	local wallH = 68
-	local wallY = groundY + 34
-	local thick = 5
+local function buildCanyonBackdrop(orig: Vector3): Folder
+	local folder = Instance.new("Folder")
+	folder.Name = "CanyonBackdrop"
+	local g = DeidaraLayout.GROUND_Y
+	for _, m in ipairs({ { -155, 220, 54, 42 }, { 155, 225, 58, 44 }, { -70, 295, 48, 38 }, { 76, 292, 52, 40 } }) do
+		DeidaraProps.MesaCliffCluster(DeidaraLayout.ToCFrame(orig, m[1], g - 1, m[2], 12), m[3], m[4]).Parent = folder
+	end
+	DeidaraProps.CanyonRockBridgeArch(DeidaraLayout.ToCFrame(orig, 0, g - 1, 290, 0), 118, 46).Parent = folder
+	return folder
+end
 
-	if z.Shape == "Circle" and z.Radius then
-		local r = z.Radius + thick * 0.5
-		local segs = 28
-		local stepAng = (math.pi * 2) / segs
-		local segWidth = 2 * r * math.tan(stepAng * 0.5) + 2.0
-		local entryHalf = (z.EntryWidth or 32) * 0.5
-
-		for i = 1, segs do
-			local ang = (i - 0.5) * stepAng
-			local lx = math.sin(ang) * r
-			local lf = z.CenterF - math.cos(ang) * r
-			if not (lf < z.CenterF and math.abs(lx) < entryHalf) then
-				local worldPos = DeidaraLayout.ToWorld(orig, lx, wallY, lf)
-				makeBoundWall(worldPos, Vector3.new(segWidth, wallH, thick), math.deg(ang), "CircleBound_" .. tostring(i)).Parent = boundsFolder
+local function addRectFraming(orig: Vector3, z: DeidaraLayout.ZoneDef, structuresFolder: Folder)
+	local g = DeidaraLayout.GROUND_Y
+	local leftBays: { Core.DoorBayDef } = {}
+	local frontBays: { Core.DoorBayDef } = {}
+	local rightBays: { Core.DoorBayDef } = {}
+	for _, bay in ipairs(z.DoorBays) do
+		local s = Core.GetBaySide(bay)
+		if s == "Left" then table.insert(leftBays, bay)
+		elseif s == "Right" then table.insert(rightBays, bay)
+		else table.insert(frontBays, bay) end
+	end
+	local function sideAlongF(xPos: number, xMesa: number, bays: { Core.DoorBayDef })
+		local sorted = table.clone(bays); table.sort(sorted, function(a, b) return a.F < b.F end)
+		local cursor = z.MinF + 1
+		for _, bay in ipairs(sorted) do
+			local gap = (bay.F - bay.Width * 0.5 - 1.5) - cursor
+			if gap > 5 then
+				local mid = cursor + gap * 0.5
+				DeidaraProps.CanyonWallRailing(DeidaraLayout.ToCFrame(orig, xPos, g, mid, 0), gap).Parent = structuresFolder
+				if z.Category == "Combat" and gap >= 22 then
+					DeidaraProps.MesaCliffCluster(DeidaraLayout.ToCFrame(orig, xMesa, g - 1, mid, 10), 32, 22).Parent = structuresFolder
+				end
+			end
+			cursor = bay.F + bay.Width * 0.5 + 1.5
+		end
+		local tail = (z.MaxF - 1) - cursor
+		if tail > 5 then
+			local mid = cursor + tail * 0.5
+			DeidaraProps.CanyonWallRailing(DeidaraLayout.ToCFrame(orig, xPos, g, mid, 0), tail).Parent = structuresFolder
+			if z.Category == "Combat" and tail >= 22 then
+				DeidaraProps.MesaCliffCluster(DeidaraLayout.ToCFrame(orig, xMesa, g - 1, mid, -10), 34, 22).Parent = structuresFolder
 			end
 		end
+	end
+	DeidaraProps.CanyonWallRailing(DeidaraLayout.ToCFrame(orig, 0, g, z.MinF - 1, 90), z.MaxX - z.MinX - 2).Parent = structuresFolder
+	sideAlongF(z.MinX - 1.2, z.MinX - 15, leftBays)
+	sideAlongF(z.MaxX + 1.2, z.MaxX + 15, rightBays)
+	local sortedF = table.clone(frontBays); table.sort(sortedF, function(a, b) return a.X < b.X end)
+	local cursorX = z.MinX + 2
+	for _, bay in ipairs(sortedF) do
+		local gap = (bay.X - bay.Width * 0.5 - 1.5) - cursorX
+		if gap > 4 then DeidaraProps.CanyonWallRailing(DeidaraLayout.ToCFrame(orig, cursorX + gap * 0.5, g, z.MaxF + 1, 90), gap).Parent = structuresFolder end
+		cursorX = bay.X + bay.Width * 0.5 + 1.5
+	end
+	local tailX = (z.MaxX - 2) - cursorX
+	if tailX > 4 then DeidaraProps.CanyonWallRailing(DeidaraLayout.ToCFrame(orig, cursorX + tailX * 0.5, g, z.MaxF + 1, 90), tailX).Parent = structuresFolder end
+end
 
-		for _, side in ipairs({ -1, 1 }) do
-			makeBoundWall(
-				DeidaraLayout.ToWorld(orig, side * 26, wallY, z.CenterF - z.Radius + 1),
-				Vector3.new(20, wallH, thick),
-				0,
-				if side == -1 then "EntryFlankLeft" else "EntryFlankRight"
-			).Parent = boundsFolder
+local function addCircleFraming(orig: Vector3, z: DeidaraLayout.ZoneDef, structuresFolder: Folder)
+	local r = (z.Radius or 64) + 1.2
+	local g = DeidaraLayout.GROUND_Y
+	local segs = if z.Category == "Boss" then 20 else 16
+	local segLen = (2 * math.pi * r) / segs
+	for i = 1, segs do
+		local ang = ((i - 0.5) / segs) * math.pi * 2
+		local lx = math.sin(ang) * r
+		local lf = z.CenterF - math.cos(ang) * r
+		local isBossRear = z.Category == "Boss" and lf > z.CenterF and math.abs(lx) < 34
+		local isBossEntry = z.Category == "Boss" and lf < z.CenterF and math.abs(lx) < 26
+		if not isBossRear and not isBossEntry and not Core.IsNearDoorBay(z.DoorBays, lx, lf) then
+			DeidaraProps.CanyonWallRailing(DeidaraLayout.ToCFrame(orig, lx, g, lf, math.deg(ang) + 90), math.max(4, segLen - 1.2)).Parent = structuresFolder
+			if z.Category == "Boss" and i % 3 == 0 then
+				DeidaraProps.ClayMonolith(DeidaraLayout.ToCFrame(orig, math.sin(ang) * (r + 5), g, z.CenterF - math.cos(ang) * (r + 5), math.deg(ang)), 26).Parent = structuresFolder
+			end
 		end
-
-		makeZoneGate(orig, 0, z.CenterF - (z.Radius - 2), z.EntryWidth or 32, z.Id, "Entry").Parent = boundsFolder
-		return
-	end
-
-	if z.ZoneType == "Corridor" then
-		local len = (z.MaxF - z.MinF) + 6
-		local midF = (z.MinF + z.MaxF) * 0.5
-		makeBoundWall(DeidaraLayout.ToWorld(orig, z.MinX - thick * 0.5, wallY, midF), Vector3.new(thick, wallH, len), 0, "CorridorLeft").Parent = boundsFolder
-		makeBoundWall(DeidaraLayout.ToWorld(orig, z.MaxX + thick * 0.5, wallY, midF), Vector3.new(thick, wallH, len), 0, "CorridorRight").Parent = boundsFolder
-		return
-	end
-
-	local depth = (z.MaxF - z.MinF) + 8
-	local midF = (z.MinF + z.MaxF) * 0.5
-	makeBoundWall(DeidaraLayout.ToWorld(orig, z.MinX - thick * 0.5, wallY, midF), Vector3.new(thick, wallH, depth), 0, "LeftBound").Parent = boundsFolder
-	makeBoundWall(DeidaraLayout.ToWorld(orig, z.MaxX + thick * 0.5, wallY, midF), Vector3.new(thick, wallH, depth), 0, "RightBound").Parent = boundsFolder
-
-	if z.EntryWidth then
-		local halfOpen = z.EntryWidth * 0.5
-		local segW = (z.MaxX - halfOpen) + thick
-		makeBoundWall(DeidaraLayout.ToWorld(orig, -halfOpen - segW * 0.5, wallY, z.MinF - thick * 0.5), Vector3.new(segW, wallH, thick), 0, "BackBoundLeft").Parent = boundsFolder
-		makeBoundWall(DeidaraLayout.ToWorld(orig, halfOpen + segW * 0.5, wallY, z.MinF - thick * 0.5), Vector3.new(segW, wallH, thick), 0, "BackBoundRight").Parent = boundsFolder
-		makeZoneGate(orig, 0, z.MinF + 1, z.EntryWidth, z.Id, "Entry").Parent = boundsFolder
-	else
-		local fullW = (z.MaxX - z.MinX) + thick * 2
-		makeBoundWall(DeidaraLayout.ToWorld(orig, 0, wallY, z.MinF - thick * 0.5), Vector3.new(fullW, wallH, thick), 0, "BackBoundFull").Parent = boundsFolder
-	end
-
-	if z.ExitWidth then
-		local halfOpen = z.ExitWidth * 0.5
-		local segW = (z.MaxX - halfOpen) + thick
-		makeBoundWall(DeidaraLayout.ToWorld(orig, -halfOpen - segW * 0.5, wallY, z.MaxF + thick * 0.5), Vector3.new(segW, wallH, thick), 0, "FrontBoundLeft").Parent = boundsFolder
-		makeBoundWall(DeidaraLayout.ToWorld(orig, halfOpen + segW * 0.5, wallY, z.MaxF + thick * 0.5), Vector3.new(segW, wallH, thick), 0, "FrontBoundRight").Parent = boundsFolder
-		makeZoneGate(orig, 0, z.MaxF - 0.5, z.ExitWidth, z.Id, "Exit").Parent = boundsFolder
-		makeExitTrigger(orig, z).Parent = boundsFolder
 	end
 end
 
-local function buildZoneMarkers(orig: Vector3, z: DeidaraLayout.ZoneDef, markersFolder: Folder)
-	local groundY = DeidaraLayout.GROUND_Y
-	makeMarker(orig, "ZoneCenter", z.CenterX, groundY, z.CenterF, z.Id, nil).Parent = markersFolder
-
-	if z.ZoneType == "Corridor" then
-		return
-	end
-
-	if z.ChamberNumber == 1 then
-		for i, offX in ipairs({ -6, -2, 2, 6 }) do
-			makeMarker(orig, "PlayerSpawn_" .. tostring(i), offX, groundY, 18, z.Id, "DeidaraPlayerSpawn").Parent = markersFolder
-		end
-	end
-
-	if z.ZoneType == "Boss" then
-		local r = (z.Radius or DeidaraLayout.BOSS_ARENA_RADIUS) - 24
-		for i = 1, 6 do
-			local ang = (i - 1) * (math.pi * 2 / 6) + 0.52
-			local sx = z.CenterX + math.cos(ang) * (r * 0.72)
-			local sf = z.CenterF + math.sin(ang) * (r * 0.72)
-			makeMarker(orig, "EnemySpawn_" .. tostring(i), sx, groundY, sf, z.Id, "DeidaraEnemySpawn").Parent = markersFolder
-		end
-		local b = DeidaraLayout.BOSS_SPAWN_LOCAL
-		makeMarker(orig, "BossSpawn", b.X, groundY, b.F, z.Id, "DeidaraBossSpawn").Parent = markersFolder
-		return
-	end
-
-	local rx = (z.MaxX - z.MinX) * 0.5 - 16
-	local rf = (z.MaxF - z.MinF) * 0.5 - 18
-	for i = 1, 8 do
-		local ang = (i - 1) * (math.pi * 2 / 8)
-		local sx = z.CenterX + math.cos(ang) * rx
-		local sf = z.CenterF + math.sin(ang) * rf
-		makeMarker(orig, "EnemySpawn_" .. tostring(i), sx, groundY, sf, z.Id, "DeidaraEnemySpawn").Parent = markersFolder
-	end
-end
-
-local function getExitGateLabel(z: DeidaraLayout.ZoneDef): string
-	local nextNum = (z.ChamberNumber or 1) + 1
-	if nextNum >= DeidaraLayout.TOTAL_CHAMBERS then
-		return "CRÁTER DE DEIDARA"
-	end
-	return string.format("CÁMARA %d · CAÑÓN", nextNum)
-end
-
-local function populateZoneGeometry(
-	orig: Vector3,
-	z: DeidaraLayout.ZoneDef,
-	structuresFolder: Folder,
-	propsFolder: Folder,
-	createSpawnLocation: boolean?
-)
-	local rng = Random.new(DeidaraLayout.SEED + (z.ChamberNumber or 0) * 53 + #z.Id * 19)
-	local groundY = DeidaraLayout.GROUND_Y
+local function populateZoneGeometry(orig: Vector3, z: DeidaraLayout.ZoneDef, structuresFolder: Folder, propsFolder: Folder, createSpawnLocation: boolean?)
+	local g = DeidaraLayout.GROUND_Y
 	local midF = z.CenterF
 	local width = z.MaxX - z.MinX
 	local length = z.MaxF - z.MinF
 	local preset = z.VisualPreset
 
 	if z.Shape == "Rect" then
-		DeidaraProps.CanyonFloor(DeidaraLayout.ToCFrame(orig, 0, groundY, midF, 0), width + 4, length + 4).Parent = structuresFolder
+		DeidaraProps.CanyonFloor(DeidaraLayout.ToCFrame(orig, 0, g, midF, 0), width + 2, length + 2).Parent = structuresFolder
+		addRectFraming(orig, z, structuresFolder)
+	else
+		addCircleFraming(orig, z, structuresFolder)
 	end
 
-	if z.ZoneType == "Corridor" then
-		for _, side in ipairs({ -1, 1 }) do
-			DeidaraProps.MesaCliffCluster(DeidaraLayout.ToCFrame(orig, side * (z.MaxX + 16), groundY - 1, midF, rng:NextNumber(-10, 10)), 28, 22).Parent = propsFolder
-			DeidaraProps.ScrubBush(DeidaraLayout.ToCFrame(orig, side * (z.MaxX + 3), groundY, midF + rng:NextNumber(-12, 12), 0), 1.1).Parent = propsFolder
-		end
-		DeidaraProps.CanyonDustVolume(DeidaraLayout.ToCFrame(orig, 0, groundY + 6, midF, 0), Vector3.new(width + 16, 10, length), 8).Parent = propsFolder
-		return
+	if z.Category ~= "Event" then
+		Core.CreateLightShaftBeam(propsFolder, DeidaraLayout.ToWorld(orig, -22, g + 54, midF - 12), DeidaraLayout.ToWorld(orig, -8, g + 0.6, midF + 12), 11, 24, Palette.SunbeamColor, 0.85, 0.3)
+		Core.CreateAmbientEmitter(DeidaraLayout.ToCFrame(orig, 0, g + 10, midF, 0), Vector3.new(width * 0.72, 12, length * 0.72), Palette.ClayMound, Palette.SandLight, 4, 0.48, 0.8, 2.0, 3.6, 5.8, 0.3).Parent = propsFolder
 	end
 
-	if z.ExitWidth then
-		local style: DeidaraLayout.GateStyle = z.ExitGateStyle or "Combat"
-		local exitGate = DeidaraProps.ChamberSealGate(DeidaraLayout.ToCFrame(orig, 0, groundY, z.MaxF, 0), {
-			OpeningWidth = z.ExitWidth,
-			WallLength = width + 6,
-			Style = style,
-			Label = getExitGateLabel(z),
-			SubLabel = "SELLADA — Derrota a los enemigos",
-			Locked = true,
-		})
-		exitGate.Name = "ExitSealGate"
-		exitGate.Parent = structuresFolder
+	if createSpawnLocation then
+		local sp = Instance.new("SpawnLocation")
+		sp.Name = "DeidaraSpawn"; sp.Anchored = true; sp.Neutral = true; sp.Size = Vector3.new(10, 1, 10)
+		sp.CFrame = DeidaraLayout.ToCFrame(orig, 0, g + 0.6, z.EntryF, 0)
+		sp.Material = Enum.Material.Sandstone; sp.Color = Palette.SandMid; sp.CanQuery = false; sp.CastShadow = false; sp.Parent = structuresFolder
 	end
 
-	if z.Shape == "Rect" then
+	if preset == "Combat_BocaCanon" then
+		DeidaraProps.ClayBlastCrater(DeidaraLayout.ToCFrame(orig, -32, g, midF + 14, 0), 11).Parent = propsFolder
+		DeidaraProps.ClayBlastCrater(DeidaraLayout.ToCFrame(orig, 32, g, midF - 10, 0), 10).Parent = propsFolder
 		for _, side in ipairs({ -1, 1 }) do
-			for _, lf in ipairs({ z.MinF + 30, midF, z.MaxF - 30 }) do
-				DeidaraProps.MesaCliffCluster(DeidaraLayout.ToCFrame(orig, side * (width * 0.5 + 16), groundY - 1, lf, side * 12), rng:NextNumber(28, 42), 26).Parent = propsFolder
-			end
-			DeidaraProps.ClayMound(DeidaraLayout.ToCFrame(orig, side * (width * 0.5 - 16), groundY, midF + rng:NextNumber(-28, 28), rng:NextNumber(0, 360)), 1.05).Parent = propsFolder
-			DeidaraProps.ScrubBush(DeidaraLayout.ToCFrame(orig, side * (width * 0.5 - 10), groundY, z.MinF + 24, 0), 1.2).Parent = propsFolder
+			DeidaraProps.ScrubBush(DeidaraLayout.ToCFrame(orig, side * 46, g, 28, 0), 1.2).Parent = propsFolder
+			DeidaraProps.ClayMound(DeidaraLayout.ToCFrame(orig, side * 44, g, midF + 26, 0), 1.0).Parent = propsFolder
+			DeidaraProps.DesertAgaveCluster(DeidaraLayout.ToCFrame(orig, side * 38, g, 42, 0), 1.15).Parent = propsFolder
+			DeidaraProps.ScorchedWarningPost(DeidaraLayout.ToCFrame(orig, side * 24, g, 20, side * -12), side).Parent = propsFolder
 		end
-		DeidaraProps.CanyonDustVolume(DeidaraLayout.ToCFrame(orig, 0, groundY + 8, midF, 0), Vector3.new(width - 10, 12, length - 12), 12).Parent = propsFolder
-	end
-
-	if preset == "D1_CanyonMouth" then
-		if createSpawnLocation then
-			local spawnLoc = Instance.new("SpawnLocation")
-			spawnLoc.Name = "DeidaraSpawn"
-			spawnLoc.Anchored = true
-			spawnLoc.Neutral = true
-			spawnLoc.Size = Vector3.new(12, 1, 12)
-			spawnLoc.CFrame = DeidaraLayout.ToCFrame(orig, 0, groundY + 0.6, 18, 0)
-			spawnLoc.Material = Enum.Material.Sandstone
-			spawnLoc.Color = Palette.SandMid
-			spawnLoc.Parent = structuresFolder
-		end
-
-		DeidaraProps.ClayBlastCrater(DeidaraLayout.ToCFrame(orig, -38, groundY + 0.4, midF + 18, 0), 14).Parent = propsFolder
-		DeidaraProps.ClayBlastCrater(DeidaraLayout.ToCFrame(orig, 42, groundY + 0.4, midF - 14, 0), 11).Parent = propsFolder
-		local rockL = DeidaraProps.PropMesh("25_stylized_rock", DeidaraLayout.ToCFrame(orig, -54, groundY, 34, 24), 10, nil, true)
-		if rockL then rockL.Parent = propsFolder end
-		local rockR = DeidaraProps.PropMesh("25_stylized_rock", DeidaraLayout.ToCFrame(orig, 54, groundY, 34, -24), 9.5, nil, true)
-		if rockR then rockR.Parent = propsFolder end
-
-	elseif preset == "D2_BlastPits" then
-		DeidaraProps.ClayBlastCrater(DeidaraLayout.ToCFrame(orig, -40, groundY + 0.4, midF - 24, 0), 15).Parent = propsFolder
-		DeidaraProps.ClayBlastCrater(DeidaraLayout.ToCFrame(orig, 36, groundY + 0.4, midF + 26, 0), 16).Parent = propsFolder
-		local craterMesh = DeidaraProps.PropMesh("35_crater_impact_rock_base", DeidaraLayout.ToCFrame(orig, 0, groundY, midF, 18), 8, 28, false)
-		if craterMesh then craterMesh.Parent = propsFolder end
-
-	elseif preset == "D3_SculptureRidge" then
+		DeidaraProps.SmolderingDebrisPile(DeidaraLayout.ToCFrame(orig, -26, g, midF + 30, 0), 0.3).Parent = propsFolder
+	elseif preset == "Combat_FosasC1" then
+		DeidaraProps.ClayBlastCrater(DeidaraLayout.ToCFrame(orig, -36, g, midF - 18, 0), 13).Parent = propsFolder
+		DeidaraProps.ClayBlastCrater(DeidaraLayout.ToCFrame(orig, 36, g, midF + 18, 0), 13).Parent = propsFolder
+		DeidaraProps.OrigamiClayPylon(DeidaraLayout.ToCFrame(orig, -52, g, midF + 28, 25), 0.72, 0).Parent = propsFolder
+	elseif preset == "Combat_RiscoEsculturas" then
 		for _, side in ipairs({ -1, 1 }) do
-			DeidaraProps.ClayMonolith(DeidaraLayout.ToCFrame(orig, side * 62, groundY, midF - 26, side * 18), 26).Parent = structuresFolder
-			local broken = DeidaraProps.PropMesh("20_broken_column", DeidaraLayout.ToCFrame(orig, side * 46, groundY, midF + 30, side * -12), 12, nil, true)
-			if broken then broken.Parent = propsFolder end
+			DeidaraProps.OrigamiClayPylon(DeidaraLayout.ToCFrame(orig, side * 44, g, midF - 24, side * -30), 0.85, side).Parent = propsFolder
+			DeidaraProps.ClayMonolith(DeidaraLayout.ToCFrame(orig, side * 42, g, midF + 34, side * 12), 24).Parent = propsFolder
 		end
-		DeidaraProps.ClayBlastCrater(DeidaraLayout.ToCFrame(orig, 0, groundY + 0.4, midF, 0), 14).Parent = propsFolder
-
-	elseif preset == "D4_MesaRim" then
+	elseif preset == "Combat_BordeMesa" or preset == "Combat_GargantaOcre" then
 		for _, side in ipairs({ -1, 1 }) do
-			DeidaraProps.ClayMonolith(DeidaraLayout.ToCFrame(orig, side * 52, groundY, z.MaxF - 28, side * 15), 30).Parent = structuresFolder
-			local arch = DeidaraProps.PropMesh("19_stone_arch_broken", DeidaraLayout.ToCFrame(orig, side * 62, groundY, midF, side * 90), 18, nil, true)
-			if arch then arch.Parent = propsFolder end
-			DeidaraProps.ClayMound(DeidaraLayout.ToCFrame(orig, side * 40, groundY, z.MaxF - 18, 0), 1.15).Parent = propsFolder
+			DeidaraProps.ClayMound(DeidaraLayout.ToCFrame(orig, side * (width * 0.5 - 12), g, z.MaxF - 24, 0), 1.05).Parent = propsFolder
+			DeidaraProps.ScrubBush(DeidaraLayout.ToCFrame(orig, side * (width * 0.5 - 10), g, z.MinF + 26, 0), 1.15).Parent = propsFolder
 		end
-
-	elseif preset == "D5_DeidaraBoss" then
-		local r = z.Radius or DeidaraLayout.BOSS_ARENA_RADIUS
-
-		-- Gran suelo circular limpio de arenisca ocre sin z-fighting (DEIDARA2.jpg)
-		local floorDisc = makePart(
-			Vector3.new(1.0, r * 2.02, r * 2.02),
-			DeidaraLayout.ToCFrame(orig, 0, groundY + 0.1, midF, 0) * CFrame.Angles(0, 0, math.rad(90)),
-			{
-				Name = "DeidaraBossFloor",
-				Shape = Enum.PartType.Cylinder,
-				Material = Enum.Material.Sandstone,
-				Color = Palette.SandLight,
-			}
-		)
-		floorDisc.Parent = structuresFolder
-
-		-- 4 cráteres distribuidos cerca del perímetro para mantener libre el centro de combate
-		for _, cDef in ipairs({
-			{ -68, -46, 16 },
-			{ 72, -38, 15 },
-			{ -58, 56, 18 },
-			{ 64, 52, 14 },
-		}) do
-			DeidaraProps.ClayBlastCrater(DeidaraLayout.ToCFrame(orig, cDef[1], groundY + 0.5, midF + cDef[2], 0), cDef[3]).Parent = propsFolder
+		DeidaraProps.ClayBlastCrater(DeidaraLayout.ToCFrame(orig, 0, g, midF, 0), 11).Parent = propsFolder
+	elseif preset == "Combat_AnfiteatroArcilla" then
+		for i = 1, 4 do
+			local ang = math.rad(45 + (i - 1) * 90)
+			local px = math.cos(ang) * 46
+			local pf = midF + math.sin(ang) * 46
+			DeidaraProps.ClayBlastCrater(DeidaraLayout.ToCFrame(orig, px, g, pf, 0), 9.5).Parent = propsFolder
 		end
-
-		-- Anillo de mampostería quebrada, 6 monolitos de arenisca y montículos de arcilla (DEIDARA2.jpg)
-		local segs = 20
-		for i = 1, segs do
-			local ang = ((i - 0.5) / segs) * math.pi * 2
-			local lx = math.sin(ang) * (r - 2)
-			local lf = midF - math.cos(ang) * (r - 2)
-			local isEntry = (lf < midF and math.abs(lx) < 30)
-			local isPortalRear = (lf > midF and math.abs(lx) < 38)
-			if not isEntry and not isPortalRear then
-				local segLen = (2 * math.pi * r) / segs
-				local wallH = if i % 3 == 0 then 7.2 else 4.6
-				makePart(Vector3.new(segLen * 0.96, wallH, 4.4), DeidaraLayout.ToCFrame(orig, lx, groundY + wallH * 0.5, lf, math.deg(ang)), {
-					Name = "ArenaParapet_" .. tostring(i),
-					Material = Enum.Material.Sandstone,
-					Color = if i % 2 == 0 then Palette.StoneWall else Palette.StoneDark,
-				}).Parent = structuresFolder
-
-				if i % 3 == 0 then
-					DeidaraProps.ClayMonolith(DeidaraLayout.ToCFrame(orig, math.sin(ang) * (r + 1), groundY, midF - math.cos(ang) * (r + 1), math.deg(ang)), 28).Parent = structuresFolder
-				end
-				if i % 4 == 1 then
-					DeidaraProps.ClayMound(DeidaraLayout.ToCFrame(orig, math.sin(ang) * (r - 16), groundY + 0.5, midF - math.cos(ang) * (r - 16), math.deg(ang)), 1.35).Parent = propsFolder
-				end
-				if i % 2 == 0 then
-					DeidaraProps.MesaCliffCluster(DeidaraLayout.ToCFrame(orig, math.sin(ang) * (r + 34), groundY, midF - math.cos(ang) * (r + 34), math.deg(ang)), rng:NextNumber(32, 52), 34).Parent = propsFolder
-				end
-			end
+	elseif preset == "Event_Mercader" then
+		DeidaraProps.SculptorClayTable(DeidaraLayout.ToCFrame(orig, z.MinX + 14, g, 48, 90)).Parent = propsFolder
+		Core.BuildSupplyCluster(DeidaraLayout.ToCFrame(orig, z.MaxX - 12, g, 54, -18), Palette.WoodMid, Palette.WoodLight, Palette.WoodDark).Parent = propsFolder
+		Core.BuildTimberBundle(DeidaraLayout.ToCFrame(orig, z.MinX + 12, g, 24, 86), Palette.WoodMid, Palette.WoodDark).Parent = propsFolder
+		Core.BuildStoneLanternToro(DeidaraLayout.ToCFrame(orig, z.MinX + 10, g, 52, 0), 0.9, Palette.StoneWall, Palette.StoneDark, Palette.BlastYellow, true).Parent = propsFolder
+		if z.EventSpot then DeidaraProps.EventPlaceholderPad(DeidaraLayout.ToCFrame(orig, z.EventSpot.X, g, z.EventSpot.F, 0), "Merchant", "CÁMARA VACÍA · MERCADER", "Espacio reservado para tienda / Mercader").Parent = structuresFolder end
+	elseif preset == "Event_RefugioAliado" then
+		DeidaraProps.ClayMound(DeidaraLayout.ToCFrame(orig, -22, g, 42, 0), 0.9).Parent = propsFolder
+		Core.BuildStoneLanternToro(DeidaraLayout.ToCFrame(orig, -16, g, 34, 0), 0.9, Palette.StoneWall, Palette.StoneDark, Palette.BlastYellow, true).Parent = propsFolder
+		if z.EventSpot then DeidaraProps.EventPlaceholderPad(DeidaraLayout.ToCFrame(orig, z.EventSpot.X, g, z.EventSpot.F, 0), "HelperNPC", "CÁMARA VACÍA · ALIADO", "Espacio reservado para personaje que ayude").Parent = structuresFolder end
+	elseif preset == "Event_SantuarioArcilla" then
+		DeidaraProps.OrigamiClayPylon(DeidaraLayout.ToCFrame(orig, -22, g, 60, 20), 0.65, 0).Parent = propsFolder
+		Core.BuildStoneLanternToro(DeidaraLayout.ToCFrame(orig, 22, g, 60, 0), 0.9, Palette.StoneWall, Palette.StoneDark, Palette.PortalTeal, true).Parent = propsFolder
+		if z.EventSpot then DeidaraProps.EventPlaceholderPad(DeidaraLayout.ToCFrame(orig, z.EventSpot.X, g, z.EventSpot.F, 0), "Shrine", "CÁMARA VACÍA · SANTUARIO", "Espacio reservado para bendición o evento").Parent = structuresFolder end
+	elseif preset == "Event_ClaroReliquias" then
+		Core.BuildSupplyCluster(DeidaraLayout.ToCFrame(orig, z.MaxX - 13, g, 56, -16), Palette.WoodMid, Palette.WoodLight, Palette.WoodDark).Parent = propsFolder
+		Core.BuildStoneLanternToro(DeidaraLayout.ToCFrame(orig, z.MaxX - 10, g, 24, 0), 0.9, Palette.StoneWall, Palette.StoneDark, Palette.BlastYellow, true).Parent = propsFolder
+		if z.EventSpot then DeidaraProps.EventPlaceholderPad(DeidaraLayout.ToCFrame(orig, z.EventSpot.X, g, z.EventSpot.F, 0), "CustomEvent", "CÁMARA VACÍA · EVENTO", "Espacio reservado para futuro evento / NPC").Parent = structuresFolder end
+	elseif preset == "Boss_DeidaraCrater" then
+		local r = z.Radius or 128
+		Core.MakePart(Vector3.new(0.8, r * 2.02, r * 2.02), DeidaraLayout.ToCFrame(orig, 0, g - 0.14, midF, 0) * CFrame.Angles(0, 0, math.rad(90)), {
+			Name = "DeidaraBossFloor", Shape = Enum.PartType.Cylinder, Material = Enum.Material.Sandstone, Color = Palette.SandLight,
+			CanCollide = true, CanTouch = false, CanQuery = true, CastShadow = false,
+		}).Parent = structuresFolder
+		for _, cDef in ipairs({ { -64, -44, 15 }, { 64, -40, 14 }, { -56, 52, 16 }, { 58, 50, 14 } }) do
+			DeidaraProps.ClayBlastCrater(DeidaraLayout.ToCFrame(orig, cDef[1], g + 0.12, midF + cDef[2], 0), cDef[3]).Parent = propsFolder
 		end
-
-		-- Dragón C2 y Ave gigante de arcilla blanca posados sobre los riscos mirando al centro (DEIDARA1.jpg)
-		DeidaraProps.ClayDragonStatue(DeidaraLayout.ToCFrame(orig, -r - 22, groundY + 26, midF + 18, 86), 1.45).Parent = structuresFolder
-		DeidaraProps.ClayBirdStatue(DeidaraLayout.ToCFrame(orig, r + 20, groundY + 30, midF + 26, -86), 1.40).Parent = structuresFolder
-
-		-- Portal alado de Hunyuan (01_rift_portal_arch) hacia Hidan y Kakuzu (DEIDARA3.jpg)
+		-- Dos tótems geométricos OrigamiClayPylon reemplazando dragón y ave detallados
+		DeidaraProps.OrigamiClayPylon(DeidaraLayout.ToCFrame(orig, -r - 12, g + 8, midF + 14, 86), 1.45, 0).Parent = structuresFolder
+		DeidaraProps.OrigamiClayPylon(DeidaraLayout.ToCFrame(orig, r + 12, g + 8, midF + 20, -86), 1.45, 1.8).Parent = structuresFolder
+		for _, side in ipairs({ -1, 1 }) do
+			DeidaraProps.ScorchedWarningPost(DeidaraLayout.ToCFrame(orig, side * 44, g, midF - 96, side * 12), side * 0.7).Parent = propsFolder
+			DeidaraProps.SmolderingDebrisPile(DeidaraLayout.ToCFrame(orig, side * 86, g, midF + 10, 0), side).Parent = propsFolder
+			DeidaraProps.DesertAgaveCluster(DeidaraLayout.ToCFrame(orig, side * 94, g, midF - 38, 0), 1.35).Parent = propsFolder
+		end
+		DeidaraProps.SculptorClayTable(DeidaraLayout.ToCFrame(orig, -76, g, midF + 78, 32)).Parent = propsFolder
 		local p = DeidaraLayout.EXIT_PORTAL_LOCAL
-		DeidaraProps.HidanKakuzuExitPortal(
-			DeidaraLayout.ToCFrame(orig, p.X, groundY + 0.5, p.F, 0),
-			{
-				Active = false,
-				ArchHeight = 38,
-				TargetLabel = "BOSQUE DE JASHIN · HIDAN Y KAKUZU",
-				SubLabel = "SELLADO — Derrota a Deidara",
-			}
-		).Parent = structuresFolder
-
-		DeidaraProps.CanyonDustVolume(DeidaraLayout.ToCFrame(orig, 0, groundY + 12, midF, 0), Vector3.new(r * 1.7, 20, r * 1.7), 22).Parent = propsFolder
+		DeidaraProps.HidanKakuzuExitPortal(DeidaraLayout.ToCFrame(orig, p.X, g + 0.25, p.F, 0), {
+			Active = false, ArchHeight = 36, TargetLabel = "BOSQUE DE JASHIN · HIDAN Y KAKUZU", SubLabel = "SELLADO — Derrota a Deidara",
+		}).Parent = structuresFolder
 	end
 end
 
-function DeidaraStage.BuildZone(stage: Model, zoneId: string, origin: Vector3?, createSpawnLocation: boolean?): Model
-	local orig = origin or DeidaraLayout.DEFAULT_ORIGIN
-	local z = DeidaraLayout.Zones[zoneId]
-	assert(z ~= nil, "Zona desconocida en DeidaraLayout: " .. tostring(zoneId))
-
-	local zoneModel = Instance.new("Model")
-	zoneModel.Name = z.Id
-	zoneModel:SetAttribute("ZoneId", z.Id)
-	zoneModel:SetAttribute("ZoneType", z.ZoneType)
-	zoneModel:SetAttribute("ChamberNumber", z.ChamberNumber or 0)
-	zoneModel:SetAttribute("BoundsCenter", DeidaraLayout.ToWorld(orig, z.CenterX, DeidaraLayout.GROUND_Y, z.CenterF))
-	zoneModel:SetAttribute("BoundsSize", Vector3.new(z.MaxX - z.MinX, 68, z.MaxF - z.MinF))
-	zoneModel.WorldPivot = DeidaraLayout.ToCFrame(orig, z.CenterX, DeidaraLayout.GROUND_Y, z.CenterF, 0)
-	zoneModel.Parent = stage
-
-	local structuresFolder = Instance.new("Folder")
-	structuresFolder.Name = "Structures"
-	local propsFolder = Instance.new("Folder")
-	propsFolder.Name = "Props"
-	local boundsFolder = Instance.new("Folder")
-	boundsFolder.Name = "Bounds"
-	local markersFolder = Instance.new("Folder")
-	markersFolder.Name = "Markers"
-
-	populateZoneGeometry(orig, z, structuresFolder, propsFolder, createSpawnLocation)
-	buildZoneBounds(orig, z, boundsFolder)
-	buildZoneMarkers(orig, z, markersFolder)
-
-	structuresFolder.Parent = zoneModel
-	task.wait()
-	propsFolder.Parent = zoneModel
-	task.wait()
-	boundsFolder.Parent = zoneModel
-	markersFolder.Parent = zoneModel
-	task.wait()
-
-	return zoneModel
+function DeidaraStage.PickBranchOffers(roundNum: number, visitedTemplates: { [string]: boolean }?, candidateSlots: { CandidateSlot }?, isBeforeBoss: boolean?, rng: Random?): { DeidaraLayout.DoorOffer }
+	return Core.PickBranchOffers(DeidaraLayout, roundNum, visitedTemplates, candidateSlots, isBeforeBoss, rng)
 end
+
+local function buildChamberModel(orig: Vector3, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
+	local z = DeidaraLayout.Templates[templateId]
+	assert(z ~= nil, "Plantilla desconocida en DeidaraLayout: " .. tostring(templateId))
+	local chamber = Instance.new("Model")
+	chamber.Name = "ActiveChamber"
+	chamber:SetAttribute("TemplateId", z.Id)
+	chamber:SetAttribute("DisplayName", z.DisplayName)
+	chamber:SetAttribute("Category", z.Category)
+	chamber:SetAttribute("EventKind", z.EventKind or "")
+	chamber:SetAttribute("ChamberNumber", roundNum)
+	chamber:SetAttribute("BoundsCenter", DeidaraLayout.ToWorld(orig, z.CenterX, DeidaraLayout.GROUND_Y, z.CenterF))
+	chamber:SetAttribute("BoundsSize", Vector3.new(z.MaxX - z.MinX, 68, z.MaxF - z.MinF))
+	chamber.WorldPivot = DeidaraLayout.ToCFrame(orig, z.CenterX, DeidaraLayout.GROUND_Y, z.CenterF, 0)
+
+	local sF = Instance.new("Folder"); sF.Name = "Structures"
+	local pF = Instance.new("Folder"); pF.Name = "Props"
+	local bF = Instance.new("Folder"); bF.Name = "Bounds"
+	local mF = Instance.new("Folder"); mF.Name = "Markers"
+	local dF = Instance.new("Folder"); dF.Name = "Doors"
+
+	populateZoneGeometry(orig, z, sF, pF, createSpawnLocation)
+	Core.BuildSafetyBounds(orig, DeidaraLayout.GROUND_Y, z, bF, DeidaraLayout.ToWorld, DeidaraLayout.ToCFrame)
+	Core.BuildZoneMarkers(orig, DeidaraLayout.GROUND_Y, z, mF, DeidaraLayout.ToCFrame, "Deidara", DeidaraLayout.BOSS_SPAWN_LOCAL, 0)
+
+	sF.Parent = chamber; pF.Parent = chamber; bF.Parent = chamber; mF.Parent = chamber; dF.Parent = chamber
+	return chamber
+end
+
+function DeidaraStage.LoadChamber(stage: Model, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
+	local orig = stage:GetPivot().Position
+	local newChamber = buildChamberModel(orig, templateId, roundNum, createSpawnLocation)
+	local old = stage:FindFirstChild("ActiveChamber"); if old then old:Destroy() end
+	Core.SetStageDoorOffers(stage, {})
+	newChamber.Parent = stage
+	stage:SetAttribute("ActiveTemplateId", templateId)
+	stage:SetAttribute("ActiveRound", roundNum)
+	DeidaraStage.ApplyZoneLighting(templateId)
+	local def = DeidaraLayout.Templates[templateId]
+	if def then DeidaraHazards.StartForChamber(stage, newChamber, def) end
+	return newChamber
+end
+
+function DeidaraStage.SetupBranchDoors(stage: Model, doorOffers: { DeidaraLayout.DoorOffer }, locked: boolean, instant: boolean?)
+	local chamber = stage:FindFirstChild("ActiveChamber"); if not chamber then return end
+	local templateId = chamber:GetAttribute("TemplateId") :: string?
+	local z = if templateId then DeidaraLayout.Templates[templateId] else nil
+	if not z or #z.DoorBays == 0 then return end
+	local orig = stage:GetPivot().Position
+	local g = DeidaraLayout.GROUND_Y
+	local doorsFolder = chamber:FindFirstChild("Doors") :: Folder?
+	if not doorsFolder then doorsFolder = Instance.new("Folder"); doorsFolder.Name = "Doors"; doorsFolder.Parent = chamber end
+	doorsFolder:ClearAllChildren()
+	local boundsFolder = chamber:FindFirstChild("Bounds") :: Folder?
+	if boundsFolder then
+		for _, c in ipairs(boundsFolder:GetChildren()) do
+			if string.sub(c.Name, 1, 14) == "ZoneGate_Exit_" then c:Destroy() end
+		end
+	end
+	local offerByBay: { [number]: DeidaraLayout.DoorOffer } = {}
+	for _, o in ipairs(doorOffers) do offerByBay[o.DoorIndex] = o end
+	Core.SetStageDoorOffers(stage, doorOffers); chamber:SetAttribute("DoorCount", #doorOffers)
+	for _, bay in ipairs(z.DoorBays) do
+		local bayCf = DeidaraLayout.ToCFrame(orig, bay.X, g + (bay.ElevatedY or 0), bay.F, bay.YawDeg)
+		local offer = offerByBay[bay.Index]
+		if offer then
+			local gateStyle: DeidaraLayout.GateStyle = if offer.TargetCategory == "Boss" then "BossDeidara" elseif offer.TargetCategory == "Event" then "Event" else "Combat"
+			DeidaraProps.AbilityDoorGate(bayCf, {
+				DoorIndex = bay.Index, OpeningWidth = bay.Width, Style = gateStyle, UpgradeSlot = offer.Slot,
+				Title = offer.Title, SubTitle = offer.SubTitle, DestinationLabel = offer.TargetDisplayName,
+				AccentColor = offer.AccentColor, Locked = locked,
+			}).Parent = doorsFolder
+			local pathSpan = DeidaraProps.ConnectingCanyonPath(bayCf, bay.Width + 4, 56, offer.AccentColor)
+			pathSpan.Name = "DoorPath_" .. tostring(bay.Index); pathSpan.Parent = doorsFolder
+			if boundsFolder then
+				local blk = Core.MakePart(Vector3.new(bay.Width + 1, 20, 2.2), bayCf * CFrame.new(0, 10, 0), {
+					Name = "ZoneGate_Exit_" .. tostring(bay.Index), Transparency = 1, CanCollide = locked, CanQuery = false, CanTouch = false, CastShadow = false,
+				})
+				blk:SetAttribute("DoorIndex", bay.Index); blk.Parent = boundsFolder
+			end
+		else
+			DeidaraProps.ClosedBayWall(bayCf, bay.Width).Parent = doorsFolder
+		end
+	end
+	Core.SetBranchDoorsLocked(stage, locked, if instant ~= nil then instant else true)
+end
+
+function DeidaraStage.SetBranchDoorsLocked(stage: Model, locked: boolean, instant: boolean?) Core.SetBranchDoorsLocked(stage, locked, instant) end
+function DeidaraStage.GetDoorTriggers(stage: Model): { DoorTriggerHandle } return Core.GetDoorTriggers(stage) end
 
 function DeidaraStage.Build(options: BuildOptions?): Model
 	local orig = (options and options.Origin) or DeidaraLayout.DEFAULT_ORIGIN
 	local shouldApplyLighting = if options and options.ApplyLighting ~= nil then options.ApplyLighting else true
 	local createSpawnLocation = (options ~= nil and options.CreateSpawnLocation == true)
-	if options and options.UseHunyuanMeshes ~= nil then
-		DeidaraLayout.USE_HUNYUAN_MESHES = options.UseHunyuanMeshes
-	else
-		DeidaraLayout.USE_HUNYUAN_MESHES = true
-	end
-
 	DeidaraStage.Clear(orig)
-	if shouldApplyLighting then
-		DeidaraStage.ApplyLighting()
-	end
+	if shouldApplyLighting then DeidaraStage.ApplyLighting() end
 	DeidaraStage.BuildTerrain(orig)
-
-	local stage = Instance.new("Model")
-	stage.Name = "DeidaraStage"
-	stage.WorldPivot = CFrame.new(orig)
-	stage.Parent = workspace
-
-	for _, zoneId in ipairs(DeidaraLayout.ZoneOrder) do
-		DeidaraStage.BuildZone(stage, zoneId, orig, createSpawnLocation)
-	end
-
+	local stage = Instance.new("Model"); stage.Name = "DeidaraStage"; stage.WorldPivot = CFrame.new(orig); stage.Parent = workspace
+	buildCanyonBackdrop(orig).Parent = stage
+	local initId = (options and options.InitialTemplateId) or DeidaraLayout.PickInitialTemplateId()
+	if not DeidaraLayout.Templates[initId] then initId = DeidaraLayout.PickInitialTemplateId() end
+	DeidaraStage.LoadChamber(stage, initId, 1, createSpawnLocation)
 	return stage
 end
 
-function DeidaraStage.GetZoneIdForRound(roundNum: number): string
-	local idx = math.clamp(roundNum, 1, #DeidaraStage.ROUND_ZONES)
-	return DeidaraStage.ROUND_ZONES[idx]
+function DeidaraStage.GetActiveTemplateId(stage: Model): string
+	local id = stage:GetAttribute("ActiveTemplateId")
+	return if typeof(id) == "string" and DeidaraLayout.Templates[id] then id else DeidaraLayout.DEFAULT_START_TEMPLATE_ID
 end
-
-function DeidaraStage.GetZoneDef(zoneId: string): DeidaraLayout.ZoneDef?
-	return DeidaraLayout.Zones[zoneId]
+function DeidaraStage.GetActiveZoneDef(stage: Model): DeidaraLayout.ZoneDef return DeidaraLayout.Templates[DeidaraStage.GetActiveTemplateId(stage)] end
+function DeidaraStage.IsActiveEventChamber(stage: Model): boolean return DeidaraStage.GetActiveZoneDef(stage).Category == "Event" end
+function DeidaraStage.GetActiveEventLabel(stage: Model): string?
+	local z = DeidaraStage.GetActiveZoneDef(stage); return if z.Category == "Event" then (z.EventDescription or z.DisplayName) else nil
 end
-
-function DeidaraStage.GetZoneEntryPosition(zoneId: string, origin: Vector3?): Vector3
-	local orig = origin or DeidaraLayout.DEFAULT_ORIGIN
-	local z = DeidaraLayout.Zones[zoneId]
-	local entryF = if z then z.MinF + 18 else 18
-	return DeidaraLayout.ToWorld(orig, 0, DeidaraLayout.GROUND_Y + 3, entryF)
+function DeidaraStage.GetActiveEntryPosition(stage: Model): Vector3
+	local orig = stage:GetPivot().Position; local z = DeidaraStage.GetActiveZoneDef(stage)
+	return DeidaraLayout.ToWorld(orig, 0, DeidaraLayout.GROUND_Y + 3, z.EntryF)
 end
-
-function DeidaraStage.GetZoneExitPosition(zoneId: string, origin: Vector3?): Vector3?
-	local orig = origin or DeidaraLayout.DEFAULT_ORIGIN
-	local z = DeidaraLayout.Zones[zoneId]
-	if not z then
-		return nil
-	end
-	if z.ZoneType == "Boss" then
-		local p = DeidaraLayout.EXIT_PORTAL_LOCAL
-		return DeidaraLayout.ToWorld(orig, p.X, DeidaraLayout.GROUND_Y + 5, p.F)
-	end
-	if not z.ExitWidth then
-		return nil
-	end
-	return DeidaraLayout.ToWorld(orig, 0, DeidaraLayout.GROUND_Y + 4, z.MaxF - 2)
-end
-
-function DeidaraStage.GetZoneBounds(zoneId: string, origin: Vector3?, includeExit: boolean?): Types.ActiveZoneInfo
-	local orig = origin or DeidaraLayout.DEFAULT_ORIGIN
-	local z = DeidaraLayout.Zones[zoneId]
-	assert(z ~= nil, "Zona desconocida en DeidaraLayout: " .. tostring(zoneId))
-	return {
-		Id = z.Id,
-		Name = z.DisplayName,
-		Shape = z.Shape,
-		Center = DeidaraLayout.ToWorld(orig, z.CenterX, DeidaraLayout.GROUND_Y + 3, z.CenterF),
-		Radius = z.Radius,
-		HalfSizeX = (z.MaxX - z.MinX) * 0.5,
-		HalfSizeZ = (z.MaxF - z.MinF) * 0.5,
-		ExitPos = if includeExit then DeidaraStage.GetZoneExitPosition(zoneId, orig) else nil,
-	}
-end
-
-function DeidaraStage.GetZoneEnemySpawns(stage: Model, zoneId: string): { Vector3 }
-	local spawns: { Vector3 } = {}
-	local zoneModel = stage:FindFirstChild(zoneId)
-	local markers = if zoneModel then zoneModel:FindFirstChild("Markers") else nil
-	if markers then
-		for _, child in ipairs(markers:GetChildren()) do
-			if child:IsA("BasePart") and string.sub(child.Name, 1, 11) == "EnemySpawn_" then
-				table.insert(spawns, child.Position + Vector3.new(0, 1, 0))
-			end
+function DeidaraStage.GetActiveZoneBounds(stage: Model, includeExit: boolean?): Types.ActiveZoneInfo
+	local orig = stage:GetPivot().Position; local z = DeidaraStage.GetActiveZoneDef(stage); local exitPos: Vector3? = nil
+	if includeExit then
+		if z.Category == "Boss" then
+			local p = DeidaraLayout.EXIT_PORTAL_LOCAL; exitPos = DeidaraLayout.ToWorld(orig, p.X, DeidaraLayout.GROUND_Y + 5, p.F)
+		elseif #z.DoorBays > 0 then
+			local offers = Core.GetStageDoorOffers(stage); local bay: Core.DoorBayDef? = nil
+			if #offers > 0 then for _, b in ipairs(z.DoorBays) do if b.Index == offers[1].DoorIndex then bay = b; break end end end
+			local chosen = bay or z.DoorBays[2] or z.DoorBays[1]
+			exitPos = (DeidaraLayout.ToCFrame(orig, chosen.X, DeidaraLayout.GROUND_Y + 4, chosen.F, chosen.YawDeg) * CFrame.new(0, 0, 2)).Position
 		end
 	end
-	if #spawns == 0 then
-		table.insert(spawns, DeidaraStage.GetZoneBounds(zoneId).Center)
-	end
+	return { Id = z.Id, Name = z.DisplayName, Shape = z.Shape, Center = DeidaraLayout.ToWorld(orig, z.CenterX, DeidaraLayout.GROUND_Y + 3, z.CenterF), Radius = z.Radius, HalfSizeX = (z.MaxX - z.MinX) * 0.5, HalfSizeZ = (z.MaxF - z.MinF) * 0.5, ExitPos = exitPos }
+end
+function DeidaraStage.GetZoneIdForRound(roundNum: number): string return DeidaraStage.ROUND_ZONES[math.clamp(roundNum, 1, #DeidaraStage.ROUND_ZONES)] end
+function DeidaraStage.GetZoneDef(zoneId: string): DeidaraLayout.ZoneDef? return DeidaraLayout.Templates[zoneId] or DeidaraLayout.Templates[DeidaraLayout.DEFAULT_START_TEMPLATE_ID] end
+function DeidaraStage.GetZoneEntryPosition(zoneId: string, origin: Vector3?): Vector3
+	local orig = origin or DeidaraLayout.DEFAULT_ORIGIN; local z = DeidaraLayout.Templates[zoneId]
+	return DeidaraLayout.ToWorld(orig, 0, DeidaraLayout.GROUND_Y + 3, if z then z.EntryF else 16)
+end
+function DeidaraStage.GetZoneBounds(zoneId: string, origin: Vector3?, includeExit: boolean?): Types.ActiveZoneInfo
+	local orig = origin or DeidaraLayout.DEFAULT_ORIGIN; local z = DeidaraLayout.Templates[zoneId] or DeidaraLayout.Templates[DeidaraLayout.DEFAULT_START_TEMPLATE_ID]
+	local exitPos: Vector3? = nil
+	if includeExit and z.Category == "Boss" then local p = DeidaraLayout.EXIT_PORTAL_LOCAL; exitPos = DeidaraLayout.ToWorld(orig, p.X, DeidaraLayout.GROUND_Y + 5, p.F) end
+	return { Id = z.Id, Name = z.DisplayName, Shape = z.Shape, Center = DeidaraLayout.ToWorld(orig, z.CenterX, DeidaraLayout.GROUND_Y + 3, z.CenterF), Radius = z.Radius, HalfSizeX = (z.MaxX - z.MinX) * 0.5, HalfSizeZ = (z.MaxF - z.MinF) * 0.5, ExitPos = exitPos }
+end
+function DeidaraStage.GetZoneEnemySpawns(stage: Model, _zoneId: string): { Vector3 }
+	local spawns: { Vector3 } = {}; local chamber = stage:FindFirstChild("ActiveChamber"); local markers = if chamber then chamber:FindFirstChild("Markers") else nil
+	if markers then for _, c in ipairs(markers:GetChildren()) do if c:IsA("BasePart") and string.sub(c.Name, 1, 11) == "EnemySpawn_" then table.insert(spawns, c.Position + Vector3.new(0, 1, 0)) end end end
+	if #spawns == 0 then table.insert(spawns, DeidaraStage.GetActiveZoneBounds(stage, false).Center) end
 	return spawns
 end
-
 function DeidaraStage.GetBossSpawn(stage: Model, origin: Vector3?): Vector3
-	local zoneModel = stage:FindFirstChild("Deidara_Z5")
-	local markers = if zoneModel then zoneModel:FindFirstChild("Markers") else nil
-	local bossMarker = if markers then markers:FindFirstChild("BossSpawn") else nil
-	if bossMarker and bossMarker:IsA("BasePart") then
-		return bossMarker.Position + Vector3.new(0, 1, 0)
-	end
-	local orig = origin or DeidaraLayout.DEFAULT_ORIGIN
-	local b = DeidaraLayout.BOSS_SPAWN_LOCAL
+	local chamber = stage:FindFirstChild("ActiveChamber"); local markers = if chamber then chamber:FindFirstChild("Markers") else nil
+	local bm = if markers then markers:FindFirstChild("BossSpawn") else nil
+	if bm and bm:IsA("BasePart") then return bm.Position + Vector3.new(0, 1, 0) end
+	local orig = origin or DeidaraLayout.DEFAULT_ORIGIN; local b = DeidaraLayout.BOSS_SPAWN_LOCAL
 	return DeidaraLayout.ToWorld(orig, b.X, DeidaraLayout.GROUND_Y + 1, b.F)
 end
-
-function DeidaraStage.GetZoneExitTrigger(stage: Model, zoneId: string): BasePart?
-	local zoneModel = stage:FindFirstChild(zoneId)
-	local bounds = if zoneModel then zoneModel:FindFirstChild("Bounds") else nil
-	local trig = if bounds then bounds:FindFirstChild("GateExitTrigger") else nil
-	if trig and trig:IsA("BasePart") then
-		return trig
-	end
-	return nil
-end
-
+function DeidaraStage.GetZoneExitTrigger(stage: Model, _zoneId: string): BasePart? local h = DeidaraStage.GetDoorTriggers(stage); return if #h > 0 then h[1].Trigger else nil end
+function DeidaraStage.SetZoneGatesLocked(stage: Model, _zoneId: string, _lockEntry: boolean, lockExit: boolean, instant: boolean?) DeidaraStage.SetBranchDoorsLocked(stage, lockExit, instant) end
+function DeidaraStage.IsEventChamber(zoneId: string): boolean local z = DeidaraLayout.Templates[zoneId]; return z ~= nil and z.Category == "Event" end
 function DeidaraStage.GetExitPortal(stage: Model): Model?
-	local zoneModel = stage:FindFirstChild("Deidara_Z5")
-	local structures = if zoneModel then zoneModel:FindFirstChild("Structures") else nil
-	local portal = if structures then structures:FindFirstChild("HidanKakuzuExitPortal") else nil
-	if portal and portal:IsA("Model") then
-		return portal
-	end
-	return nil
+	local ch = stage:FindFirstChild("ActiveChamber"); local st = if ch then ch:FindFirstChild("Structures") else nil
+	local p = if st then st:FindFirstChild("HidanKakuzuExitPortal") else nil
+	return if p and p:IsA("Model") then p else nil
 end
-
-function DeidaraStage.GetExitPortalTrigger(stage: Model): BasePart?
-	local portal = DeidaraStage.GetExitPortal(stage)
-	local trig = if portal then portal:FindFirstChild("HidanKakuzuPortalTrigger") else nil
-	if trig and trig:IsA("BasePart") then
-		return trig
-	end
-	return nil
-end
-
-local function applySealGateState(gateModel: Model, locked: boolean, instant: boolean?)
-	local alreadyLocked = gateModel:GetAttribute("Locked")
-	gateModel:SetAttribute("Locked", locked)
-
-	local style = (gateModel:GetAttribute("GateStyle") :: string?) or "Combat"
-	local activeColor = if locked then Palette.SealSealed else (if style == "BossDeidara" then Palette.PortalTeal else Palette.SealOpen)
-
-	local barrier = gateModel:FindFirstChild("SealBarrier")
-	if barrier and barrier:IsA("BasePart") then
-		barrier.CanCollide = locked
-		barrier.Transparency = if locked then 0.45 else 1
-	end
-
-	for _, child in ipairs(gateModel:GetChildren()) do
-		if child:IsA("BasePart") and child.Name == "SealLantern" then
-			child.Color = activeColor
-			local light = child:FindFirstChildOfClass("PointLight")
-			if light then
-				light.Color = activeColor
-			end
-		elseif child:IsA("BasePart") and child.Name == "GateCrestOrb" then
-			local gui = child:FindFirstChild("GateSignGui")
-			local statusLbl = if gui then gui:FindFirstChild("Status") else nil
-			if statusLbl and statusLbl:IsA("TextLabel") then
-				statusLbl.Text = if locked then "SELLADA — Derrota a los enemigos" else "ABIERTA — Avanza"
-				statusLbl.TextColor3 = if locked then Color3.fromRGB(255, 146, 118) else Palette.PortalTeal
-			end
-		end
-	end
-
-	local token = (gateAnimTokens[gateModel] or 0) + 1
-	gateAnimTokens[gateModel] = token
-
-	for _, leafName in ipairs({ "LeftDoorLeaf", "RightDoorLeaf" }) do
-		local leafModel = gateModel:FindFirstChild(leafName)
-		if leafModel and leafModel:IsA("Model") then
-			local closedCf = leafModel:GetAttribute("ClosedCFrame") :: CFrame?
-			local openCf = leafModel:GetAttribute("OpenCFrame") :: CFrame?
-			local panel = leafModel:FindFirstChild("LeafPanel")
-			if panel and panel:IsA("BasePart") then
-				panel.CanCollide = locked
-			end
-			if closedCf and openCf then
-				local targetCf = if locked then closedCf else openCf
-				if instant or alreadyLocked == locked then
-					leafModel:PivotTo(targetCf)
-				else
-					local startCf = leafModel:GetPivot()
-					local alphaVal = Instance.new("NumberValue")
-					alphaVal.Value = 0
-					local conn = alphaVal:GetPropertyChangedSignal("Value"):Connect(function()
-						if gateAnimTokens[gateModel] ~= token or not leafModel.Parent then
-							return
-						end
-						leafModel:PivotTo(startCf:Lerp(targetCf, alphaVal.Value))
-					end)
-					local tween = TweenService:Create(
-						alphaVal,
-						TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-						{ Value = 1 }
-					)
-					tween.Completed:Once(function()
-						conn:Disconnect()
-						alphaVal:Destroy()
-						if gateAnimTokens[gateModel] == token and leafModel.Parent then
-							leafModel:PivotTo(targetCf)
-						end
-					end)
-					tween:Play()
-				end
-			end
-		end
-	end
-end
-
-function DeidaraStage.SetZoneGatesLocked(stage: Model, zoneId: string, lockEntry: boolean, lockExit: boolean, instant: boolean?)
-	local zoneModel = stage:FindFirstChild(zoneId)
-	if not zoneModel then
-		return
-	end
-
-	local bounds = zoneModel:FindFirstChild("Bounds")
-	if bounds then
-		local entryGate = bounds:FindFirstChild("ZoneGate_Entry")
-		if entryGate and entryGate:IsA("BasePart") then
-			entryGate.CanCollide = lockEntry
-			entryGate.Transparency = if lockEntry then 0.55 else 1
-		end
-		local exitGate = bounds:FindFirstChild("ZoneGate_Exit")
-		if exitGate and exitGate:IsA("BasePart") then
-			exitGate.CanCollide = lockExit
-			exitGate.Transparency = 1
-		end
-	end
-
-	local structures = zoneModel:FindFirstChild("Structures")
-	local sealGate = if structures then structures:FindFirstChild("ExitSealGate") else nil
-	if sealGate and sealGate:IsA("Model") then
-		applySealGateState(sealGate, lockExit, instant)
-	end
-end
-
-function DeidaraStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?)
-	local portal = DeidaraStage.GetExitPortal(stage)
-	if not portal then
-		return
-	end
-	portal:SetAttribute("Active", active)
-
-	local core = portal:FindFirstChild("PortalCore")
-	if core and core:IsA("BasePart") then
-		local targetColor = if active then Palette.PortalDeep else Palette.PortalDormant
-		local targetTransparency = if active then 0.20 else 0.86
-		if instant then
-			core.Color = targetColor
-			core.Transparency = targetTransparency
-		else
-			TweenService:Create(
-				core,
-				TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Color = targetColor, Transparency = targetTransparency }
-			):Play()
-		end
-
-		local light = core:FindFirstChild("PortalLight")
-		if light and light:IsA("PointLight") then
-			light.Enabled = active
-			light.Brightness = if active then 5.0 else 0
-		end
-
-		local particles = core:FindFirstChild("PortalVortexParticles")
-		if particles and particles:IsA("ParticleEmitter") then
-			particles.Rate = if active then 50 else 0
-			if active then
-				particles:Emit(32)
-			end
-		end
-
-		local prompt = core:FindFirstChild("HidanKakuzuPortalPrompt")
-		if prompt and prompt:IsA("ProximityPrompt") then
-			prompt.Enabled = active
-		end
-	end
-
-	local ring = portal:FindFirstChild("PortalEnergyRing")
-	if ring and ring:IsA("BasePart") then
-		local targetT = if active then 0.45 else 1
-		if instant then
-			ring.Transparency = targetT
-		else
-			TweenService:Create(
-				ring,
-				TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Transparency = targetT }
-			):Play()
-		end
-	end
-
-	local trigger = portal:FindFirstChild("HidanKakuzuPortalTrigger")
-	if trigger and trigger:IsA("BasePart") then
-		trigger.CanTouch = active
-	end
-
-	local signAnchor = portal:FindFirstChild("PortalSignAnchor")
-	local gui = if signAnchor then signAnchor:FindFirstChild("PortalSignGui") else nil
-	if gui then
-		local titleLbl = gui:FindFirstChild("Title")
-		local statusLbl = gui:FindFirstChild("Status")
-		if titleLbl and titleLbl:IsA("TextLabel") then
-			titleLbl.TextColor3 = if active then Palette.PortalTeal else Color3.fromRGB(224, 214, 198)
-		end
-		if statusLbl and statusLbl:IsA("TextLabel") then
-			statusLbl.Text = if active then "PORTAL ACTIVO — Entra para avanzar" else "SELLADO — Derrota a Deidara"
-			statusLbl.TextColor3 = if active then Palette.PortalViolet else Color3.fromRGB(255, 146, 118)
-		end
-	end
-end
-
+function DeidaraStage.GetExitPortalTrigger(stage: Model): BasePart? local p = DeidaraStage.GetExitPortal(stage); local t = if p then p:FindFirstChild("HidanKakuzuPortalTrigger") else nil; return if t and t:IsA("BasePart") then t else nil end
+function DeidaraStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?) Core.SetExitPortalActive(DeidaraStage.GetExitPortal(stage), active, instant) end
 function DeidaraStage.BindPortalToBoss(stage: Model, bossModel: Model, onEnterPortal: ((player: Player) -> ())?)
-	DeidaraStage.SetExitPortalActive(stage, false, true)
-
-	local hum = bossModel:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum.Died:Once(function()
-			DeidaraStage.SetExitPortalActive(stage, true, false)
-		end)
-	end
-
-	if onEnterPortal then
-		local portal = DeidaraStage.GetExitPortal(stage)
-		local core = if portal then portal:FindFirstChild("PortalCore") else nil
-		local prompt = if core then core:FindFirstChild("HidanKakuzuPortalPrompt") else nil
-		if prompt and prompt:IsA("ProximityPrompt") then
-			prompt.Triggered:Connect(function(player: Player)
-				if portal and portal:GetAttribute("Active") == true then
-					onEnterPortal(player)
-				end
-			end)
-		end
-	end
+	Core.BindPortalToBoss(DeidaraStage.GetExitPortal(stage), bossModel, function(a: boolean, inst: boolean?) DeidaraStage.SetExitPortalActive(stage, a, inst) end, onEnterPortal)
 end
 
 return DeidaraStage
