@@ -3,7 +3,7 @@
 --   * Construye el Espadón Matademonios con trails reales, filos de energía antimagia y luz (spr).
 --   * Mantiene guardia de combate dinámica en reposo/carrera (postura CaC, Ráfagas y Unión).
 --   * Tajo Antimagia (combo alternante de 2 cortes pesados) y Ráfagas a distancia.
---   * Skill 1: entrada, vueltas completas y remate del clip R15 de Antimagia.
+--   * Skill 1: giro rápido de lanzamiento (0.10 s) que libera el tornado móvil de Antimagia.
 --   * Skill 2 (Cuerno de Toro): Asta se inclina en embestida y CARGA CON SU ESPADA al frente a dos manos + remate.
 --   * Ultimate (Unión): alza el espadón al cielo mientras despierta el filo carmesí.
 -- Propietario: Rol 4 (UI, Cámara, VFX, Animación y Audio).
@@ -15,6 +15,7 @@ local spr = require(ThirdParty:WaitForChild("spr"))
 local TornadoClip = require(script.Parent:WaitForChild("AntiMagicTornado"))
 local AntiMagicAnimator = {}
 
+local PURE_BLACK = Color3.fromRGB(4, 4, 6)
 local BLACK_MATTE = Color3.fromRGB(16, 14, 22)
 local BLADE_STEEL = Color3.fromRGB(36, 34, 46)
 local BLADE_FULLER = Color3.fromRGB(12, 10, 16)
@@ -345,13 +346,19 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 	local tornadoActive = false
 	local tornadoEndsAt = 0
 	local tornadoStartedAt = 0
+	local tornadoSpinDuration = 0.10
+	local tornadoDuration = 3.5
 	local tornadoRadius = 11.0
-	local tornadoTurns = 1
-	local tornadoJoints: { [number]: Motor6D } = {}
-	for index, name in TornadoClip.Joints do
-		local motor = if name == "Sword" then sword.Motor else (joints :: any)[name]
-		if motor then tornadoJoints[index] = motor end
+	local tornadoId: number? = nil
+	local tornadoJoints: { [string]: Motor6D } = { Sword = sword.Motor }
+	for name, motor in (joints :: any) do
+		if motor then tornadoJoints[name] = motor end
 	end
+	local normalOuterTrailColor = sword.OuterTrail.Color
+	local normalOuterLight = sword.OuterTrail.LightEmission
+	local normalEdgeTrailColor = sword.EdgeTrail.Color
+	local normalEdgeLight = sword.EdgeTrail.LightEmission
+	local blackTrail = ColorSequence.new(PURE_BLACK)
 
 	local bullChargeActive = false
 	local bullChargeEndsAt = 0
@@ -417,8 +424,9 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 		if active ~= lastTornadoVis then
 			lastTornadoVis = active
 			if active then
-				spr.target(sword.TornadoExt, 0.85, 22, { Transparency = 0.28 })
-				spr.target(sword.TornadoExtEdge, 0.85, 22, { Transparency = 0.16 })
+				sword.TornadoExt.Color = PURE_BLACK
+				spr.target(sword.TornadoExt, 0.85, 22, { Transparency = 0.22 })
+				spr.target(sword.TornadoExtEdge, 0.9, 24, { Transparency = 1 })
 			else
 				spr.target(sword.TornadoExt, 0.9, 24, { Transparency = 1 })
 				spr.target(sword.TornadoExtEdge, 0.9, 24, { Transparency = 1 })
@@ -427,8 +435,24 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 		if active then
 			local extLen = math.max(1.5, liveRadius - 7.6)
 			sword.TornadoExt.Size = Vector3.new(1.35, extLen, 0.14)
-			sword.TornadoExtEdge.Size = Vector3.new(1.52, extLen, 0.08)
+			sword.TornadoExtEdge.Transparency = 1
 		end
+	end
+
+	local function endTornado()
+		if not tornadoActive then return end
+		tornadoActive = false
+		tornadoId = nil
+		for _, motor in tornadoJoints do
+			if motor.Parent then motor.Transform = CFrame.identity end
+		end
+		setTrails(false)
+		sword.OuterTrail.Color = normalOuterTrailColor
+		sword.OuterTrail.LightEmission = normalOuterLight
+		sword.EdgeTrail.Color = normalEdgeTrailColor
+		sword.EdgeTrail.LightEmission = normalEdgeLight
+		lastAuraKey = ""
+		setTornadoVisuals(false, tornadoRadius)
 	end
 
 	local function attachSwordToHand()
@@ -539,13 +563,17 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 			swapStartedAt = now
 			drawnUntil = math.max(drawnUntil, now + 1.4)
 		elseif abilityId == "AntiMagicTornado" and kind == "Cast" then
+			endTornado()
+			tornadoId = data.CastId
 			tornadoActive = true
-			local duration = tonumber(data.Duration) or 2.5
+			tornadoSpinDuration = math.max(0.05, tonumber(data.SpinDuration) or 0.10)
+			tornadoDuration = tonumber(data.Duration) or 3.5
 			tornadoStartedAt = now - math.max(0, workspace:GetServerTimeNow() - (data.StartedAt or workspace:GetServerTimeNow()))
-			tornadoEndsAt = tornadoStartedAt + duration
+			tornadoEndsAt = tornadoStartedAt + tornadoDuration
 			tornadoRadius = (tonumber(data.Radius) or 11) / (if data.Union then 1.2 else 1)
-			tornadoTurns = math.max(1, math.round((duration - 0.8) * (if data.Union then 2.4 else 2)))
-			drawnUntil = math.max(drawnUntil, tornadoEndsAt + 1.2)
+			drawnUntil = math.max(drawnUntil, tornadoEndsAt + 0.8)
+		elseif abilityId == "AntiMagicTornado" and kind == "Cancel" and data.CastId == tornadoId then
+			endTornado()
 		elseif abilityId == "BullThrust" then
 			if kind == "Cast" then
 				bullChargeActive = true
@@ -565,6 +593,7 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 
 	function rig:Step(dt: number)
 		if destroyed or not character.Parent or humanoid.Health <= 0 then
+			endTornado()
 			return
 		end
 
@@ -586,12 +615,7 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 		local isRanged = character:GetAttribute("WeaponStance") == "Ranged"
 
 		-- Expiración automática de estados con duración
-		if tornadoActive and now >= tornadoEndsAt then
-			tornadoActive = false
-			for _, motor in tornadoJoints do
-				if motor.Parent then motor.Transform = CFrame.identity end
-			end
-		end
+		if tornadoActive and now >= tornadoEndsAt then endTornado() end
 		if bullChargeActive and now >= bullChargeEndsAt then
 			bullChargeActive = false
 			bullFinishStartedAt = now
@@ -630,7 +654,7 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 			)
 
 			local elapsed = now - bullChargeStartedAt
-			local chargeFade = math.clamp(elapsed / 0.06, 0, 1)
+			local chargeFade = math.clamp(elapsed / 0.04, 0, 1)
 
 			-- Inclinación fiera hacia adelante (centro de gravedad bajo, cabeza al frente)
 			blendJoint(joints.Root, CFrame.new(0, -0.45, 0) * CFrame.Angles(math.rad(-26), 0, 0), chargeFade)
@@ -679,37 +703,24 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 			return
 		end
 
-		-- La espada sigue la mano. La fase central repite vueltas completas sin saltar al remate.
+		-- Giro continuo estilo Blade Fury en negro total (entrada rápida en 0.10 s)
 		if tornadoActive then
 			attachSwordToHand()
+			local elapsed = math.max(0, now - tornadoStartedAt)
+			local weight = smoothEnvelope(elapsed, tornadoDuration, tornadoSpinDuration, 0.12)
+			sword.OuterTrail.Color = blackTrail
+			sword.OuterTrail.LightEmission = 0
+			sword.EdgeTrail.Color = blackTrail
+			sword.EdgeTrail.LightEmission = 0
 			setTrails(true)
-			local elapsed = now - tornadoStartedAt
-			local remaining = tornadoEndsAt - now
-			local liveRadius = tornadoRadius * (if isUnion then 1.2 else 1)
-			setTornadoVisuals(elapsed > 0.22 and remaining > 0.21, liveRadius)
-			refreshSwordEnergy("Tornado_" .. tostring(isUnion), isUnion, isRanged, true)
-
-			local intro, outro = 0.36, 0.44
-			local frame: number
-			if elapsed < intro then
-				frame = 18 * elapsed / intro
-			elseif remaining <= outro then
-				frame = 33 + 15 * (1 - remaining / outro)
-			else
-				local loopTime = tornadoEndsAt - tornadoStartedAt - intro - outro
-				local phase = ((elapsed - intro) * tornadoTurns / loopTime) % 1
-				frame = 18 + 15 * phase
+			setTornadoVisuals(true, tornadoRadius * (if isUnion then 1.2 else 1))
+			if lastAuraKey ~= "TornadoPureBlack" then
+				lastAuraKey = "TornadoPureBlack"
+				spr.target(sword.AuraL, 0.85, 22, { Transparency = 1 })
+				spr.target(sword.AuraR, 0.85, 22, { Transparency = 1 })
+				spr.target(sword.Light, 0.85, 22, { Brightness = 0 })
 			end
-			local index = math.floor(frame)
-			local first = TornadoClip.Frames[index + 1]
-			local second = TornadoClip.Frames[math.min(index + 2, #TornadoClip.Frames)]
-			local weight = math.clamp(math.min(elapsed / 0.055, remaining / 0.09), 0, 1)
-			for i, motor in tornadoJoints do
-				local pose = first[i]:Lerp(second[i], frame - index)
-				if motor.Parent then
-					motor.Transform = CFrame.identity:Lerp(pose, weight)
-				end
-			end
+			TornadoClip.Apply(tornadoJoints, elapsed, weight)
 			return
 		end
 
@@ -842,6 +853,7 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 		if destroyed then
 			return
 		end
+		endTornado()
 		destroyed = true
 		setBackSwordVisible(true)
 		spr.stop(sword.AuraL)

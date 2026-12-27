@@ -34,6 +34,12 @@ local MAX_SHAKE_DISTANCE = 45
 
 local currentPresetIndex = 1
 local customZoomMultiplier = 1.00
+local attackZoom = 1
+
+-- Encuadre temporal independiente de la preferencia de zoom del jugador.
+function CameraController.SetAttackZoom(multiplier: number)
+	attackZoom = math.clamp(multiplier, 0.95, 1.12)
+end
 local currentLookAhead = Vector3.zero
 local lastFocusPosition: Vector3? = nil
 local currentShakeOffset = CFrame.identity
@@ -167,7 +173,7 @@ function CameraController.ComputeCameraCFrame(
 
 	local vp = viewportSize or Vector2.new(1920, 1080)
 	local touch = isTouchPreferred == true
-	local effectiveZoom = customZoomMultiplier * CameraController.ComputeAspectMultiplier(vp, touch)
+	local effectiveZoom = customZoomMultiplier * attackZoom * CameraController.ComputeAspectMultiplier(vp, touch)
 
 	local finalFocus = focusPosition + currentLookAhead
 	local scaledOffset = CameraController.DefaultOffset * effectiveZoom

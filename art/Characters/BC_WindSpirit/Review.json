@@ -1,0 +1,35 @@
+{
+  "reference": "Reference.png",
+  "version": "5.3.1",
+  "axes": "Blender -Y, Z arriba. Roblox -Z, Y arriba. Altura 6 studs antes de escalar.",
+  "accessories": "Grimorio flotante en LeftHand, capa y capucha en UpperTorso, funda en LowerTorso. Bordados y cara proyectados desde la lámina.",
+  "objects": 15,
+  "materials": 1,
+  "triangles": 8248,
+  "clips": {
+    "Run_Ninja": {
+      "frames": 25,
+      "gaps": {}
+    },
+    "Walk_Agile": {
+      "frames": 41,
+      "gaps": {}
+    }
+  },
+  "imports": {
+    "glb": {
+      "parts": 15,
+      "boundsError": 0.0,
+      "images": [
+        "WindAtlas"
+      ]
+    },
+    "fbx": {
+      "parts": 15,
+      "boundsError": 0.0,
+      "images": [
+        "WindAtlas"
+      ]
+    }
+  }
+}

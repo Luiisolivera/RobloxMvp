@@ -1,0 +1,37 @@
+{
+  "reference": "Reference.png",
+  "version": "5.3.1",
+  "axes": "Blender -Y, Z arriba. Roblox -Z, Y arriba. Escala del cuerpo original, 6 studs sin corona.",
+  "accessories": "Grimorio cerrado en LowerTorso, ala y capa en UpperTorso, media corona en Head. Bordados y cara proyectados desde la lámina.",
+  "objects": 15,
+  "materials": 1,
+  "triangles": 12860,
+  "clips": {
+    "Run_Ninja": {
+      "frames": 25,
+      "gaps": {}
+    },
+    "Walk_Agile": {
+      "frames": 41,
+      "gaps": {}
+    }
+  },
+  "imports": {
+    "glb": {
+      "parts": 15,
+      "boundsError": 0.0,
+      "images": [
+        "Bc_WindSpirit_AlternateFormAtlas"
+      ]
+    },
+    "fbx": {
+      "parts": 15,
+      "boundsError": 1e-06,
+      "images": [
+        "SpiritAtlas"
+      ]
+    }
+  },
+  "height": 6.3462,
+  "source": "art/Characters/BC_WindSpirit/BC_WindSpirit.blend"
+}

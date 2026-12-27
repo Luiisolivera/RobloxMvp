@@ -32,6 +32,8 @@ local supported: { [string]: boolean } = {
 	BC_AntiMagic_AlterForm = true,
 	JJK_Vessel = true,
 	NAR_FoxNinja = true,
+	BC_WindSpirit = true,
+	OP_StrawHat = true,
 }
 
 -- Los pivotes del atlas se expresan en studs desde el suelo del pedestal.
@@ -83,7 +85,7 @@ end
 function Builder.Create(id: string): Model?
 	-- Carga diferida porque GalleryMeshes también usa Attach.
 	local meshes = require(script.Parent.GalleryMeshes)
-	if id == "BC_AntiMagic_AlterForm" then
+	if id == "BC_AntiMagic_AlterForm" or id == "BC_WindSpirit" or id == "OP_StrawHat" then
 		local template = meshes.Get(id)
 		return if template then template:Clone() else nil
 	end

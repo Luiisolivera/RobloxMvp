@@ -49,6 +49,7 @@ local getEnemies: () -> { Model } = function()
 end
 
 local kitCache: { [string]: KitTypes.CharacterKit } = {}
+local latestAimDirections: { [Player]: Vector3 } = {}
 local castCounter = 0
 local passiveTimers: { [Player]: number } = {}
 
@@ -300,6 +301,26 @@ local function buildCastContext(
 		)
 			HeroRuntime.ApplyPowerBuff(st, duration, powerBoost, attackSpeedBoost, healthRegenMult)
 		end,
+		ApplyCooldownAcceleration = function(rateMult: number, duration: number)
+			local updated = HeroRuntime.ApplyCooldownAcceleration(st, rateMult, duration)
+			for slotKey, newRem in pairs(updated) do
+				fireOne(player, "Cooldown", { Slot = slotKey, Duration = newRem })
+			end
+		end,
+		EndCooldownAcceleration = function()
+			local updated = HeroRuntime.EndCooldownAcceleration(st)
+			for slotKey, newRem in pairs(updated) do
+				fireOne(player, "Cooldown", { Slot = slotKey, Duration = newRem })
+			end
+		end,
+		GetLatestAimDirection = function(): Vector3
+			local saved = latestAimDirections[player]
+			if saved and saved.Magnitude > 0.05 then
+				return saved.Unit
+			end
+			local look = CombatUtil.Flat(parts.Root.CFrame.LookVector)
+			return if look.Magnitude > 0.05 then look.Unit else Vector3.new(0, 0, -1)
+		end,
 		DealDamage = function(enemy: Model, amount: number): boolean
 			return dealDamage(player, enemy, amount)
 		end,
@@ -453,6 +474,7 @@ function CombatService.HandleCast(player: Player, rawSlot: unknown, rawAim: unkn
 		return
 	end
 	local dir = flat.Unit
+	latestAimDirections[player] = dir
 
 	if slot == "BasicAttack" then
 		castBasicAttack(player, st, parts, run, aimPoint, dir)
@@ -473,6 +495,13 @@ function CombatService.HandleCast(player: Player, rawSlot: unknown, rawAim: unkn
 		fireOne(player, "Rejected", { Slot = slot, Reason = "Habilidad bloqueada: asigna un punto (Ctrl + tecla)" })
 		return
 	end
+
+	local kit = loadKit(st.CharDef)
+	if slot == "Ultimate" and kit and kit.TryRecastUltimate and kit.TryRecastUltimate(player, parts.Character, aimPoint, dir) then
+		fireOne(player, "AttackMotion", { Direction = dir, Character = player.Character })
+		return
+	end
+
 	local cooldownKey = AbilityMath.GetCooldownKey(slot, st.WeaponStance)
 	if not HeroRuntime.IsReady(st, cooldownKey) then
 		return
@@ -481,7 +510,6 @@ function CombatService.HandleCast(player: Player, rawSlot: unknown, rawAim: unkn
 	local rankDef = AbilityMath.GetEffectiveRank(ability, rank, function(id: string): boolean
 		return HeroRuntime.HasAugment(st, id)
 	end)
-	local kit = loadKit(st.CharDef)
 	local castFn: ((KitTypes.CastContext) -> ())? = nil
 	if kit then
 		if slot == "Passive" then
@@ -505,7 +533,8 @@ function CombatService.HandleCast(player: Player, rawSlot: unknown, rawAim: unkn
 		return
 	end
 
-	local cooldown = AbilityMath.ComputeCooldown(rankDef.Cooldown or 1, run.CooldownMult)
+	local baseCooldown = AbilityMath.ComputeCooldown(rankDef.Cooldown or 1, run.CooldownMult)
+	local cooldown = HeroRuntime.ComputeAcceleratedCooldown(st, cooldownKey, baseCooldown)
 	HeroRuntime.StartCooldown(st, cooldownKey, cooldown)
 	fireOne(player, "Cooldown", { Slot = cooldownKey, Duration = cooldown })
 
@@ -559,7 +588,20 @@ local function clearPassiveAura(player: Player)
 		if char:GetAttribute("WeaponStance") ~= nil then
 			char:SetAttribute("WeaponStance", nil)
 		end
+		if char:GetAttribute("WindFlightActive") ~= nil then
+			char:SetAttribute("WindFlightActive", nil)
+		end
+		if char:GetAttribute("FlightGroundOffset") ~= nil then
+			char:SetAttribute("FlightGroundOffset", nil)
+		end
+		if char:GetAttribute("SylphStacks") ~= nil then
+			char:SetAttribute("SylphStacks", nil)
+		end
+		if char:GetAttribute("WindSpiritDiveModel") ~= nil then
+			char:SetAttribute("WindSpiritDiveModel", nil)
+		end
 	end
+	player:SetAttribute("SylphStacks", nil)
 end
 
 RunService.Heartbeat:Connect(function(dt: number)
@@ -656,6 +698,7 @@ end
 function CombatService.CleanupPlayer(player: Player)
 	CombatService.ResetKit(player, true)
 	passiveTimers[player] = nil
+	latestAimDirections[player] = nil
 	clearPassiveAura(player)
 	HeroRuntime.Stop(player)
 	local alliesFolder = workspace:FindFirstChild("ActiveAllies")
@@ -670,6 +713,7 @@ end
 
 Players.PlayerRemoving:Connect(function(player: Player)
 	passiveTimers[player] = nil
+	latestAimDirections[player] = nil
 end)
 
 return CombatService

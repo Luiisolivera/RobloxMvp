@@ -149,15 +149,17 @@ function Kit.Passive(ctx: KitTypes.CastContext)
 end
 
 --------------------------------------------------------------------
--- SKILL1: TORNADO DE ANTIMAGIA (giro en círculos con daño físico en área)
+-- SKILL1: TORNADO DE ANTIMAGIA (giro rápido + tornado móvil que repele)
 --------------------------------------------------------------------
 function Kit.Skill1(ctx: KitTypes.CastContext)
 	local rd = ctx.RankDef
 	local hasHurricane = ctx.HasAugment(AUGMENT_HURRICANE)
-	local duration = (rd.Duration or 2.5) + (if hasHurricane then 1.2 else 0)
+	local duration = (rd.Duration or 3.5) + (if hasHurricane then 1.2 else 0)
 	local baseRadius = (rd.Radius or 11.0) * (if hasHurricane then 1.25 else 1.0)
 	local tickInterval = rd.TickInterval or 0.25
+	local knockback = rd.KnockbackDistance or 6
 	local dps = rd.Damage or 36
+	local spinDuration = 0.10
 
 	local isUnion = ctx.Character:GetAttribute("ActiveBuffId") == "DevilUnion"
 	local initialRadius = baseRadius * (if isUnion then 1.2 else 1.0)
@@ -169,6 +171,7 @@ function Kit.Skill1(ctx: KitTypes.CastContext)
 		Radius = initialRadius,
 		StartedAt = workspace:GetServerTimeNow(),
 		Duration = duration,
+		SpinDuration = spinDuration,
 		Union = isUnion,
 	})
 
@@ -184,11 +187,22 @@ function Kit.Skill1(ctx: KitTypes.CastContext)
 			local liveUnion = ctx.Character:GetAttribute("ActiveBuffId") == "DevilUnion"
 			local liveRadius = baseRadius * (if liveUnion then 1.2 else 1.0)
 			local tickDamage = ctx.ComputeDamage(dps * tickInterval)
+			local pushDist = knockback * (if liveUnion then 1.2 else 1.0)
 
 			for _, enemy in ipairs(CombatUtil.GetEnemiesInRadius(ctx.GetEnemies(), ctx.Root.Position, liveRadius)) do
 				ctx.DealDamage(enemy, tickDamage)
+				if CombatUtil.IsAlive(enemy) then
+					StatusEffects.Knockback(enemy, ctx.Root.Position, pushDist, 0.18)
+				end
 			end
 		end
+	end
+	if elapsed < duration then
+		ctx.FireEffect("Cancel", {
+			AbilityId = ctx.AbilityId,
+			CastId = ctx.CastId,
+			CasterUserId = ctx.Player.UserId,
+		})
 	end
 end
 
@@ -207,7 +221,7 @@ function Kit.Skill2(ctx: KitTypes.CastContext)
 	local dir = ctx.AimDirection
 	local startPos = ctx.Root.Position
 	local targetEndPos = CombatUtil.ClampToArena(startPos + dir * range, 4)
-	local chargeDuration = 0.38
+	local chargeDuration = 0.42
 	local sweepRadius = 5.5
 
 	local right = dir:Cross(Vector3.new(0, 1, 0))
@@ -255,6 +269,12 @@ function Kit.Skill2(ctx: KitTypes.CastContext)
 			elseif not draggedSet[enemy] then
 				draggedSet[enemy] = true
 				table.insert(dragged, enemy)
+				ctx.FireEffect("BullDrag", {
+					Enemy = enemy,
+					CasterUserId = ctx.Player.UserId,
+					Duration = math.max(0.08, chargeDuration - elapsed),
+					Union = isUnion,
+				})
 			end
 		end
 
@@ -263,11 +283,16 @@ function Kit.Skill2(ctx: KitTypes.CastContext)
 				local eRoot = CombatUtil.GetRoot(enemy)
 				if eRoot then
 					local lateral = ((idx - 1) % 3 - 1) * 1.8
-					local carryPos = CombatUtil.ClampToArena(currentPos + dir * 3.5 + right * lateral, 3.5)
+					local carryPos = CombatUtil.ClampToArena(currentPos + dir * 4.0 + right * lateral, 3.5)
 					enemy:SetAttribute("DisplacedUntil", os.clock() + 0.25)
 					eRoot.AssemblyLinearVelocity = Vector3.zero
-					eRoot.CFrame = CFrame.new(carryPos.X, eRoot.Position.Y, carryPos.Z)
-						* (eRoot.CFrame - eRoot.CFrame.Position)
+					local lookTarget = Vector3.new(currentPos.X, eRoot.Position.Y, currentPos.Z)
+					local carryFlat = Vector3.new(carryPos.X, eRoot.Position.Y, carryPos.Z)
+					if (lookTarget - carryFlat).Magnitude > 0.05 then
+						eRoot.CFrame = CFrame.lookAt(carryFlat, lookTarget)
+					else
+						eRoot.CFrame = CFrame.new(carryFlat) * (eRoot.CFrame - eRoot.CFrame.Position)
+					end
 				end
 			end
 		end

@@ -114,6 +114,34 @@ local Augments: { [string]: Types.AugmentDef } = {
 		Description = "Unión dura +4 s adicionales y otorga +20% de daño físico extra mientras está activa.",
 		ShopCostGold = 200,
 	},
+
+	--------------------------------------------------------------------
+	-- Elegido del Viento (BC_WindSpirit)
+	--------------------------------------------------------------------
+	WindSpirit_ManaTempest = {
+		Id = "WindSpirit_ManaTempest",
+		CharacterId = "BC_WindSpirit",
+		Name = "Brisa de Cuatro Hojas",
+		Description = "+30% de regeneración de maná adicional y la ráfaga de Bendición de Sylph inflige +25% de daño.",
+		ShopCostGold = 150,
+		ManaRegenBonus = 0.30,
+	},
+
+	WindSpirit_TwinCrescent = {
+		Id = "WindSpirit_TwinCrescent",
+		CharacterId = "BC_WindSpirit",
+		Name = "Doble Kamaitachi",
+		Description = "Media luna Kamaitachi aumenta su ancho un 25% e inflige +25% de daño.",
+		ShopCostGold = 175,
+	},
+
+	WindSpirit_BoreasArrow = {
+		Id = "WindSpirit_BoreasArrow",
+		CharacterId = "BC_WindSpirit",
+		Name = "Alabarda de Bóreas",
+		Description = "Inmersión Espiritual dura +3 s adicionales y la gran flecha final inflige +30% de daño con mayor radio.",
+		ShopCostGold = 200,
+	},
 }
 
 -- Devuelve la lista de aumentos disponibles para un personaje, ordenada por precio

@@ -26,6 +26,10 @@ export type HeroState = {
 	Ranks: { [string]: number },
 	Mana: number,
 	CooldownEnds: { [string]: number },
+	CooldownRateMult: number,
+	CooldownRateEndsAt: number,
+	InnateAirborne: boolean,
+	InnateOpenZone: boolean,
 	Augments: { [string]: boolean },
 	BuffEndsAt: number,
 	BuffPowerBoost: number,
@@ -66,6 +70,7 @@ end
 function HeroRuntime.GetRegenBonus(st: HeroState): number
 	local bonus = ((st.Player:GetAttribute("ManaRegenBoost") :: number?) or 0)
 		+ ((st.Player:GetAttribute("ItemManaRegenBonus") :: number?) or 0)
+		+ AbilityMath.GetInnateManaRegenBonus(st.CharDef, st.Level, st.InnateAirborne, st.InnateOpenZone)
 	for augmentId in pairs(st.Augments) do
 		local def = Augments.ById[augmentId]
 		if def and def.ManaRegenBonus then
@@ -73,6 +78,64 @@ function HeroRuntime.GetRegenBonus(st: HeroState): number
 		end
 	end
 	return bonus
+end
+
+-- Evalúa si el héroe está en el aire y/o en zona abierta para innatas condicionales (ej. Amado por el maná)
+local function evaluateWindEnvironment(st: HeroState)
+	local innate = st.CharDef.Innate
+	if not innate or (not innate.AirborneManaRegenBonus and not innate.OpenZoneManaRegenBonus) then
+		return
+	end
+
+	local char = st.Player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local airborne = false
+	local openZone = false
+
+	if char and hum and root and root:IsA("BasePart") and hum.Health > 0 then
+		airborne = (char:GetAttribute("WindFlightActive") == true) or (hum.FloorMaterial == Enum.Material.Air)
+
+		local ignoreList: { Instance } = { char }
+		for _, folderName in ipairs({ "ClientVFX", "ActiveEnemies", "ActiveAllies" }) do
+			local folder = workspace:FindFirstChild(folderName)
+			if folder then
+				table.insert(ignoreList, folder)
+			end
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = ignoreList
+		params.RespectCanCollide = true
+
+		local upHit = workspace:Raycast(root.Position, Vector3.new(0, 60, 0), params)
+		local skyOpen = (upHit == nil) or (upHit.Instance.Transparency >= 0.9)
+		if skyOpen then
+			local blockedDirs = 0
+			local dirs = {
+				Vector3.new(8, 0, 0),
+				Vector3.new(-8, 0, 0),
+				Vector3.new(0, 0, 8),
+				Vector3.new(0, 0, -8),
+			}
+			for _, dirVec in ipairs(dirs) do
+				local hit = workspace:Raycast(root.Position + Vector3.new(0, 1.0, 0), dirVec, params)
+				if hit and hit.Instance.Transparency < 0.9 then
+					blockedDirs += 1
+				end
+			end
+			openZone = blockedDirs < 2
+		end
+	end
+
+	if st.InnateAirborne ~= airborne then
+		st.InnateAirborne = airborne
+		st.Player:SetAttribute("InnateAirborne", airborne)
+	end
+	if st.InnateOpenZone ~= openZone then
+		st.InnateOpenZone = openZone
+		st.Player:SetAttribute("InnateOpenZone", openZone)
+	end
 end
 
 local function writeManaAttributes(st: HeroState)
@@ -120,6 +183,10 @@ function HeroRuntime.Start(player: Player, characterId: string): HeroState?
 		Ranks = { Passive = 0, Skill1 = 0, Skill2 = 0, Ultimate = 0 },
 		Mana = 0,
 		CooldownEnds = {},
+		CooldownRateMult = 1,
+		CooldownRateEndsAt = 0,
+		InnateAirborne = false,
+		InnateOpenZone = false,
 		Augments = {},
 		BuffEndsAt = 0,
 		BuffPowerBoost = 0,
@@ -144,6 +211,8 @@ function HeroRuntime.Stop(player: Player)
 	player:SetAttribute("Mana", nil)
 	player:SetAttribute("MaxMana", nil)
 	player:SetAttribute("WeaponStance", nil)
+	player:SetAttribute("InnateAirborne", nil)
+	player:SetAttribute("InnateOpenZone", nil)
 	local char = player.Character
 	if char then
 		char:SetAttribute("WeaponStance", nil)
@@ -234,6 +303,80 @@ end
 
 function HeroRuntime.StartCooldown(st: HeroState, key: string, duration: number)
 	st.CooldownEnds[key] = os.clock() + duration
+end
+
+local function isCooldownAcceleratable(key: string): boolean
+	return key ~= "Ultimate" and key ~= "BasicAttack" and string.sub(key, 1, 9) ~= "ItemDash_"
+end
+
+-- Normaliza enfriamientos pendientes al terminar (o cancelar anticipadamente) una aceleración de recarga
+function HeroRuntime.EndCooldownAcceleration(st: HeroState): { [string]: number }
+	local updated: { [string]: number } = {}
+	local now = os.clock()
+	if st.CooldownRateMult <= 1 or now >= st.CooldownRateEndsAt then
+		st.CooldownRateMult = 1
+		st.CooldownRateEndsAt = 0
+		return updated
+	end
+	local mult = st.CooldownRateMult
+	local rateEnd = st.CooldownRateEndsAt
+	st.CooldownRateMult = 1
+	st.CooldownRateEndsAt = 0
+
+	for key, endsAt in pairs(st.CooldownEnds) do
+		if isCooldownAcceleratable(key) and endsAt > now then
+			local overlap = math.max(0, math.min(endsAt, rateEnd) - now)
+			local newRem = (endsAt - now) + (mult - 1) * overlap
+			st.CooldownEnds[key] = now + newRem
+			updated[key] = newRem
+		end
+	end
+	return updated
+end
+
+-- Acelera la recarga de habilidades no definitivas (ej. 2x durante Inmersión Espiritual)
+function HeroRuntime.ApplyCooldownAcceleration(st: HeroState, rateMult: number, duration: number): { [string]: number }
+	local now = os.clock()
+	if st.CooldownRateMult > 1 and now < st.CooldownRateEndsAt then
+		HeroRuntime.EndCooldownAcceleration(st)
+	end
+
+	local mult = math.max(1, rateMult)
+	st.CooldownRateMult = mult
+	st.CooldownRateEndsAt = now + duration
+
+	local updated: { [string]: number } = {}
+	if mult <= 1 then
+		return updated
+	end
+
+	local maxBurn = mult * duration
+	for key, endsAt in pairs(st.CooldownEnds) do
+		if isCooldownAcceleratable(key) and endsAt > now then
+			local rem = endsAt - now
+			local newRem = if rem <= maxBurn then rem / mult else duration + (rem - maxBurn)
+			st.CooldownEnds[key] = now + newRem
+			updated[key] = newRem
+		end
+	end
+	return updated
+end
+
+-- Ajusta el enfriamiento efectivo de una habilidad lanzada durante una aceleración activa
+function HeroRuntime.ComputeAcceleratedCooldown(st: HeroState, key: string, baseCooldown: number): number
+	if not isCooldownAcceleratable(key) or st.CooldownRateMult <= 1 then
+		return baseCooldown
+	end
+	local remWindow = st.CooldownRateEndsAt - os.clock()
+	if remWindow <= 0 then
+		st.CooldownRateMult = 1
+		st.CooldownRateEndsAt = 0
+		return baseCooldown
+	end
+	local mult = st.CooldownRateMult
+	local maxBurn = mult * remWindow
+	local newCd = if baseCooldown <= maxBurn then baseCooldown / mult else remWindow + (baseCooldown - maxBurn)
+	return math.max(0.1, newCd)
 end
 
 function HeroRuntime.TrySpendMana(st: HeroState, cost: number): boolean
@@ -339,6 +482,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	regenAccumulator = 0
 	local now = os.clock()
 	for player, st in pairs(states) do
+		evaluateWindEnvironment(st)
 		local maxMana = HeroRuntime.GetMaxMana(st)
 		if st.Mana < maxMana then
 			local regen = AbilityMath.GetManaRegen(st.CharDef, st.Level, HeroRuntime.GetRegenBonus(st))

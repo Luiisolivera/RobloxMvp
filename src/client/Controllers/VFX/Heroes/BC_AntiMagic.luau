@@ -1,7 +1,7 @@
 --!strict
 -- Efectos visuales en cliente del Anulador de Magia (BC_AntiMagic):
 --   Tajo Antimagia (cuerpo a cuerpo), Ráfagas de Antimagia (a distancia), Cambio de Arma,
---   Tornado de Antimagia, Cuerno de Toro, Incapacitación, Unión (alas + aura carmesí/negra) y Anulación.
+--   Tornado de Antimagia, Cuerno de Toro (carga, arrastre e incapacitación), Unión (aura carmesí/negra) y Anulación.
 -- Todo ocurre en el cliente (Regla 4 de GEMINI.md).
 -- Propietario: Rol 4 (UI, Cámara, VFX, Animación y Audio) en coordinación con Rol 2.
 
@@ -19,8 +19,6 @@ local AntiMagicVFX = {}
 type UnionRig = {
 	Highlight: Highlight,
 	Ring: BasePart,
-	LeftWing: BasePart,
-	RightWing: BasePart,
 }
 
 local burstProjectiles: { [number]: { Outer: BasePart, Core: BasePart } } = {}
@@ -269,7 +267,127 @@ end
 
 --------------------------------------------------------------------
 -- Las cintas nacen en el primer tajo y se ensanchan al subir.
-function AntiMagicVFX.SpawnTornado(casterUserId: number, radius: number, duration: number, isUnion: boolean, startedAt: number?)
+local vortices: {[number]: {id: number, stop: () -> ()}} = {}
+
+function AntiMagicVFX.CancelTornado(userId: number, castId: number)
+	local active = vortices[userId]
+	if active and active.id == castId then active.stop() end
+end
+
+-- Torbellino horizontal concéntrico estilo Blade Fury en negro total (sigue al personaje en movimiento)
+local PURE_BLACK = Color3.fromRGB(3, 3, 5)
+local DEEP_INK = Color3.fromRGB(10, 10, 14)
+
+type BladeRingSpec = {
+	RadiusScale: number,
+	HeightOffset: number,
+	WidthBase: number,
+	WidthScaleByRadius: boolean,
+	Color: Color3,
+	StartTrans: number,
+	EndTrans: number,
+	Speed: number,
+	PhaseOffset: number,
+	RadialWave: number,
+	HeightWave: number,
+}
+
+local BLADE_FURY_RINGS: { BladeRingSpec } = {
+	-- 1) Banda interna ancha de barrido (smear)
+	{
+		RadiusScale = 0.56,
+		HeightOffset = -0.15,
+		WidthBase = 0.40,
+		WidthScaleByRadius = true,
+		Color = PURE_BLACK,
+		StartTrans = 0.22,
+		EndTrans = 0.96,
+		Speed = 16.0,
+		PhaseOffset = 0.0,
+		RadialWave = 0.05,
+		HeightWave = 0.0,
+	},
+	-- 2) Banda media de barrido
+	{
+		RadiusScale = 0.78,
+		HeightOffset = 0.05,
+		WidthBase = 0.22,
+		WidthScaleByRadius = true,
+		Color = PURE_BLACK,
+		StartTrans = 0.12,
+		EndTrans = 0.98,
+		Speed = 18.5,
+		PhaseOffset = 0.85,
+		RadialWave = 0.03,
+		HeightWave = 0.0,
+	},
+	-- 3) Aro principal nítido exterior
+	{
+		RadiusScale = 0.94,
+		HeightOffset = 0.22,
+		WidthBase = 1.20,
+		WidthScaleByRadius = false,
+		Color = Color3.fromRGB(2, 2, 4),
+		StartTrans = 0.02,
+		EndTrans = 0.78,
+		Speed = 21.0,
+		PhaseOffset = 1.7,
+		RadialWave = 0.0,
+		HeightWave = 0.0,
+	},
+	-- 4) Aro secundario concéntrico interior
+	{
+		RadiusScale = 0.87,
+		HeightOffset = 0.38,
+		WidthBase = 0.42,
+		WidthScaleByRadius = false,
+		Color = DEEP_INK,
+		StartTrans = 0.08,
+		EndTrans = 0.86,
+		Speed = 19.5,
+		PhaseOffset = 2.4,
+		RadialWave = 0.0,
+		HeightWave = 0.0,
+	},
+	-- 5) Filamento cortante exterior 1
+	{
+		RadiusScale = 1.03,
+		HeightOffset = 0.50,
+		WidthBase = 0.18,
+		WidthScaleByRadius = false,
+		Color = PURE_BLACK,
+		StartTrans = 0.08,
+		EndTrans = 0.90,
+		Speed = 23.0,
+		PhaseOffset = 0.4,
+		RadialWave = 0.0,
+		HeightWave = 0.20,
+	},
+	-- 6) Filamento cortante exterior 2 (opuesto)
+	{
+		RadiusScale = 1.08,
+		HeightOffset = -0.35,
+		WidthBase = 0.14,
+		WidthScaleByRadius = false,
+		Color = PURE_BLACK,
+		StartTrans = 0.14,
+		EndTrans = 0.92,
+		Speed = 22.0,
+		PhaseOffset = math.pi,
+		RadialWave = 0.0,
+		HeightWave = 0.0,
+	},
+}
+
+function AntiMagicVFX.SpawnTornado(
+	casterUserId: number,
+	radius: number,
+	duration: number,
+	isUnion: boolean,
+	startedAt: number?,
+	castId: number,
+	spinDuration: number?
+)
 	local caster = Players:GetPlayerByUserId(casterUserId)
 	local character = caster and caster.Character
 	if not caster or not character then return end
@@ -277,111 +395,156 @@ function AntiMagicVFX.SpawnTornado(casterUserId: number, radius: number, duratio
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if not root or not root:IsA("BasePart") or not humanoid then return end
 	local start = startedAt or workspace:GetServerTimeNow()
+	if duration <= 0 or workspace:GetServerTimeNow() >= start + duration then return end
+	local spinDur = math.max(0.05, spinDuration or 0.10)
+	local previous = vortices[casterUserId]
+	if previous then previous.stop() end
+	local localCast = caster == Players.LocalPlayer
 	local baseRadius = radius / (if isUnion then 1.2 else 1)
-	local violet = Color3.fromRGB(175, 90, 255)
+
 	local anchor = Instance.new("Attachment")
 	anchor.Name = "AntiMagicVortex"
-	anchor.Position = Vector3.new(0, -2.58, 0)
+	local floorY = -humanoid.HipHeight - root.Size.Y / 2 + 0.12
+	anchor.Position = Vector3.new(0, floorY, 0)
 	anchor.Parent = root
 
-	local function particles(texture: string, tint: Color3, lifetime: number, rate: number): ParticleEmitter
+	local function makeBlackEmitter(texture: string, lifetime: number, rate: number, startTrans: number): ParticleEmitter
 		local emitter = Instance.new("ParticleEmitter")
 		emitter.Texture = "rbxasset://textures/particles/" .. texture .. "_main.dds"
 		emitter.Lifetime = NumberRange.new(lifetime)
-		emitter.Color = ColorSequence.new(tint)
+		emitter.Color = ColorSequence.new(PURE_BLACK)
 		emitter.Rate = rate
+		emitter.LightEmission = 0
 		emitter.LightInfluence = 0
-		emitter.Transparency = NumberSequence.new(0.16, 1)
+		emitter.Transparency = NumberSequence.new(startTrans, 1)
 		emitter.Speed = NumberRange.new(0.001)
 		emitter.Parent = anchor
 		return emitter
 	end
-	local ground = particles("explosion01_shockwave", CRIMSON_NEON, 0.25, 4)
+
+	local ground = makeBlackEmitter("explosion01_shockwave", 0.28, 3, 0.48)
 	ground.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
 	ground.LockedToPart = true
-	ground.LightEmission = 0.6
-	local mist = particles("smoke", BLACK_MATTE, 0.54, 23)
-	mist.Speed = NumberRange.new(5, 12)
-	mist.SpreadAngle = Vector2.new(65, 65)
-	mist.RotSpeed = NumberRange.new(150, 300)
-	mist.Size = NumberSequence.new(1.2, 4)
-	mist.Transparency = NumberSequence.new(0.5, 1)
-	local sparks = particles("sparkles", violet, 0.43, 32)
-	sparks.Speed = NumberRange.new(12, 28)
-	sparks.SpreadAngle = Vector2.new(76, 76)
-	sparks.Color = ColorSequence.new(UNION_CRIMSON, violet)
-	sparks.LightEmission = 0.9
-	sparks.Size = NumberSequence.new(0.65, 0.05)
-	sparks.Orientation = Enum.ParticleOrientation.VelocityParallel
 
-	local bands = {}
-	for i = 1, 5 do
-		local points: {Attachment} = {}
-		local strips: {Beam} = {}
+	local mist = makeBlackEmitter("smoke", 0.50, 16, 0.55)
+	mist.Speed = NumberRange.new(4, 9)
+	mist.SpreadAngle = Vector2.new(80, 80)
+	mist.RotSpeed = NumberRange.new(120, 260)
+	mist.Size = NumberSequence.new(1.1, 3.2)
+
+	type RingRuntime = {
+		Spec: BladeRingSpec,
+		Points: { Attachment },
+		Strips: { Beam },
+	}
+	local rings: { RingRuntime } = {}
+
+	for _, spec in ipairs(BLADE_FURY_RINGS) do
+		local points: { Attachment } = {}
+		local strips: { Beam } = {}
 		for j = 1, 5 do
 			local point = Instance.new("Attachment")
 			point.Parent = root
 			points[j] = point
 			if j > 1 then
-				for layer = 1, 2 do
-					local beam = Instance.new("Beam")
-					beam.Attachment0 = points[j - 1]
-					beam.Attachment1 = point
-					beam.FaceCamera = true
-					beam.Segments = 10
-					beam.LightInfluence = 0
-					beam.LightEmission = if layer == 1 then 0 else 0.85
-					beam.Color = ColorSequence.new(if layer == 1 then BLACK_MATTE elseif i % 2 == 0 then violet else UNION_CRIMSON)
-					beam.Transparency = NumberSequence.new(if layer == 1 then 0.25 else 0.08, if layer == 1 then 0.48 else 0.32)
-					beam.Parent = anchor
-					table.insert(strips, beam)
-				end
+				local beam = Instance.new("Beam")
+				beam.Attachment0 = points[j - 1]
+				beam.Attachment1 = point
+				beam.FaceCamera = false
+				beam.Segments = 10
+				beam.LightEmission = 0
+				beam.LightInfluence = 0
+				beam.Color = ColorSequence.new(spec.Color)
+				local segT0 = (j - 2) / 4
+				local segT1 = (j - 1) / 4
+				local tr0 = spec.StartTrans + (spec.EndTrans - spec.StartTrans) * segT0
+				local tr1 = spec.StartTrans + (spec.EndTrans - spec.StartTrans) * segT1
+				beam.Transparency = NumberSequence.new(tr0, tr1)
+				beam.Enabled = false
+				beam.Parent = anchor
+				table.insert(strips, beam)
 			end
 		end
-		table.insert(bands, {points = points, strips = strips})
+		table.insert(rings, { Spec = spec, Points = points, Strips = strips })
 	end
 
 	local lastRadius = 0
 	local shaken = false
 	local connection: RBXScriptConnection
+	local function stop()
+		vortices[casterUserId] = nil
+		connection:Disconnect()
+		if localCast then CameraController.SetAttackZoom(1) end
+		anchor:Destroy()
+		for _, ring in ipairs(rings) do
+			for _, point in ipairs(ring.Points) do
+				point:Destroy()
+			end
+		end
+	end
+	vortices[casterUserId] = { id = castId, stop = stop }
+
 	connection = RunService.RenderStepped:Connect(function()
 		local elapsed = math.max(0, workspace:GetServerTimeNow() - start)
 		local remaining = duration - elapsed
 		if remaining <= 0 or not root.Parent or caster.Character ~= character or humanoid.Health <= 0 then
-			connection:Disconnect()
-			anchor:Destroy()
-			for _, band in bands do
-				for _, point in band.points do point:Destroy() end
-			end
+			stop()
 			return
 		end
+		if localCast then
+			local zoom = 0.08 * math.clamp((elapsed - spinDur * 0.5) / 0.20, 0, 1) * math.min(1, remaining / 0.25)
+			CameraController.SetAttackZoom(1 + zoom)
+		end
+
 		local union = character:GetAttribute("ActiveBuffId") == "DevilUnion"
 		local reach = baseRadius * (if union then 1.2 else 1)
 		if reach ~= lastRadius then
-			ground.Size = NumberSequence.new(reach * 1.75, reach * 2)
+			ground.Size = NumberSequence.new(reach * 1.75, reach * 2.0)
 			ground:Emit(1)
 			lastRadius = reach
 		end
-		if not shaken and elapsed >= 0.24 then
+
+		local open = math.clamp(elapsed / spinDur, 0, 1)
+		local fadeOut = math.clamp(remaining / 0.25, 0, 1)
+		local scale = open * fadeOut
+
+		if elapsed >= spinDur and not shaken then
 			shaken = true
-			CameraController.ShakeOnce(if union then 0.88 else 0.58, 11, 0.03, 0.24, root.Position)
-			sparks:Emit(14)
+			CameraController.ShakeOnce(if union then 0.72 else 0.48, 11, 0.02, 0.20, root.Position)
 		end
-		for i, band in bands do
-			local growth = math.clamp(math.min((elapsed - (i - 1) * 0.105) / 0.28, remaining / 0.21), 0, 1)
-			local width = growth * (if union then 1.2 else 1)
-			local distance = reach * (if i == 1 then 1 else 0.18 + i * 0.105) * growth
-			local phase = elapsed * (11 + i * 0.8) + i * 2
-			for j, point in band.points do
-				local angle = phase + (j - 1) * math.pi / 2
-				local height = -2.4 + growth * ((i - 1) * 1.85 + (j - 1) * 0.39)
-				point.CFrame = CFrame.Angles(0, angle, 0) * CFrame.new(0, height, distance)
+
+		if remaining <= 0.25 then
+			mist.Enabled = false
+			ground.Enabled = false
+		end
+
+		for _, ring in ipairs(rings) do
+			local spec = ring.Spec
+			local radialMod = if spec.RadialWave > 0 then math.sin(elapsed * 9 + spec.PhaseOffset) * spec.RadialWave * reach else 0
+			local distance = math.max(0.2, (reach * spec.RadiusScale + radialMod) * math.max(0.25, scale))
+			local heightWave = if spec.HeightWave > 0 then math.sin(elapsed * 7.5 + spec.PhaseOffset) * spec.HeightWave else 0
+			local height = spec.HeightOffset + heightWave
+			local rotation = elapsed * spec.Speed + spec.PhaseOffset
+
+			for j, point in ipairs(ring.Points) do
+				local angle = rotation + (j - 1) * (math.pi * 0.5)
+				local cosA = math.cos(angle)
+				local sinA = math.sin(angle)
+				local pos = Vector3.new(cosA * distance, height, sinA * distance)
+				-- Axis (X) tangente al giro y SecondaryAxis (Y) radial para dejar la cinta plana en XZ
+				local tangent = Vector3.new(-sinA, 0, cosA)
+				local radial = Vector3.new(cosA, 0, sinA)
+				point.CFrame = CFrame.fromMatrix(pos, tangent, radial)
 			end
-			for j, beam in band.strips do
-				local arc = math.ceil(j / 2)
-				local thickness = width * (if j % 2 == 1 then 0.58 + i * 0.12 else 0.17)
-				beam.Width0 = thickness * (5 - arc) / 4
-				beam.Width1 = thickness * (4 - arc) / 4
+
+			local baseWidth = if spec.WidthScaleByRadius then spec.WidthBase * reach else spec.WidthBase
+			local minRatio = if spec.WidthScaleByRadius then 0.22 else 0.23
+			for j, beam in ipairs(ring.Strips) do
+				beam.Enabled = scale > 0.01
+				local t0 = (j - 1) / 4
+				local t1 = j / 4
+				beam.Width0 = baseWidth * scale * (1 - (1 - minRatio) * t0)
+				beam.Width1 = baseWidth * scale * (1 - (1 - minRatio) * t1)
 				beam.CurveSize0 = distance * 0.5523
 				beam.CurveSize1 = distance * 0.5523
 			end
@@ -505,6 +668,65 @@ function AntiMagicVFX.SpawnBullImpact(position: Vector3, radius: number, isUnion
 	end)
 end
 
+-- Polvo y chispas de fricción sobre los enemigos arrastrados por Cuerno de Toro
+function AntiMagicVFX.SpawnBullDrag(enemy: Model?, duration: number, isUnion: boolean)
+	if not enemy or not enemy.Parent then
+		return
+	end
+	local eRoot = (enemy:FindFirstChild("HumanoidRootPart") or enemy.PrimaryPart) :: BasePart?
+	if not eRoot then
+		return
+	end
+	local accentColor = if isUnion then UNION_CRIMSON else CRIMSON_NEON
+
+	local att = Instance.new("Attachment")
+	att.Name = "BullDragVFX"
+	att.Position = Vector3.new(0, -1.8, 0)
+	att.Parent = eRoot
+
+	local dust = Instance.new("ParticleEmitter")
+	dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	dust.Color = ColorSequence.new(Color3.fromRGB(165, 145, 155), BLACK_MATTE)
+	dust.Size = NumberSequence.new(0.9, 2.4)
+	dust.Transparency = NumberSequence.new(0.35, 1)
+	dust.Lifetime = NumberRange.new(0.22, 0.42)
+	dust.Speed = NumberRange.new(4, 10)
+	dust.SpreadAngle = Vector2.new(60, 60)
+	dust.Rate = 34
+	dust.LightInfluence = 0.8
+	dust.Parent = att
+
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Color = ColorSequence.new(accentColor, Color3.fromRGB(255, 210, 120))
+	sparks.Size = NumberSequence.new(0.45, 0.05)
+	sparks.Transparency = NumberSequence.new(0.1, 1)
+	sparks.Lifetime = NumberRange.new(0.18, 0.34)
+	sparks.Speed = NumberRange.new(6, 14)
+	sparks.SpreadAngle = Vector2.new(75, 75)
+	sparks.Rate = 28
+	sparks.LightEmission = 0.9
+	sparks.Orientation = Enum.ParticleOrientation.VelocityParallel
+	sparks.Parent = att
+
+	dust:Emit(8)
+	sparks:Emit(10)
+
+	task.delay(duration, function()
+		if dust.Parent then
+			dust.Enabled = false
+		end
+		if sparks.Parent then
+			sparks.Enabled = false
+		end
+		task.delay(0.45, function()
+			if att.Parent then
+				att:Destroy()
+			end
+		end)
+	end)
+end
+
 function AntiMagicVFX.SpawnStunEffect(enemy: Model?, position: Vector3, duration: number)
 	local halo = makePart(
 		"AntiMagicStunHalo",
@@ -515,6 +737,24 @@ function AntiMagicVFX.SpawnStunEffect(enemy: Model?, position: Vector3, duration
 		0.25
 	)
 	halo.CFrame = CFrame.new(position + Vector3.new(0, 3.8, 0)) * CFrame.Angles(0, 0, math.rad(90))
+
+	local stunAtt = Instance.new("Attachment")
+	stunAtt.Name = "StunSparkAttachment"
+	stunAtt.Parent = halo
+
+	local stunSparks = Instance.new("ParticleEmitter")
+	stunSparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	stunSparks.Color = ColorSequence.new(UNION_CRIMSON, Color3.fromRGB(255, 220, 110))
+	stunSparks.Size = NumberSequence.new(0.55, 0.05)
+	stunSparks.Transparency = NumberSequence.new(0.05, 1)
+	stunSparks.Lifetime = NumberRange.new(0.28, 0.45)
+	stunSparks.Speed = NumberRange.new(2, 6)
+	stunSparks.SpreadAngle = Vector2.new(180, 35)
+	stunSparks.Rate = 18
+	stunSparks.LightEmission = 0.9
+	stunSparks.LockedToPart = true
+	stunSparks.Parent = stunAtt
+	stunSparks:Emit(10)
 
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.new(0, 120, 0, 28)
@@ -553,7 +793,7 @@ function AntiMagicVFX.SpawnStunEffect(enemy: Model?, position: Vector3, duration
 end
 
 --------------------------------------------------------------------
--- UNIÓN (R): Estallido de activación + manto negro/carmesí y alas
+-- UNIÓN (R): Estallido de activación + manto negro/carmesí y anillo (el modelo 3D cambia a AlterForm)
 --------------------------------------------------------------------
 function AntiMagicVFX.SpawnUnionActivation(position: Vector3)
 	local pillar = makePart(
@@ -688,23 +928,7 @@ RunService.RenderStepped:Connect(function()
 						Enum.Material.Neon,
 						0.42
 					)
-					local leftWing = makePart(
-						"DevilUnionLeftWing",
-						Enum.PartType.Block,
-						Vector3.new(2.6, 3.8, 0.35),
-						BLACK_MATTE,
-						Enum.Material.SmoothPlastic,
-						0.22
-					)
-					local rightWing = makePart(
-						"DevilUnionRightWing",
-						Enum.PartType.Block,
-						Vector3.new(2.6, 3.8, 0.35),
-						UNION_CRIMSON,
-						Enum.Material.Neon,
-						0.35
-					)
-					rig = { Highlight = hl, Ring = ring, LeftWing = leftWing, RightWing = rightWing }
+					rig = { Highlight = hl, Ring = ring }
 					unionAuras[char] = rig
 				end
 
@@ -712,14 +936,6 @@ RunService.RenderStepped:Connect(function()
 				rig.Ring.Size = Vector3.new(0.18, pulse, pulse)
 				rig.Ring.CFrame = CFrame.new(root.Position.X, root.Position.Y - 2.7, root.Position.Z)
 					* CFrame.Angles(0, 0, math.rad(90))
-
-				local flap = math.sin(os.clock() * 8) * 0.14
-				rig.LeftWing.CFrame = root.CFrame
-					* CFrame.new(-1.85, 0.9, 1.1)
-					* CFrame.Angles(math.rad(14), math.rad(28) + flap, math.rad(18))
-				rig.RightWing.CFrame = root.CFrame
-					* CFrame.new(1.85, 0.9, 1.1)
-					* CFrame.Angles(math.rad(14), math.rad(-28) - flap, math.rad(-18))
 			end
 		end
 	end
@@ -731,12 +947,6 @@ RunService.RenderStepped:Connect(function()
 			end
 			if rig.Ring.Parent then
 				rig.Ring:Destroy()
-			end
-			if rig.LeftWing.Parent then
-				rig.LeftWing:Destroy()
-			end
-			if rig.RightWing.Parent then
-				rig.RightWing:Destroy()
 			end
 			unionAuras[char] = nil
 		end

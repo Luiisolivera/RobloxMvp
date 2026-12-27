@@ -3,6 +3,7 @@
 -- (solo hitbox; el render del proyectil ocurre en el cliente vía VFXController).
 -- Propietario: Rol 2 (Combate, Héroes e Ítems Anime).
 
+local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -242,6 +243,82 @@ function CombatUtil.GetEnemiesInRadius(enemies: { Model }, center: Vector3, radi
 		end
 	end
 	return result
+end
+
+export type BrokenObstacleInfo = {
+	Position: Vector3,
+	Color: Color3,
+}
+
+-- Destruye obstáculos frágiles etiquetados o marcados con FragileObstacle / Breakable dentro del radio en XZ
+function CombatUtil.BreakFragileObstacles(center: Vector3, radius: number): { BrokenObstacleInfo }
+	local broken: { BrokenObstacleInfo } = {}
+	local visited: { [Instance]: boolean } = {}
+
+	local function tryBreak(inst: Instance)
+		if visited[inst] or not inst.Parent or not inst:IsDescendantOf(workspace) then
+			return
+		end
+		if inst:GetAttribute("FragileBroken") == true then
+			return
+		end
+		visited[inst] = true
+
+		local pos: Vector3
+		local extent = 1.2
+		local color = Color3.fromRGB(110, 240, 185)
+		if inst:IsA("Model") then
+			local bbCf, bbSize = inst:GetBoundingBox()
+			pos = bbCf.Position
+			extent = math.max(bbSize.X, bbSize.Z) * 0.5
+			if inst.PrimaryPart then
+				color = inst.PrimaryPart.Color
+			end
+		elseif inst:IsA("BasePart") then
+			pos = inst.Position
+			extent = math.max(inst.Size.X, inst.Size.Z) * 0.5
+			color = inst.Color
+		else
+			return
+		end
+
+		if CombatUtil.FlatDistance(pos, center) <= radius + extent then
+			inst:SetAttribute("FragileBroken", true)
+			CollectionService:RemoveTag(inst, "FragileObstacle")
+			table.insert(broken, { Position = pos, Color = color })
+			inst:Destroy()
+		end
+	end
+
+	for _, tagged in ipairs(CollectionService:GetTagged("FragileObstacle")) do
+		tryBreak(tagged)
+	end
+
+	local overlapParams = OverlapParams.new()
+	overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+	local enemiesFolder = workspace:FindFirstChild("ActiveEnemies")
+	local vfxFolder = workspace:FindFirstChild("ClientVFX")
+	local exclude: { Instance } = {}
+	if enemiesFolder then
+		table.insert(exclude, enemiesFolder)
+	end
+	if vfxFolder then
+		table.insert(exclude, vfxFolder)
+	end
+	overlapParams.FilterDescendantsInstances = exclude
+
+	for _, part in ipairs(workspace:GetPartBoundsInRadius(center, radius + 4, overlapParams)) do
+		if part:GetAttribute("FragileObstacle") == true or part:GetAttribute("Breakable") == true then
+			tryBreak(part)
+		else
+			local ancestor = part:FindFirstAncestorOfClass("Model")
+			if ancestor and (ancestor:GetAttribute("FragileObstacle") == true or ancestor:GetAttribute("Breakable") == true) then
+				tryBreak(ancestor)
+			end
+		end
+	end
+
+	return broken
 end
 
 -- Simula un proyectil en línea recta por pasos. `onStep(pos)` devuelve true para detenerlo.

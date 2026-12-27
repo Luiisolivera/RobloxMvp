@@ -23,6 +23,7 @@ local DEFAULT_UNLOCKED_HEROES: { [string]: boolean } = {
 	NAR_FoxNinja = true,
 	BC_AntiMagic = true,
 	JJK_Vessel = true,
+	BC_WindSpirit = true,
 }
 
 local profiles: { [number]: Types.PermanentPlayerProfile } = {}

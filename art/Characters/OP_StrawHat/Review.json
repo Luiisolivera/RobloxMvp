@@ -1,0 +1,35 @@
+{
+  "reference": "Reference.png",
+  "version": "5.3.1",
+  "axes": "Blender -Y, Z arriba. Roblox -Z, Y arriba. Altura 6 studs antes de escalar.",
+  "accessories": "Sombrero en Head, faja y bolsa en LowerTorso. Bolsa colocada detrás de la cadera derecha por inferencia.",
+  "objects": 15,
+  "materials": 1,
+  "triangles": 9464,
+  "clips": {
+    "Run_Ninja": {
+      "frames": 25,
+      "gaps": {}
+    },
+    "Walk_Agile": {
+      "frames": 41,
+      "gaps": {}
+    }
+  },
+  "imports": {
+    "glb": {
+      "parts": 15,
+      "boundsError": 0.0,
+      "images": [
+        "StrawAtlas"
+      ]
+    },
+    "fbx": {
+      "parts": 15,
+      "boundsError": 1e-06,
+      "images": [
+        "StrawAtlas"
+      ]
+    }
+  }
+}

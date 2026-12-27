@@ -105,10 +105,16 @@ local function findNearestEnemyRoot(originPos: Vector3, maxRange: number): BaseP
 	return bestRoot
 end
 
+local function getGroundPlaneY(char: Model?, root: BasePart): number
+	local offset = if char then ((char:GetAttribute("FlightGroundOffset") :: number?) or 0) else 0
+	return root.Position.Y - offset
+end
+
 -- Resuelve hacia dónde apunta la acción según el dispositivo (Cursor en PC / Auto-objetivo o Joystick en Celular)
 local function resolveActionAimPoint(root: BasePart, hum: Humanoid?, slot: InputController.CastAction): Vector3
+	local groundY = getGroundPlaneY(player.Character, root)
 	if not isTouchDevicePreferred() then
-		return InputController.GetGroundAimPoint(root)
+		return InputController.GetGroundAimPoint(root, groundY)
 	end
 
 	-- En celular, el Dash impulsa en la dirección actual del joystick de movimiento
@@ -457,7 +463,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 				aimMarker.Transparency = 1
 			end
 		else
-			local groundPoint = InputController.GetGroundAimPoint(root, root.Position.Y - 2.8)
+			local groundPlaneY = getGroundPlaneY(char, root)
+			local groundPoint = InputController.GetGroundAimPoint(root, groundPlaneY - 2.8)
 			lookAheadTarget = if not hud.IsModalOpen() then groundPoint else nil
 			aimMarker.Color = Color3.fromRGB(90, 220, 255)
 			aimMarker.Transparency = if hud.IsModalOpen() then 1 else 0.38

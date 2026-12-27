@@ -91,6 +91,14 @@ export type AbilityRankDef = {
 	BurstCount: number?, -- Cantidad de ráfagas proyectiles en modo a distancia
 	BurstDamage: number?, -- Daño base de cada proyectil de ráfaga
 	StunDuration: number?, -- Duración de incapacitación en enemigos Comunes/Élite
+	-- Campos adicionales para kits de viento, vuelo y recarga acelerada (ej. Elegido del Viento)
+	HitsRequired: number?, -- Impactos requeridos para disparar efecto periódico (ej. Bendición de Sylph)
+	CooldownSpeedMult: number?, -- Velocidad de recarga de habilidades activas (2.0 = doble de rápido)
+	FlightHeight: number?, -- Altura de levitación/vuelo sobre el suelo (studs)
+	FinalArrowDamage: number?, -- Daño base de la flecha final al terminar la transformación
+	FinalArrowRange: number?, -- Alcance de la flecha final perforante
+	FinalArrowRadius: number?, -- Radio de impacto de la flecha final perforante
+	FinalArrowSpeed: number?, -- Velocidad de la flecha final perforante
 }
 
 export type AbilityDef = {
@@ -133,6 +141,10 @@ export type InnateDef = {
 	NoMana: boolean?, -- Si es true, el héroe no posee ni gasta maná (ej. Antimagia)
 	MaxHealthBonusBase: number?, -- Bono porcentual base a la vida máxima (0.10 = +10%)
 	MaxHealthBonusPerLevel: number?, -- Bono porcentual adicional por nivel de héroe (0.002 = +0.2%)
+	ManaRegenBonusBase: number?, -- Bono porcentual base de regeneración de maná en nivel 1 (0.25 = +25%)
+	ManaRegenBonusPerLevel: number?, -- Bono porcentual adicional de regeneración de maná por nivel
+	AirborneManaRegenBonus: number?, -- Bono extra al estar en el aire o volando (0.35 = +35%)
+	OpenZoneManaRegenBonus: number?, -- Bono extra en zonas abiertas sin techo ni muros cercanos (0.20 = +20%)
 }
 
 -- Ataque básico (click izquierdo), sin coste de maná

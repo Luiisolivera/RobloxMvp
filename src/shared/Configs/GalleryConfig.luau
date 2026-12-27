@@ -29,6 +29,9 @@ local characters: { Entry } = {
 	{ Id = "BC_AntiMagic", Name = "Anulador de Magia · Capa negra", Height = 9 },
 	{ Id = "BC_AntiMagic_AlterForm", Name = "Anulador de Magia · Forma de antimagia", Height = 9 },
 	{ Id = "NAR_FoxNinja", Name = "Shinobi del Zorro" },
+	{ Id = "BC_WindSpirit", Name = "Elegido del Viento", Height = 9 },
+	{ Id = "Bc_WindSpirit_AlternateForm", Name = "Elegido del Viento · Inmersión Espiritual", Height = 9 },
+	{ Id = "OP_StrawHat", Name = "Sombrero de Paja", Height = 9 },
 }
 return {
 	Center = Vector3.new(-120, 0, 0),

@@ -23,6 +23,7 @@ local HeroesFolder = script.Parent:WaitForChild("Animations"):WaitForChild("Hero
 local FoxMotion = require(HeroesFolder:WaitForChild("NAR_FoxNinja"))
 local HERO_ANIMATORS: { [string]: HeroAnimatorModule } = {
 	BC_AntiMagic = require(HeroesFolder:WaitForChild("BC_AntiMagic")) :: HeroAnimatorModule,
+	BC_WindSpirit = require(HeroesFolder:WaitForChild("BC_WindSpirit")) :: HeroAnimatorModule,
 }
 
 type TrackedPlayer = {

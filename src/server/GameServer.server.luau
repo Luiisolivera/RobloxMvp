@@ -44,6 +44,8 @@ local BlackCloverArena = require(MapsFolder:WaitForChild("BlackClover"):WaitForC
 -- Inicializar carpetas de assets predefinidos sin sobrescribir modelos existentes en Studio
 AssetRegistry.EnsureAssetFolders()
 task.spawn(AppearanceService.PrewarmCharacterTemplate, "JJK_Vessel")
+task.spawn(AppearanceService.PrewarmCharacterTemplate, "BC_AntiMagic")
+task.spawn(AppearanceService.PrewarmCharacterTemplate, "BC_WindSpirit")
 
 -- Crear carpeta de Remotes
 local remotes = Instance.new("Folder")
@@ -204,7 +206,7 @@ end
 
 -- Mapeo de cada etapa del arco de Naruto hacia su arquetipo de minijefe/jefe en Definitions/Enemies
 local NARUTO_STAGE_BOSSES: { [string]: string } = {
-	Zabuza = "Naruto_Zabuza_MiniBoss",
+	Zabuza = ZabuzaConfig.Model,
 	Kimimaro = "Naruto_Kimimaro_MiniBoss",
 	Gaara = "Naruto_Gaara_Boss",
 	Deidara = "Naruto_Deidara_MiniBoss",
@@ -1951,8 +1953,6 @@ startRound = function(roundNum: number, directBoss: (boolean | string)?)
 				bossId = NARUTO_STAGE_BOSSES[stageDef.Id] or "Naruto_Pain_Boss"
 			elseif isFinal and activeUniverse.Id == "JJK" then
 				bossId = "Sukuna"
-			elseif activeUniverse.Id == "Naruto" and roundNum == ZabuzaConfig.Room then
-				bossId = ZabuzaConfig.Model
 			elseif activeUniverse.Id == "BlackClover" and roundNum == 4 then
 				bossId = "Vetto"
 			elseif isFinal and activeUniverse.Id == "BlackClover" then
@@ -2403,97 +2403,187 @@ handleStageExitPortal = function(player: Player, sourceStageId: string)
 	startRound(1)
 end
 
+local bossPortalBusy = false
+
+-- Ingresa a un jugador a una sala directa de desafío de minijefe (Vetto / Zabuza)
+local function enterPlayerIntoBossChallenge(member: Player, minLevel: number, entryPos: Vector3)
+	local mst = getOrCreateState(member)
+	if mst.InRun then
+		return
+	end
+	if not Characters[mst.CharacterId] or not Characters[mst.CharacterId].KitModule then
+		mst.CharacterId = Config.Hero.DefaultCharacterId
+	end
+	member:SetAttribute("InDungeon", true)
+	member:SetAttribute("IsDowned", false)
+	mst.InRun = true
+	pendingRiftPlayers[member] = nil
+	zeroRunItemStats(mst)
+	local diff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
+	mst.ExtraLives = math.max(0, diff.StartingLives - 1)
+	ShopNpcService.ClearPlayer(member)
+
+	syncPlayerSkinAttribute(member, mst)
+	local charDef = Characters[mst.CharacterId]
+	local currentChar = member.Character
+	local expectedKey = getAppearanceKey(mst)
+	if
+		charDef
+		and (
+			not currentChar
+			or (currentChar:GetAttribute("CustomCharacterId") ~= expectedKey
+				and currentChar:GetAttribute("AppliedAppearanceId") ~= expectedKey)
+		)
+	then
+		AppearanceService.ApplyCharacterSkin(member, charDef, getActiveSkin(mst))
+	end
+
+	HeroRuntime.Start(member, mst.CharacterId)
+	HeroRuntime.EnsureMinLevel(member, minLevel)
+	applyPlayerCharacterStats(member, true)
+	teleportPlayer(member, entryPos)
+end
+
+-- Arrastra a los compañeros de la party del Lobby cuando el líder abre un desafío directo
+local function pullLobbyPartyIntoBossChallenge(leader: Player, minLevel: number, entryPos: Vector3)
+	local party = PartyService.GetPlayerParty(leader)
+	if not party then
+		return
+	end
+	activeRunPartyId = party.PartyId
+	PartyService.SetPartyInRun(party.PartyId, true)
+	for _, member in ipairs(PartyService.GetPartyMembers(party.PartyId)) do
+		if member ~= leader then
+			local mst = getOrCreateState(member)
+			if not mst.InRun then
+				enterPlayerIntoBossChallenge(member, minLevel, entryPos)
+			end
+		end
+	end
+end
+
 -- Portal directo del Lobby hacia Vetto (Minijefe de Mazmorra de Maná · Black Clover)
 mapRefs.VettoPrompt.Triggered:Connect(function(player: Player)
+	if bossPortalBusy then
+		return
+	end
 	local st = getOrCreateState(player)
-	if st.InRun then return end
+	if st.InRun then
+		return
+	end
+	if runState.Active and countActiveRunPlayers() == 0 then
+		resetRunGlobalState()
+	end
 	if runState.Active and (activeUniverse.Id ~= "BlackClover" or runState.Round ~= 3 or runState.Phase ~= "Boss") then
 		pushState(player, { BannerMessage = "Ya hay otra run activa en curso." })
 		return
 	end
 
-	selectedUniverseId = "BlackClover"
-	activeUniverse = Universes.BlackClover
-	runState.UniverseId = "BlackClover"
-	runState.TotalRounds = getTotalRounds()
-	if not runState.Active then
-		local diff = RoguelikeConfig.GetDifficulty("Normal")
-		runState.DifficultyId = diff.Id
-		runState.DifficultyDisplayName = diff.DisplayName
-		runState.ArcId = ""
-		runState.ArcDisplayName = ""
-	end
-	mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
+	bossPortalBusy = true
+	local ok, err = pcall(function()
+		local wasRunActive = runState.Active
+		if not wasRunActive then
+			selectedUniverseId = "BlackClover"
+			activeUniverse = Universes.BlackClover
+			runState.UniverseId = "BlackClover"
+			runState.TotalRounds = getTotalRounds()
+			local diff = RoguelikeConfig.GetDifficulty("Normal")
+			runState.DifficultyId = diff.Id
+			runState.DifficultyDisplayName = diff.DisplayName
+			runState.ArcId = ""
+			runState.ArcDisplayName = ""
+			mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
+		end
 
-	player:SetAttribute("InDungeon", true)
-	st.InRun = true
-	if not Characters[st.CharacterId] or not Characters[st.CharacterId].KitModule then
-		st.CharacterId = Config.Hero.DefaultCharacterId
-	end
-	pendingRiftPlayers[player] = nil
-	zeroRunItemStats(st)
-	local diff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
-	st.ExtraLives = math.max(0, diff.StartingLives - 1)
-	ShopNpcService.ClearPlayer(player)
+		BlackCloverArena.Activate()
+		local entryPos = getActiveZoneEntryPos(3)
+		enterPlayerIntoBossChallenge(player, VettoConfig.DirectChallengeHeroLevel, entryPos)
 
-	HeroRuntime.Start(player, st.CharacterId)
-	HeroRuntime.EnsureMinLevel(player, VettoConfig.DirectChallengeHeroLevel)
-	applyPlayerCharacterStats(player, true)
-	BlackCloverArena.Activate()
-	teleportPlayer(player, getActiveZoneEntryPos(3))
-
-	if not runState.Active then
-		startRound(3, true)
-	else
-		pushState(player)
+		if not wasRunActive then
+			pullLobbyPartyIntoBossChallenge(player, VettoConfig.DirectChallengeHeroLevel, entryPos)
+			startRound(3, true)
+		else
+			pushState(player)
+		end
+	end)
+	bossPortalBusy = false
+	if not ok then
+		warn("[GameServer] Error en portal directo de Vetto: " .. tostring(err))
+		resetPlayerRunState(player)
+		pushState(player, { BannerMessage = "No se pudo abrir la mazmorra de Vetto. Intenta de nuevo." })
 	end
 end)
 
--- Portal directo del Lobby hacia Zabuza (Minijefe de Valle del Chakra · Naruto)
+-- Portal directo del Lobby hacia Zabuza (Minijefe en Altar de la Niebla · Naruto)
 mapRefs.ZabuzaPrompt.Triggered:Connect(function(player: Player)
+	if bossPortalBusy then
+		return
+	end
 	local st = getOrCreateState(player)
-	if st.InRun then return end
-	if runState.Active and (activeUniverse.Id ~= "Naruto" or runState.Round ~= ZabuzaConfig.Room or runState.Phase ~= "Boss") then
+	if st.InRun then
+		return
+	end
+	if runState.Active and countActiveRunPlayers() == 0 then
+		resetRunGlobalState()
+	end
+
+	local zabuzaStageId = NarutoArcRegistry.FIRST_STAGE_ID
+	local zabuzaRound = Universes.Naruto.FinalBossRound
+	if
+		runState.Active
+		and (
+			activeUniverse.Id ~= "Naruto"
+			or narutoArcState.StageId ~= zabuzaStageId
+			or runState.Round ~= zabuzaRound
+			or runState.Phase ~= "Boss"
+		)
+	then
 		pushState(player, { BannerMessage = "Ya hay otra run activa en curso." })
 		return
 	end
 
-	selectedUniverseId = "Naruto"
-	activeUniverse = Universes.Naruto
-	runState.UniverseId = "Naruto"
-	runState.TotalRounds = getTotalRounds()
-	if not runState.Active then
-		local diff = RoguelikeConfig.GetDifficulty("Normal")
-		runState.DifficultyId = diff.Id
-		runState.DifficultyDisplayName = diff.DisplayName
-		runState.ArcId = ""
-		runState.ArcDisplayName = ""
-	end
-	mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
+	bossPortalBusy = true
+	local ok, err = pcall(function()
+		local wasRunActive = runState.Active
+		if not wasRunActive then
+			selectedUniverseId = "Naruto"
+			activeUniverse = Universes.Naruto
+			runState.UniverseId = "Naruto"
+			runState.TotalRounds = getTotalRounds()
+			local diff = RoguelikeConfig.GetDifficulty("Normal")
+			runState.DifficultyId = diff.Id
+			runState.DifficultyDisplayName = diff.DisplayName
+			runState.ArcId = ""
+			runState.ArcDisplayName = ""
+			narutoArcState.StageId = zabuzaStageId
+			mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
+		end
 
-	player:SetAttribute("InDungeon", true)
-	st.InRun = true
-	if not Characters[st.CharacterId] or not Characters[st.CharacterId].KitModule then
-		st.CharacterId = Config.Hero.DefaultCharacterId
-	end
-	pendingRiftPlayers[player] = nil
-	zeroRunItemStats(st)
-	local diff = RoguelikeConfig.GetDifficulty(runState.DifficultyId)
-	st.ExtraLives = math.max(0, diff.StartingLives - 1)
-	ShopNpcService.ClearPlayer(player)
+		-- Construir el escenario del Puente de la Niebla (ZabuzaStage) antes de marcar InRun
+		local stageDef, stageModel = ensureArcStage(zabuzaStageId)
+		if not player.Parent then
+			return
+		end
+		stageDef.ApplyLighting()
+		stageDef.SetExitPortalActive(stageModel, false, true)
+		BlackCloverArena.Deactivate()
 
-	ensureNarutoStage()
-	NarutoStage.ApplyLighting()
-	HeroRuntime.Start(player, st.CharacterId)
-	HeroRuntime.EnsureMinLevel(player, ZabuzaConfig.DirectChallengeHeroLevel)
-	applyPlayerCharacterStats(player, true)
-	BlackCloverArena.Deactivate()
-	teleportPlayer(player, getActiveZoneEntryPos(ZabuzaConfig.Room))
+		local zoneId = stageDef.GetZoneIdForRound(zabuzaRound)
+		local entryPos = stageDef.GetZoneEntryPosition(zoneId)
+		enterPlayerIntoBossChallenge(player, ZabuzaConfig.DirectChallengeHeroLevel, entryPos)
 
-	if not runState.Active then
-		startRound(ZabuzaConfig.Room, ZabuzaConfig.Model)
-	else
-		pushState(player)
+		if not wasRunActive then
+			pullLobbyPartyIntoBossChallenge(player, ZabuzaConfig.DirectChallengeHeroLevel, entryPos)
+			startRound(zabuzaRound, ZabuzaConfig.Model)
+		else
+			pushState(player)
+		end
+	end)
+	bossPortalBusy = false
+	if not ok then
+		warn("[GameServer] Error en portal directo de Zabuza: " .. tostring(err))
+		resetPlayerRunState(player)
+		pushState(player, { BannerMessage = "No se pudo abrir la mazmorra de Zabuza. Intenta de nuevo." })
 	end
 end)
 

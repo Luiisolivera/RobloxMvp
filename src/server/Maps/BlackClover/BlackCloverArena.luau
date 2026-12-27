@@ -2,6 +2,7 @@
 -- Ambientación temática de la Mazmorra de Maná (Black Clover) sobre la Arena central.
 -- Mantiene el suelo totalmente despejado para combate ágil y PathfindingService.
 
+local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -233,12 +234,95 @@ local function buildPerimeterDecor(parent: Folder, center: Vector3, radius: numb
 	end
 end
 
+-- Cristales de maná frágiles destructibles (ej. Media luna Kamaitachi y Halcón Blanco de BC_WindSpirit)
+local FRAGILE_CRYSTAL_ANGLES = { 30, 82, 138, 222, 298, 330 }
+
+local function buildFragileManaCrystals(parent: Folder, center: Vector3, radius: number)
+	local oldFolder = parent:FindFirstChild("FragileManaCrystals")
+	if oldFolder then
+		oldFolder:Destroy()
+	end
+
+	local crystalsFolder = Instance.new("Folder")
+	crystalsFolder.Name = "FragileManaCrystals"
+	crystalsFolder.Parent = parent
+
+	local ringDist = radius * 0.56
+	local emeraldColor = Color3.fromRGB(68, 242, 158)
+
+	for i, angleDeg in ipairs(FRAGILE_CRYSTAL_ANGLES) do
+		local angle = math.rad(angleDeg)
+		local pos = center + Vector3.new(math.cos(angle) * ringDist, 0, math.sin(angle) * ringDist)
+		local color = if i % 2 == 1 then emeraldColor else BC_VIOLET_COLOR
+
+		local crystalModel = Instance.new("Model")
+		crystalModel.Name = "FragileManaCrystal_" .. tostring(i)
+
+		local base = makePart(crystalModel, "CrystalPedestal", {
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.8, 3.8, 3.8),
+			CFrame = CFrame.new(pos + Vector3.new(0, 0.4, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = BC_STONE_COLOR,
+			Material = Enum.Material.Slate,
+			CanCollide = true,
+			CanQuery = true,
+			CastShadow = true,
+		})
+
+		local core = makePart(crystalModel, "CrystalCore", {
+			Size = Vector3.new(2.4, 5.4, 2.4),
+			CFrame = CFrame.new(pos + Vector3.new(0, 3.1, 0)) * CFrame.Angles(0, angle, 0),
+			Color = color,
+			Material = Enum.Material.Glass,
+			Transparency = 0.16,
+			CanCollide = true,
+			CanQuery = true,
+			CastShadow = true,
+		})
+		crystalModel.PrimaryPart = core
+
+		makePart(crystalModel, "CrystalShardL", {
+			Size = Vector3.new(1.1, 3.4, 1.1),
+			CFrame = CFrame.new(pos + Vector3.new(math.cos(angle + 1.2) * 1.15, 2.0, math.sin(angle + 1.2) * 1.15))
+				* CFrame.Angles(math.rad(16), -angle, math.rad(-20)),
+			Color = color,
+			Material = Enum.Material.Neon,
+			Transparency = 0.25,
+		})
+		makePart(crystalModel, "CrystalShardR", {
+			Size = Vector3.new(1.0, 2.9, 1.0),
+			CFrame = CFrame.new(pos + Vector3.new(math.cos(angle - 1.3) * 1.1, 1.75, math.sin(angle - 1.3) * 1.1))
+				* CFrame.Angles(math.rad(-14), -angle, math.rad(18)),
+			Color = color,
+			Material = Enum.Material.Neon,
+			Transparency = 0.25,
+		})
+
+		local light = Instance.new("PointLight")
+		light.Color = color
+		light.Brightness = 1.4
+		light.Range = 14
+		light.Shadows = false
+		light.Parent = core
+
+		-- Asegurar que el pivote y el tamaño sean accesibles para BreakFragileObstacles
+		local _ = base
+		crystalModel:SetAttribute("FragileObstacle", true)
+		CollectionService:AddTag(crystalModel, "FragileObstacle")
+		crystalModel.Parent = crystalsFolder
+	end
+end
+
 function BlackCloverArena.Activate()
 	BlackCloverArena.ApplyLighting()
 	recolorBaseArena(true)
 
+	local arenaCenter = Config.Game.ArenaCenter - Vector3.new(0, 6, 0)
+	local radius = Config.Game.ArenaRadius
+
 	local existing = workspace:FindFirstChild(PROPS_FOLDER_NAME)
-	if existing then
+	if existing and existing:IsA("Folder") then
+		buildFragileManaCrystals(existing, arenaCenter, radius)
 		return
 	end
 
@@ -246,10 +330,9 @@ function BlackCloverArena.Activate()
 	folder.Name = PROPS_FOLDER_NAME
 	folder.Parent = workspace
 
-	local arenaCenter = Config.Game.ArenaCenter - Vector3.new(0, 6, 0)
-	local radius = Config.Game.ArenaRadius
 	buildRuneFloor(folder, arenaCenter, radius)
 	buildPerimeterDecor(folder, arenaCenter, radius)
+	buildFragileManaCrystals(folder, arenaCenter, radius)
 end
 
 function BlackCloverArena.Deactivate()

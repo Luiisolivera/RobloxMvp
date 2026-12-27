@@ -84,6 +84,21 @@ function AbilityMath.GetEffectiveRank(
 		local result = table.clone(base)
 		result.Duration = (base.Duration or 0) + 2
 		return result
+	elseif ability.Id == "SylphBlessing" and hasAugment("WindSpirit_ManaTempest") then
+		local result = table.clone(base)
+		result.Damage = math.floor((base.Damage or 0) * 1.25 + 0.5)
+		return result
+	elseif ability.Id == "CrescentKamaitachi" and hasAugment("WindSpirit_TwinCrescent") then
+		local result = table.clone(base)
+		result.Damage = math.floor((base.Damage or 0) * 1.25 + 0.5)
+		result.Radius = (base.Radius or 6.5) * 1.25
+		return result
+	elseif ability.Id == "SpiritDive" and hasAugment("WindSpirit_BoreasArrow") then
+		local result = table.clone(base)
+		result.Duration = (base.Duration or 10) + 3
+		result.FinalArrowDamage = math.floor((base.FinalArrowDamage or 190) * 1.30 + 0.5)
+		result.FinalArrowRadius = (base.FinalArrowRadius or 7.5) * 1.2
+		return result
 	end
 	return base
 end
@@ -229,6 +244,30 @@ function AbilityMath.GetMaxHealthBonusPercent(charDef: Types.CharacterDef, level
 	end
 	local perLevel = innate.MaxHealthBonusPerLevel or 0
 	return math.max(0, innate.MaxHealthBonusBase + perLevel * math.max(0, level))
+end
+
+-- Bono porcentual de regeneración de maná otorgado por la innata (ej. Amado por el maná: base + aire + zona abierta)
+function AbilityMath.GetInnateManaRegenBonus(
+	charDef: Types.CharacterDef,
+	level: number,
+	isAirborne: boolean?,
+	isOpenZone: boolean?
+): number
+	local innate = charDef.Innate
+	if not innate then
+		return 0
+	end
+	if
+		not innate.ManaRegenBonusBase
+		and not innate.AirborneManaRegenBonus
+		and not innate.OpenZoneManaRegenBonus
+	then
+		return 0
+	end
+	local base = (innate.ManaRegenBonusBase or 0) + (innate.ManaRegenBonusPerLevel or 0) * math.max(0, level - 1)
+	local airborne = if isAirborne then (innate.AirborneManaRegenBonus or 0) else 0
+	local openZone = if isOpenZone then (innate.OpenZoneManaRegenBonus or 0) else 0
+	return math.max(0, base + airborne + openZone)
 end
 
 function AbilityMath.ComputeManaCost(charDef: Types.CharacterDef, level: number, baseCost: number): number

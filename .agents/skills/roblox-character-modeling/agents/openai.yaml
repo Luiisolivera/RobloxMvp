@@ -1,0 +1,4 @@
+interface:
+  display_name: "Personajes anime para Roblox R15"
+  short_description: "Modelado en Blender, animación R15 y galería de Roblox"
+  default_prompt: "Usa $roblox-character-modeling para crear este personaje desde mis referencias en Blender, sin Tripo, y preparar su versión R15 con texturas, animaciones, exportaciones y pruebas locales de galería."

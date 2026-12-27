@@ -35,6 +35,33 @@ local function build(id: string): Model
 		folder = ReplicatedStorage.Assets.Characters.BC_AntiMagic.BC_AntiMagicMeshData
 	elseif id == "BC_AntiMagic_AlterForm" then
 		folder = ReplicatedStorage.Assets.Skins.BC_AntiMagic_AlterForm.BC_AntiMagic_AlterFormMeshData
+	elseif id == "OP_StrawHat" then
+		folder = ReplicatedStorage.Assets.Characters.OP_StrawHat.OP_StrawHatMeshData
+	elseif id == "BC_WindSpirit" then
+		folder = ReplicatedStorage.Assets.Characters.BC_WindSpirit.BC_WindSpiritMeshData
+	elseif id == "Bc_WindSpirit_AlternateForm" then
+		local skins = ReplicatedStorage.Assets.Skins
+		local skinFolder = skins:FindFirstChild("Bc_WindSpirit_AlternateForm")
+		if not skinFolder then
+			for _, child in ipairs(skins:GetChildren()) do
+				if string.lower(child.Name) == "bc_windspirit_alternateform" then
+					skinFolder = child
+					break
+				end
+			end
+		end
+		assert(skinFolder, "Falta la carpeta Bc_WindSpirit_AlternateForm en Assets.Skins")
+		local meshData = skinFolder:FindFirstChild("Bc_WindSpirit_AlternateFormMeshData")
+		if not meshData then
+			for _, child in ipairs(skinFolder:GetChildren()) do
+				if child:IsA("Folder") and string.sub(child.Name, -8) == "MeshData" then
+					meshData = child
+					break
+				end
+			end
+		end
+		assert(meshData, "Falta Bc_WindSpirit_AlternateFormMeshData en Assets.Skins")
+		folder = meshData
 	elseif id == "NAR_FoxNinja" then
 		folder = ReplicatedStorage.Assets.Characters.NAR_FoxNinja.NAR_FoxyNinjaMeshData
 	else

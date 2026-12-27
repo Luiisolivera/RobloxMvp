@@ -19,6 +19,7 @@ local VesselVFX = require(HeroVFX:WaitForChild("JJK_Vessel"))
 local LimitlessVFX = require(HeroVFX:WaitForChild("JJK_Limitless"))
 local FoxNinjaVFX = require(HeroVFX:WaitForChild("NAR_FoxNinja"))
 local AntiMagicVFX = require(HeroVFX:WaitForChild("BC_AntiMagic"))
+local WindSpiritVFX = require(HeroVFX:WaitForChild("BC_WindSpirit"))
 local MidRankDemonVFX = require(EnemyVFX:WaitForChild("MidRankDemonVFX"))
 local VettoVFX = require(EnemyVFX:WaitForChild("VettoVFX"))
 local EnemyAttackVFX = require(EnemyVFX:WaitForChild("EnemyAttackVFX"))
@@ -367,8 +368,14 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 	elseif kind == "Stun" then
 		AntiMagicVFX.SpawnStunEffect(data.Enemy, data.Position, data.Duration or 1.4)
 		return
+	elseif kind == "BullDrag" then
+		AntiMagicVFX.SpawnBullDrag(data.Enemy, data.Duration or 0.35, data.Union == true)
+		return
 	elseif kind == "AntiMagicNegate" then
 		AntiMagicVFX.SpawnAntiMagicNegate(data.Position)
+		return
+	elseif kind == "FragileBreak" and typeof(data.Position) == "Vector3" then
+		WindSpiritVFX.SpawnFragileBreak(data.Position, if typeof(data.Color) == "Color3" then data.Color else nil)
 		return
 	elseif kind == "VettoBeastMagic"
 		or kind == "VettoBeastMagicStart"
@@ -446,13 +453,17 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 		end
 	elseif abilityId == "WeaponSwap" and kind == "Cast" then
 		AntiMagicVFX.SpawnWeaponSwap(data.Position, tostring(data.Stance or "Melee"))
+	elseif abilityId == "AntiMagicTornado" and kind == "Cancel" then
+		AntiMagicVFX.CancelTornado(data.CasterUserId, data.CastId)
 	elseif abilityId == "AntiMagicTornado" and kind == "Cast" then
 		AntiMagicVFX.SpawnTornado(
 			data.CasterUserId or 0,
 			data.Radius or 11,
-			data.Duration or 2.5,
+			data.Duration or 3.5,
 			data.Union == true,
-			data.StartedAt
+			data.StartedAt,
+			data.CastId,
+			data.SpinDuration
 		)
 	elseif abilityId == "BullThrust" then
 		if kind == "Cast" then
@@ -468,6 +479,70 @@ function VFXController.HandleEffect(kind: string, data: { [string]: any })
 		end
 	elseif abilityId == "DevilUnion" and kind == "Cast" then
 		AntiMagicVFX.SpawnUnionActivation(data.Position)
+	elseif abilityId == "WindArrow" then
+		if kind == "Cast" then
+			WindSpiritVFX.SpawnWindArrow(
+				data.CastId or 0,
+				data.Origin,
+				data.Direction,
+				data.Speed or 140,
+				data.Range or 48,
+				data.SpiritDive == true
+			)
+		elseif kind == "Impact" then
+			WindSpiritVFX.SpawnWindArrowImpact(data.CastId or 0, data.Position, data.SpiritDive == true)
+		end
+	elseif abilityId == "SylphGust" and kind == "Cast" then
+		WindSpiritVFX.SpawnSylphGust(
+			data.CasterUserId or 0,
+			data.Origin,
+			data.Position,
+			data.Radius or 6.0,
+			data.SpiritDive == true
+		)
+	elseif abilityId == "CrescentKamaitachi" then
+		if kind == "Cast" then
+			WindSpiritVFX.SpawnKamaitachi(
+				data.Origin,
+				data.Direction,
+				data.Range or 64,
+				data.Radius or 6.5,
+				data.Speed or 115,
+				data.SpiritDive == true
+			)
+		elseif kind == "Impact" then
+			WindSpiritVFX.SpawnKamaitachiHit(data.Position, data.SpiritDive == true)
+		end
+	elseif abilityId == "WhiteHawk" then
+		if kind == "Cast" then
+			WindSpiritVFX.SpawnWhiteHawk(
+				data.CasterUserId or 0,
+				data.Origin,
+				data.Direction,
+				data.Duration or 0.68,
+				data.SpiritDive == true
+			)
+		elseif kind == "Impact" then
+			WindSpiritVFX.SpawnWhiteHawkImpact(data.Position, data.SpiritDive == true)
+		end
+	elseif abilityId == "SpiritDive" then
+		if kind == "Cast" then
+			WindSpiritVFX.SpawnSpiritDiveActivation(data.CasterUserId or 0, data.Position)
+		elseif kind == "End" then
+			WindSpiritVFX.EndSpiritDive(data.CasterUserId or 0)
+		end
+	elseif abilityId == "SpiritStormArrow" then
+		if kind == "Charge" then
+			WindSpiritVFX.SpawnSpiritArrowCharge(data.Position, data.Direction, data.Duration or 0.28)
+		elseif kind == "Cast" then
+			WindSpiritVFX.SpawnSpiritStormArrow(
+				data.Origin,
+				data.Direction,
+				data.Range or 100,
+				data.Radius or 7.5,
+				data.Speed or 135
+			)
+		end
 	end
 end
 

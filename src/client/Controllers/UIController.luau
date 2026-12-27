@@ -3298,7 +3298,12 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			if w then
 				local ability = AbilityMath.GetAbility(charDef, upSlot, stance)
 				local rank = ranks[upSlot] or 0
-				w.NameLabel.Text = ability.Name
+				local charModel = localPlayer.Character
+				if upSlot == "Ultimate" and charDef.Id == "BC_WindSpirit" and charModel and charModel:GetAttribute("ActiveBuffId") == "SpiritDive" then
+					w.NameLabel.Text = "Disparar Flecha"
+				else
+					w.NameLabel.Text = ability.Name
+				end
 
 				if upSlot == "Passive" then
 					if ability.IsActive == true then
@@ -3324,6 +3329,9 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 							then (if isRanged then "Rango" else "CaC")
 							elseif isRanged then "A distancia"
 							else "Cuerpo a cuerpo"
+					elseif upSlot == "Passive" and ability.Id == "SylphBlessing" then
+						local stacks = (localPlayer:GetAttribute("SylphStacks") :: number?) or 0
+						w.CostLabel.Text = string.format("%d/%d cargas", stacks, rd.HitsRequired or 3)
 					elseif not usesMana then
 						w.CostLabel.Text = if isMobileSet then "0 MP" else "Sin Maná"
 					elseif rd.ManaCost and rd.ManaCost > 0 then
@@ -3413,9 +3421,14 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 		local reductionPct = AbilityMath.GetManaCostReduction(charDef, level) * 100
 		local hpRegen = AbilityMath.GetHealthRegen(charDef, level, 1)
 		local hpBonusPct = AbilityMath.GetMaxHealthBonusPercent(charDef, level) * 100
+		local isAirborne = localPlayer:GetAttribute("InnateAirborne") == true
+		local isOpenZone = localPlayer:GetAttribute("InnateOpenZone") == true
+		local manaRegenBonusPct = AbilityMath.GetInnateManaRegenBonus(charDef, level, isAirborne, isOpenZone) * 100
 		if charDef.Innate then
 			if hpBonusPct > 0 then
 				innateBadge.Text = string.format("%s: +%.1f%% HP · Sin Maná", charDef.Innate.Name, hpBonusPct)
+			elseif manaRegenBonusPct > 0 then
+				innateBadge.Text = string.format("%s: +%.0f%% Maná/s", charDef.Innate.Name, manaRegenBonusPct)
 			elseif reductionPct > 0 then
 				innateBadge.Text = string.format("%s: -%.1f%% Maná", charDef.Innate.Name, reductionPct)
 			elseif hpRegen > 0 then
@@ -3855,6 +3868,40 @@ function UIController.Mount(playerGui: PlayerGui, callbacks: UICallbacks): HUDHa
 			if currentCharId == "JJK_Vessel" and currentInRun and now >= nextStatusUpdate then
 				nextStatusUpdate = now + 0.12
 				refreshVesselStatus()
+			elseif currentCharId == "BC_WindSpirit" and currentInRun and now >= nextStatusUpdate then
+				nextStatusUpdate = now + 0.18
+				local charDefWind = Characters[currentCharId]
+				if charDefWind then
+					local lvl = if currentHero then currentHero.Level else 1
+					local air = localPlayer:GetAttribute("InnateAirborne") == true
+					local open = localPlayer:GetAttribute("InnateOpenZone") == true
+					local pct = AbilityMath.GetInnateManaRegenBonus(charDefWind, lvl, air, open) * 100
+					local tag = if air and open then " · Aire/Abierto" elseif air then " · Aire" elseif open then " · Abierto" else ""
+					local nextText = string.format("%s: +%.0f%% Maná/s%s", (charDefWind.Innate and charDefWind.Innate.Name) or "Innata", pct, tag)
+					if innateBadge.Text ~= nextText then
+						innateBadge.Text = nextText
+					end
+				end
+				local charWind = localPlayer.Character
+				local isDiving = charWind ~= nil and charWind:GetAttribute("ActiveBuffId") == "SpiritDive"
+				local ultLabel = if isDiving then "Disparar Flecha" else (if charDefWind then charDefWind.Ultimate.Name else "Inmersión Espiritual")
+				if pcCards.Ultimate and pcCards.Ultimate.NameLabel.Text ~= ultLabel then
+					pcCards.Ultimate.NameLabel.Text = ultLabel
+				end
+				if mobileCards.Ultimate and mobileCards.Ultimate.NameLabel.Text ~= ultLabel then
+					mobileCards.Ultimate.NameLabel.Text = ultLabel
+				end
+				local stacks = (localPlayer:GetAttribute("SylphStacks") :: number?) or 0
+				local rankPassive = if currentHero then (currentHero.AbilityRanks.Passive or 0) else 0
+				if rankPassive > 0 then
+					local stackText = string.format("%d/3 cargas", stacks)
+					if pcCards.Passive and pcCards.Passive.CostLabel.Text ~= stackText then
+						pcCards.Passive.CostLabel.Text = stackText
+					end
+					if mobileCards.Passive and mobileCards.Passive.CostLabel.Text ~= stackText then
+						mobileCards.Passive.CostLabel.Text = stackText
+					end
+				end
 			end
 			local stance = if currentHero then currentHero.WeaponStance else nil
 			local function tickCooldownMap(widgetMap: { [string]: SkillWidgetRefs })
