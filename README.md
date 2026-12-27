@@ -2,6 +2,13 @@
 
 Roguelike cooperativo de acción isométrico 2.5D para hasta **4 jugadores** en Roblox. Inspirado en *Hades* y *Soul Knight*, reúne héroes de universos como *Jujutsu Kaisen*, *Dragon Ball* y *Black Clover* que atraviesan grietas dimensionales de 10 rondas para detener colapsos multiversales.
 
+## Documentación Principal
+- **[GEMINI.md](./GEMINI.md)** — **Contexto Maestro para Antigravity** (se carga automáticamente en cada sesión de IA).
+- **[docs/GDD.md](./docs/GDD.md)** — Diseño de juego: 10 rondas, 3 universos, 10 personajes iniciales, ítems anime, economía y Gacha.
+- **[docs/TEAM_WORKFLOW.md](./docs/TEAM_WORKFLOW.md)** — **División de roles para las 4 personas**, flujo con GitHub, Rojo, Team Create y MCP de Roblox Studio.
+- **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)** — Arquitectura Cliente/Servidor/Shared, red y protección de assets 3D (`ReplicatedStorage.Assets`).
+- **[docs/OPTIMIZACION_MAPAS.md](./docs/OPTIMIZACION_MAPAS.md)** — Guía y checklist de optimización, streaming, trampas y calidad visual para mapas de minijefes y jefes.
+
 ## Flujo híbrido del equipo
 
 Git conserva el código de `src/` y los modelos exportados como `.rbxmx` en `art/`, junto con sus metadatos y referencias. **Rojo** sincroniza ambos con Roblox Studio mediante `default.project.json`. **`python build_rbxlx.py`** compila el mismo proyecto en `SalvandoDimensiones_Offline.rbxlx` para validar y probar localmente. Cada integrante trabaja en su rama (`Alejandro`, `Aguero`, `Acevedo` o `Jhuver`) e integra sus cambios en `main`. El lugar colaborativo usa **Team Create** en `placeId: 71010396569731`, dentro del universo `10789141073`. Rojo usa `$ignoreUnknownInstances: true` en los puntos declarados para conservar las instancias administradas desde Studio.

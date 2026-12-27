@@ -1,684 +1,398 @@
 --!strict
--- Fábricas modulares del Bosque de Jashin (Hidan y Kakuzu), inspiradas en HIDANYKAKUZU1–3.jpg.
--- Reutiliza mallas 3D existentes de ReplicatedStorage.Assets.NarutoPropMeshes con compensación
--- de escala MESH_VISUAL_FIX (y sin usar 03_next_round_portal_pedestal).
+-- Librería de props 100% nativos (micro-vóxel) para el Bosque del Ritual de Jashin (Hidan y Kakuzu).
+-- Separaciones verticales >= 0.14 studs en JashinRitualCircle para eliminar por completo el z-fighting.
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
 local HidanKakuzuLayout = require(script.Parent:WaitForChild("HidanKakuzuLayout"))
 local Palette = HidanKakuzuLayout.Palette
 
-export type PortalOptions = {
-	TargetLabel: string?,
-	SubLabel: string?,
-	Active: boolean?,
-	ArchHeight: number?,
-}
-
-export type SealGateOptions = {
-	OpeningWidth: number?,
-	WallLength: number?,
-	Style: HidanKakuzuLayout.GateStyle?,
-	Label: string?,
-	SubLabel: string?,
-	Locked: boolean?,
-}
+export type PortalOptions = Core.PortalOptions
+export type AbilityDoorOptions = Core.AbilityDoorOptions
 
 local HidanKakuzuProps = {}
 
-local MESH_VISUAL_FIX: { [string]: { ScaleMult: number, SinkRatio: number } } = {
-	["01_rift_portal_arch"] = { ScaleMult = 8.5, SinkRatio = 0.44 },
-	["12_ruined_stone_wall_straight"] = { ScaleMult = 3.2, SinkRatio = 0.35 },
-	["13_ruined_stone_wall_corner"] = { ScaleMult = 3.2, SinkRatio = 0.35 },
-	["19_stone_arch_broken"] = { ScaleMult = 3.6, SinkRatio = 0.37 },
-	["20_broken_column"] = { ScaleMult = 3.4, SinkRatio = 0.36 },
-	["21_stylized_tree"] = { ScaleMult = 8.5, SinkRatio = 0.44 },
-	["24_fallen_log"] = { ScaleMult = 3.2, SinkRatio = 0.34 },
-	["25_stylized_rock"] = { ScaleMult = 3.0, SinkRatio = 0.34 },
-	["27_rubble_pile"] = { ScaleMult = 3.0, SinkRatio = 0.34 },
-	["39_torii_gate"] = { ScaleMult = 4.6, SinkRatio = 0.40 },
-	["43_stone_lantern_toro"] = { ScaleMult = 4.5, SinkRatio = 0.39 },
-	["44_broken_runic_monolith"] = { ScaleMult = 3.8, SinkRatio = 0.37 },
-	["52_mossy_rock"] = { ScaleMult = 2.8, SinkRatio = 0.34 },
+local PINE_PALETTE: Core.PineTreePalette = {
+	Trunk = Palette.BarkDark,
+	NeedlesDark = Palette.PineDark,
+	NeedlesMid = Palette.PineMid,
+	NeedlesLight = Palette.PineLight,
 }
 
-local function makePart(className: "Part" | "WedgePart", size: Vector3, cframe: CFrame, props: { [string]: any }?): BasePart
-	local part: BasePart = if className == "WedgePart" then Instance.new("WedgePart") else Instance.new("Part")
-	part.Anchored = true
-	part.Size = size
-	part.CFrame = cframe
-	if part:IsA("Part") then
-		part.TopSurface = Enum.SurfaceType.Smooth
-		part.BottomSurface = Enum.SurfaceType.Smooth
-	end
-	if props then
-		for key, value in pairs(props) do
-			(part :: any)[key] = value
-		end
-	end
-	return part
-end
+local DOOR_THEME: Core.DoorTheme = {
+	PillarColor = Palette.ToriiRed,
+	BossPillarColor = Palette.ToriiDark,
+	PlinthColor = Palette.StoneDark,
+	LeafColor = Palette.StoneDark,
+	BossLeafColor = Palette.ThreadBlack,
+	BarColor = Palette.RitualCrimson,
+	SignBgColor = Color3.fromRGB(28, 22, 24),
+	BoardColor = Palette.BarkDark,
+	SealSealed = Palette.SealSealed,
+	SealOpen = Palette.SealOpen,
+	EventGold = Palette.EventGold,
+	BossAccent = Palette.PortalRainBlue,
+	BossBadgeText = "☠ JEFES · HIDAN Y KAKUZU",
+	BadgeTextColor = Color3.fromRGB(242, 224, 218),
+	SubTextColor = Color3.fromRGB(248, 240, 236),
+	DestTextColor = Color3.fromRGB(218, 206, 202),
+	PillarMaterial = Enum.Material.Wood,
+	PlinthMaterial = Enum.Material.Slate,
+	LeafMaterial = Enum.Material.Slate,
+}
 
-local function makeEllipsoid(size: Vector3, cframe: CFrame, props: { [string]: any }?): BasePart
-	local p = makePart("Part", size, cframe, props)
-	local mesh = Instance.new("SpecialMesh")
-	mesh.MeshType = Enum.MeshType.Sphere
-	mesh.Parent = p
-	return p
-end
-
-local function markDecorative(part: BasePart, castShadow: boolean?)
-	part.CanCollide = false
-	part.CanTouch = false
-	part.CanQuery = false
-	if castShadow ~= nil then
-		part.CastShadow = castShadow
-	end
-end
-
-local function finalizeModel(name: string, parts: { Instance }, pivotCf: CFrame): Model
-	local model = Instance.new("Model")
-	model.Name = name
-	for _, item in ipairs(parts) do
-		item.Parent = model
-	end
-	model.WorldPivot = pivotCf
-	return model
-end
-
-function HidanKakuzuProps.PropMesh(
-	templateName: string,
-	targetCf: CFrame,
-	targetHeight: number,
-	targetMaxWidth: number?,
-	collidable: boolean?
-): Model?
-	if not HidanKakuzuLayout.USE_HUNYUAN_MESHES then
-		return nil
-	end
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local propFolder = if assets then assets:FindFirstChild("NarutoPropMeshes") else nil
-	local template = if propFolder then propFolder:FindFirstChild(templateName) else nil
-	if not template or not template:IsA("Model") then
-		return nil
-	end
-
-	local fix = MESH_VISUAL_FIX[templateName]
-	local visualMult = if fix then fix.ScaleMult else 1
-	local sinkRatio = if fix then fix.SinkRatio else 0
-
-	local clone = template:Clone()
-	for _, desc in ipairs(clone:GetDescendants()) do
-		if desc:IsA("BasePart") then
-			desc.Anchored = true
-			desc.CanCollide = (collidable == true)
-			desc.CanTouch = false
-			desc.CanQuery = false
-		end
-	end
-
-	local _, bbSize = clone:GetBoundingBox()
-	local scale = (targetHeight / math.max(1, bbSize.Y)) * visualMult
-	if targetMaxWidth then
-		local maxHoriz = math.max(bbSize.X, bbSize.Z)
-		if (maxHoriz * scale) / visualMult > targetMaxWidth then
-			scale = (targetMaxWidth / math.max(1, maxHoriz)) * visualMult
-		end
-	end
-	clone:ScaleTo(scale)
-
-	local newBbCf, newBbSize = clone:GetBoundingBox()
-	clone.WorldPivot = CFrame.new(newBbCf.Position - Vector3.new(0, newBbSize.Y * (0.5 - sinkRatio), 0))
-	clone:PivotTo(targetCf)
-	return clone
-end
-
--- Suelo de tierra compactada del claro rodeado de hierba oscura húmeda
-function HidanKakuzuProps.ForestFloor(cf: CFrame, width: number, length: number): Model
-	local parts: { Instance } = {}
-	local slab = makePart("Part", Vector3.new(width, 1.0, length), cf * CFrame.new(0, -0.1, 0), {
-		Name = "ForestFloorSlab",
-		Material = Enum.Material.Ground,
-		Color = Palette.DirtMain,
+-- Suelo de bosque húmedo (top = +0.26)
+function HidanKakuzuProps.ForestFloorSlab(cf: CFrame, width: number, length: number): Model
+	local base = Core.MakePart(Vector3.new(width, 0.52, length), cf, {
+		Name = "Slab", Material = Enum.Material.Ground, Color = Palette.DirtMain,
+		CanCollide = true, CanTouch = false, CanQuery = true, CastShadow = false,
 	})
-	table.insert(parts, slab)
-
-	local pathStrip = makePart("Part", Vector3.new(math.min(20, width * 0.30), 0.14, length - 4), cf * CFrame.new(0, 0.44, 0), {
-		Name = "ForestTrailStrip",
-		Material = Enum.Material.Ground,
-		Color = Palette.DirtDark,
-	})
-	markDecorative(pathStrip, false)
-	table.insert(parts, pathStrip)
-
-	return finalizeModel("ForestFloor", parts, cf)
+	return Core.FinalizeModel("ForestFloorSlab", { base }, cf)
 end
 
--- Símbolo ritual carmesí de Jashin (círculo exterior, triángulo equilátero inscrito y círculo interior)
--- dibujado a ras de suelo como en HIDANYKAKUZU1.jpg
-function HidanKakuzuProps.JashinRitualCircle(cf: CFrame, radius: number?): Model
-	local r = radius or 24
+-- Círculo ritual de Jashin SIN z-fighting:
+-- ForestFloorSlab top +0.26 | OuterRing top +0.42 | InnerRing top +0.56 | RitualTriangle top +0.70
+function HidanKakuzuProps.JashinRitualCircle(cf: CFrame, radius: number): Model
 	local parts: { Instance } = {}
-	local lineW = math.max(0.75, r * 0.045)
-	local yOff = 0.56
+	local segs = 20
+	local outerThick = 1.6
+	local innerR = radius * 0.78
+	local triR = radius * 0.70
 
-	-- Anillo exterior segmentado
-	local outerSegs = 28
-	local outerLen = (2 * math.pi * r) / outerSegs + 0.18
-	for i = 1, outerSegs do
-		local ang = ((i - 0.5) / outerSegs) * math.pi * 2
-		local px = math.sin(ang) * r
-		local pz = math.cos(ang) * r
-		local seg = makePart("Part", Vector3.new(outerLen, 0.12, lineW), cf * CFrame.new(px, yOff, pz) * CFrame.Angles(0, ang, 0), {
-			Name = "OuterRing_" .. tostring(i),
-			Material = Enum.Material.SmoothPlastic,
-			Color = Palette.RitualCrimson,
-			Transparency = 0.14,
-		})
-		markDecorative(seg, false)
-		table.insert(parts, seg)
+	local function addRing(r: number, topY: number, height: number, width: number, color: Color3, mat: Enum.Material, prefix: string)
+		local segLen = (2 * math.pi * r) / segs + 0.45
+		for i = 1, segs do
+			local ang = ((i - 0.5) / segs) * math.pi * 2
+			local lx = math.sin(ang) * r
+			local lz = -math.cos(ang) * r
+			local p = Core.MakePart(Vector3.new(segLen, height, width), cf * CFrame.new(lx, topY - height * 0.5, lz) * CFrame.Angles(0, -ang, 0), {
+				Name = prefix .. "_" .. tostring(i), Material = mat, Color = color,
+			})
+			Core.MarkDecorative(p, false)
+			table.insert(parts, p)
+		end
 	end
 
-	-- Círculo interior inscrito (radio = r * 0.5)
-	local innerR = r * 0.5
-	local innerSegs = 20
-	local innerLen = (2 * math.pi * innerR) / innerSegs + 0.15
-	for i = 1, innerSegs do
-		local ang = ((i - 0.5) / innerSegs) * math.pi * 2
-		local px = math.sin(ang) * innerR
-		local pz = math.cos(ang) * innerR
-		local seg = makePart("Part", Vector3.new(innerLen, 0.12, lineW * 0.9), cf * CFrame.new(px, yOff + 0.01, pz) * CFrame.Angles(0, ang, 0), {
-			Name = "InnerRing_" .. tostring(i),
-			Material = Enum.Material.SmoothPlastic,
-			Color = Palette.RitualCrimson,
-			Transparency = 0.12,
-		})
-		markDecorative(seg, false)
-		table.insert(parts, seg)
-	end
+	addRing(radius, 0.42, 0.16, outerThick, Palette.RitualCrimson, Enum.Material.SmoothPlastic, "OuterRing")
+	addRing(innerR, 0.56, 0.14, outerThick * 0.72, Palette.RitualDark, Enum.Material.SmoothPlastic, "InnerRing")
 
-	-- Triángulo equilátero inscrito tocando el anillo exterior
-	local sideLen = r * math.sqrt(3)
+	local verts: { Vector3 } = {}
+	for i = 0, 2 do
+		local ang = math.rad(i * 120 - 90)
+		table.insert(verts, Vector3.new(math.cos(ang) * triR, 0.63, math.sin(ang) * triR))
+	end
 	for i = 1, 3 do
-		local ang = math.rad((i - 1) * 120)
-		local midR = r * 0.5
-		local px = math.sin(ang) * midR
-		local pz = math.cos(ang) * midR
-		local bar = makePart("Part", Vector3.new(sideLen, 0.12, lineW), cf * CFrame.new(px, yOff + 0.02, pz) * CFrame.Angles(0, ang, 0), {
-			Name = "RitualTriangleSide_" .. tostring(i),
-			Material = Enum.Material.SmoothPlastic,
-			Color = Palette.RitualCrimson,
-			Transparency = 0.10,
+		local a = verts[i]
+		local b = verts[(i % 3) + 1]
+		local mid = (a + b) * 0.5
+		local dist = (b - a).Magnitude
+		local bar = Core.MakePart(Vector3.new(dist, 0.14, 1.35), cf * CFrame.lookAt(mid, b) * CFrame.Angles(0, math.rad(90), 0), {
+			Name = "RitualTriangle_" .. tostring(i), Material = Enum.Material.Neon, Color = Palette.RitualCrimson, Transparency = 0.22,
 		})
-		markDecorative(bar, false)
+		Core.MarkDecorative(bar, false)
+		if i == 1 then Core.TagPulse(bar, 0.18, 0.42, 2.0, 0) end
 		table.insert(parts, bar)
 	end
 
-	return finalizeModel("JashinRitualCircle", parts, cf)
-end
-
--- Pino alto sombrío de coníferas con ramas escalonadas radiales (HIDANYKAKUZU1–3.jpg)
-function HidanKakuzuProps.PineTree(cf: CFrame, scale: number?): Model
-	local s = scale or 1
-	local parts: { Instance } = {}
-
-	local trunkH = 34 * s
-	local trunk = makePart("Part", Vector3.new(trunkH, 3.4 * s, 3.4 * s), cf * CFrame.new(0, trunkH * 0.5, 0) * CFrame.Angles(0, 0, math.rad(90)), {
-		Name = "PineTrunk",
-		Shape = Enum.PartType.Cylinder,
-		Material = Enum.Material.Wood,
-		Color = Palette.BarkDark,
-	})
-	table.insert(parts, trunk)
-
-	local rootFlare = makeEllipsoid(Vector3.new(6.8 * s, 3.2 * s, 6.8 * s), cf * CFrame.new(0, 0.8 * s, 0), {
-		Name = "PineRoots",
-		Material = Enum.Material.Wood,
-		Color = Palette.BarkDark,
-	})
-	markDecorative(rootFlare, true)
-	table.insert(parts, rootFlare)
-
-	-- 5 pisos de follaje cónico construido con ramas triangulares inclinadas
-	local tiers = {
-		{ Y = 18.0, R = 10.2, H = 5.4, Col = Palette.PineDark },
-		{ Y = 23.0, R = 8.8, H = 5.2, Col = Palette.PineMid },
-		{ Y = 27.6, R = 7.2, H = 4.8, Col = Palette.PineDark },
-		{ Y = 31.8, R = 5.4, H = 4.4, Col = Palette.PineMid },
-		{ Y = 35.8, R = 3.6, H = 4.6, Col = Palette.PineLight },
-	}
-	for tIdx, tier in ipairs(tiers) do
-		local boughs = 6
-		for b = 1, boughs do
-			local ang = ((b - 1) / boughs) * math.pi * 2 + tIdx * 0.52
-			local bLen = tier.R * s
-			local bW = (tier.R * 0.85) * s
-			local bCf = cf * CFrame.new(math.sin(ang) * bLen * 0.42, tier.Y * s, math.cos(ang) * bLen * 0.42) * CFrame.Angles(math.rad(-18), ang, 0)
-			local bough = makePart("WedgePart", Vector3.new(bW, tier.H * 0.65 * s, bLen), bCf, {
-				Name = "PineBough_" .. tostring(tIdx) .. "_" .. tostring(b),
-				Material = Enum.Material.Grass,
-				Color = tier.Col,
-			})
-			markDecorative(bough, true)
-			table.insert(parts, bough)
-		end
+	for i, v in ipairs(verts) do
+		local node = Core.MakePart(Vector3.new(0.16, 2.6, 2.6), cf * CFrame.new(v.X, 0.78, v.Z) * CFrame.Angles(0, 0, math.rad(90)), {
+			Name = "TriangleNode_" .. tostring(i), Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Color = Palette.RuneCoral, Transparency = 0.25,
+		})
+		Core.MarkDecorative(node, false)
+		Core.TagPulse(node, 0.15, 0.48, 2.4, i * 0.8)
+		table.insert(parts, node)
 	end
 
-	return finalizeModel("PineTree", parts, cf)
+	return Core.FinalizeModel("JashinRitualCircle", parts, cf)
 end
 
--- Cerca de estacas de madera unidas por cuerda tensa alrededor del claro ritual (HIDANYKAKUZU1.jpg)
-function HidanKakuzuProps.RopeStakeFence(cf: CFrame, length: number, postCount: number?): Model
-	local n = math.max(2, postCount or 5)
+-- Pino nativo ligero (envuelve Core.BuildPineTree = 5 piezas)
+function HidanKakuzuProps.PineTree(cf: CFrame, height: number?, seed: number?): Model
+	local s = (height or 30) / 30
+	return Core.BuildPineTree(cf, s, PINE_PALETTE, Random.new(seed or 1), false)
+end
+
+-- Portal Torii carmesí tradicional con shide (tiras blancas con vaivén)
+function HidanKakuzuProps.RedToriiGate(cf: CFrame, width: number, height: number): Model
 	local parts: { Instance } = {}
-	local step = length / (n - 1)
-
-	for i = 1, n do
-		local x = -length * 0.5 + (i - 1) * step
-		local post = makePart("Part", Vector3.new(1.1, 6.2, 1.1), cf * CFrame.new(x, 3.1, 0) * CFrame.Angles(0, 0, math.rad((i % 2 == 0 and 2 or -2))), {
-			Name = "FenceStake_" .. tostring(i),
-			Material = Enum.Material.Wood,
-			Color = Palette.BarkDark,
+	local half = width * 0.5
+	for _, s in ipairs({ -1, 1 }) do
+		table.insert(parts, Core.MakePart(Vector3.new(3.0, 2.2, 3.0), cf * CFrame.new(s * half, 1.1, 0), {
+			Name = "Base", Material = Enum.Material.Slate, Color = Palette.StoneDark,
+		}))
+		table.insert(parts, Core.MakePart(Vector3.new(2.0, height, 2.0), cf * CFrame.new(s * half, height * 0.5 + 1.0, 0), {
+			Name = "Pillar", Material = Enum.Material.Wood, Color = Palette.ToriiRed,
+		}))
+	end
+	local nuki = Core.MakePart(Vector3.new(width + 7.5, 1.5, 1.3), cf * CFrame.new(0, height * 0.78, 0), {
+		Name = "NukiBeam", Material = Enum.Material.Wood, Color = Palette.ToriiRed,
+	})
+	local kasagi = Core.MakePart(Vector3.new(width + 11.0, 1.8, 2.6), cf * CFrame.new(0, height + 1.4, 0), {
+		Name = "KasagiBeam", Material = Enum.Material.Wood, Color = Palette.ToriiDark,
+	})
+	local cap = Core.MakePart(Vector3.new(width + 12.2, 0.7, 3.0), cf * CFrame.new(0, height + 2.55, 0), {
+		Name = "Cap", Material = Enum.Material.Slate, Color = Palette.ThreadBlack,
+	})
+	local rope = Core.MakePart(Vector3.new(width * 0.76, 0.65, 0.65), cf * CFrame.new(0, height * 0.78 - 1.25, 0.75), {
+		Name = "Shimenawa", Material = Enum.Material.Fabric, Color = Palette.RopeTan,
+	})
+	for _, p in ipairs({ nuki, kasagi, cap, rope }) do
+		Core.MarkDecorative(p, false)
+		table.insert(parts, p)
+	end
+	for i = -1, 1 do
+		local shide = Core.MakePart(Vector3.new(0.45, 2.2, 0.14), cf * CFrame.new(i * (width * 0.22), height * 0.78 - 2.6, 0.85), {
+			Name = "Shide_" .. tostring(i + 2), Material = Enum.Material.Fabric, Color = Palette.ShideWhite,
 		})
-		table.insert(parts, post)
+		Core.MarkDecorative(shide, false)
+		Core.TagSway(shide, "Z", 6.0, 2.1, i * 0.9, 1.1)
+		table.insert(parts, shide)
+	end
+	return Core.FinalizeModel("RedToriiGate", parts, cf)
+end
 
-		if i < n then
-			local nx = x + step
-			local rope = makePart("Part", Vector3.new(step, 0.34, 0.34), cf * CFrame.new((x + nx) * 0.5, 4.4, 0), {
-				Name = "FenceRope_" .. tostring(i),
-				Shape = Enum.PartType.Cylinder,
-				Material = Enum.Material.Fabric,
-				Color = Palette.RopeTan,
+-- Valla de estacas con cuerda y talismanes de papel que se mecen
+function HidanKakuzuProps.RopeStakeFence(cf: CFrame, length: number): Model
+	local parts: { Instance } = {}
+	local count = math.max(2, math.floor(length / 10) + 1)
+	local step = length / (count - 1)
+	for i = 0, count - 1 do
+		local lx = -length * 0.5 + i * step
+		table.insert(parts, Core.MakePart(Vector3.new(1.0, 5.4, 1.0), cf * CFrame.new(lx, 2.7, 0), {
+			Name = "Stake_" .. tostring(i + 1), Material = Enum.Material.Wood, Color = Palette.BarkDark,
+		}))
+		if i < count - 1 then
+			local rope = Core.MakePart(Vector3.new(step, 0.34, 0.34), cf * CFrame.new(lx + step * 0.5, 4.0, 0), {
+				Name = "Rope_" .. tostring(i + 1), Material = Enum.Material.Fabric, Color = Palette.RopeTan,
 			})
-			markDecorative(rope, false)
+			Core.MarkDecorative(rope, false)
 			table.insert(parts, rope)
+			if i % 2 == 0 then
+				local tal = Core.MakePart(Vector3.new(0.55, 1.6, 0.12), cf * CFrame.new(lx + step * 0.5, 3.1, 0.25), {
+					Name = "Talisman_" .. tostring(i + 1), Material = Enum.Material.Fabric, Color = Palette.ShideWhite,
+				})
+				Core.MarkDecorative(tal, false)
+				Core.TagSway(tal, "Z", 5.5, 2.4, i * 0.7, 0.8)
+				table.insert(parts, tal)
+			end
 		end
 	end
-
-	return finalizeModel("RopeStakeFence", parts, cf)
+	return Core.FinalizeModel("RopeStakeFence", parts, cf)
 end
 
--- Arco de runas talladas al borde del barranco de la arena final (HIDANYKAKUZU2.jpg)
-function HidanKakuzuProps.RitualRuneArc(cf: CFrame, radius: number, count: number?): Model
-	local n = count or 7
+function HidanKakuzuProps.MossyRuinWall(cf: CFrame, length: number, height: number): Model
 	local parts: { Instance } = {}
-	for i = 1, n do
-		local t = ((i - 1) / math.max(1, n - 1)) - 0.5
-		local ang = t * math.rad(72)
-		local rx = math.sin(ang) * radius
-		local rz = math.cos(ang) * radius
-		local slab = makePart("Part", Vector3.new(6.8, 0.36, 4.2), cf * CFrame.new(rx, 0.56, rz) * CFrame.Angles(0, ang, 0), {
-			Name = "RuneSlab_" .. tostring(i),
-			Material = Enum.Material.Cobblestone,
-			Color = Palette.StoneMoss,
-		})
-		markDecorative(slab, false)
-		table.insert(parts, slab)
-
-		local sigil = makePart("Part", Vector3.new(1.8, 0.42, 1.8), cf * CFrame.new(rx, 0.58, rz) * CFrame.Angles(0, ang + math.rad(45), 0), {
-			Name = "RuneSigil_" .. tostring(i),
-			Material = Enum.Material.Neon,
-			Color = Palette.RuneCoral,
-			Transparency = 0.48,
-		})
-		markDecorative(sigil, false)
-		table.insert(parts, sigil)
-	end
-	return finalizeModel("RitualRuneArc", parts, cf)
+	table.insert(parts, Core.MakePart(Vector3.new(length, height, 3.2), cf * CFrame.new(0, height * 0.5, 0), {
+		Name = "WallBody", Material = Enum.Material.Slate, Color = Palette.StoneMoss,
+		CanCollide = true, CanTouch = false, CanQuery = false, CastShadow = true,
+	}))
+	local trim = Core.MakePart(Vector3.new(length + 0.6, 1.2, 3.8), cf * CFrame.new(0, height + 0.5, 0), {
+		Name = "WallCap", Material = Enum.Material.Cobblestone, Color = Palette.StoneDark,
+	})
+	local moss = Core.MakePart(Vector3.new(length * 0.62, 0.9, 3.95), cf * CFrame.new(-length * 0.12, height + 0.9, 0.1), {
+		Name = "MossPatch", Material = Enum.Material.Grass, Color = Palette.MossAccent,
+	})
+	Core.MarkDecorative(trim, false); Core.MarkDecorative(moss, false)
+	table.insert(parts, trim); table.insert(parts, moss)
+	return Core.FinalizeModel("MossyRuinWall", parts, cf)
 end
 
--- Bruma húmeda baja entre los pinos
-function HidanKakuzuProps.ForestMistVolume(cf: CFrame, areaSize: Vector3, rate: number?): Model
-	local holder = makePart("Part", areaSize, cf, {
-		Name = "ForestMistEmitter",
-		Transparency = 1,
-		CastShadow = false,
-	})
-	markDecorative(holder, false)
-
-	local emitter = Instance.new("ParticleEmitter")
-	emitter.Color = ColorSequence.new(Color3.fromRGB(162, 194, 202), Color3.fromRGB(118, 152, 158))
-	emitter.LightEmission = 0.14
-	emitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.35, 0.72),
-		NumberSequenceKeypoint.new(0.75, 0.78),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.2), NumberSequenceKeypoint.new(1, 5.2) })
-	emitter.Lifetime = NumberRange.new(5, 9)
-	emitter.Rate = rate or 12
-	emitter.Speed = NumberRange.new(0.6, 1.8)
-	emitter.SpreadAngle = Vector2.new(90, 15)
-	emitter.Parent = holder
-
-	return finalizeModel("ForestMistVolume", { holder }, cf)
-end
-
--- Puerta corrediza de madera y piedra musgosa con sello entre las cámaras 1–4
-function HidanKakuzuProps.ChamberSealGate(cf: CFrame, opts: SealGateOptions?): Model
-	local openingW = (opts and opts.OpeningWidth) or 28
-	local wallLen = (opts and opts.WallLength) or 140
-	local style: HidanKakuzuLayout.GateStyle = (opts and opts.Style) or "Combat"
-	local locked = if opts and opts.Locked ~= nil then opts.Locked else true
-	local isBoss = (style == "BossHidanKakuzu")
-	local accent = if locked then Palette.SealSealed else (if isBoss then Palette.PortalRainBlue else Palette.SealOpen)
-	local labelText = (opts and opts.Label) or (if isBoss then "CLARO DE HIDAN Y KAKUZU" else "SIGUIENTE CLARO")
-	local subLabelText = (opts and opts.SubLabel) or (if locked then "SELLADA — Derrota a los enemigos" else "ABIERTA — Avanza")
-
+function HidanKakuzuProps.RitualRuneArc(cf: CFrame, radius: number): Model
 	local parts: { Instance } = {}
-	local halfOpen = openingW * 0.5
-	local pillarX = halfOpen + 3.0
-	local doorH = if isBoss then 26 else 20
-
-	for _, sx in ipairs({ -pillarX, pillarX }) do
-		table.insert(parts, makePart("Part", Vector3.new(6.4, 3.0, 6.4), cf * CFrame.new(sx, 1.5, 0), {
-			Name = "GatePlinth",
-			Material = Enum.Material.Cobblestone,
-			Color = Palette.StoneDark,
+	for i = 1, 4 do
+		local ang = math.rad(-54 + (i - 1) * 36)
+		local pcf = cf * CFrame.new(math.sin(ang) * radius, 0, -math.cos(ang) * radius) * CFrame.Angles(0, -ang, 0)
+		table.insert(parts, Core.MakePart(Vector3.new(2.2, 9.5, 2.2), pcf * CFrame.new(0, 4.75, 0), {
+			Name = "RuneObelisk_" .. tostring(i), Material = Enum.Material.Slate, Color = Palette.StoneDark,
 		}))
-		table.insert(parts, makePart("Part", Vector3.new(4.8, doorH + 5, 4.8), cf * CFrame.new(sx, (doorH + 5) * 0.5, 0), {
-			Name = "GatePillar",
-			Material = Enum.Material.Cobblestone,
-			Color = if isBoss then Palette.ToriiRed else Palette.StoneMoss,
-		}))
-		local lantern = makePart("Part", Vector3.new(2.2, 2.2, 2.2), cf * CFrame.new(sx, doorH + 6.4, 0), {
-			Name = "SealLantern",
-			Shape = Enum.PartType.Ball,
-			Material = Enum.Material.Neon,
-			Color = accent,
+		local rune = Core.MakePart(Vector3.new(0.45, 5.2, 2.38), pcf * CFrame.new(0, 5.0, 0), {
+			Name = "RuneStrip_" .. tostring(i), Material = Enum.Material.Neon, Color = Palette.RuneCoral, Transparency = 0.2,
 		})
-		markDecorative(lantern, false)
-		local light = Instance.new("PointLight")
-		light.Color = accent
-		light.Brightness = 2.0
-		light.Range = 24
-		light.Parent = lantern
-		table.insert(parts, lantern)
+		Core.MarkDecorative(rune, false)
+		Core.TagPulse(rune, 0.14, 0.56, 2.1, i * 0.6)
+		table.insert(parts, rune)
 	end
+	return Core.FinalizeModel("RitualRuneArc", parts, cf)
+end
 
-	table.insert(parts, makePart("Part", Vector3.new(openingW + 18, 3.4, 5.6), cf * CFrame.new(0, doorH + 2.6, 0), {
-		Name = "GateLintel",
-		Material = Enum.Material.Cobblestone,
-		Color = if isBoss then Palette.ToriiRed else Palette.StoneDark,
+function HidanKakuzuProps.StoneLantern(cf: CFrame, allowLight: boolean?): Model
+	return Core.BuildStoneLanternToro(cf, 0.95, Palette.StoneMoss, Palette.StoneDark, Palette.RuneCoral, allowLight)
+end
+
+function HidanKakuzuProps.EventPlaceholderPad(cf: CFrame, eventKind: HidanKakuzuLayout.EventKind, title: string, desc: string): Model
+	return Core.BuildEventPlaceholderPad(cf, eventKind, title, desc, Palette.StoneDark, Palette.EventGold, Color3.fromRGB(28, 22, 24))
+end
+
+function HidanKakuzuProps.ClosedBayWall(cf: CFrame, width: number): Model
+	local parts: { Instance } = {}
+	table.insert(parts, Core.MakePart(Vector3.new(width + 2, 10, 3.0), cf * CFrame.new(0, 5.0, 0), {
+		Name = "RuinBarrier", Material = Enum.Material.Slate, Color = Palette.StoneDark,
+		CanCollide = true, CanTouch = false, CanQuery = false, CastShadow = false,
 	}))
+	table.insert(parts, Core.BuildPineTree(cf * CFrame.new(0, 0, -4.5), 0.85, PINE_PALETTE, Random.new(3), false))
+	return Core.FinalizeModel("ClosedBayWall", parts, cf)
+end
 
-	local signAnchor = makePart("Part", Vector3.new(1, 1, 1), cf * CFrame.new(0, doorH + 6.4, 0), {
-		Name = "GateCrestOrb",
-		Transparency = 1,
-		Color = accent,
+function HidanKakuzuProps.ConnectingForestPath(cf: CFrame, width: number, length: number, accentColor: Color3?): Model
+	local parts: { Instance } = {}
+	table.insert(parts, Core.MakePart(Vector3.new(width, 1.4, length), cf * CFrame.new(0, -0.48, -1.6 - length * 0.5), {
+		Name = "PathSlab", Material = Enum.Material.Ground, Color = Palette.DirtDark,
+		CanCollide = true, CanTouch = false, CanQuery = true, CastShadow = false,
+	}))
+	local glow = Core.MakePart(Vector3.new(width * 0.24, 0.14, length * 0.85), cf * CFrame.new(0, 0.34, -1.6 - length * 0.5), {
+		Name = "PathCenter", Material = Enum.Material.Neon, Color = accentColor or Palette.RuneCoral, Transparency = 0.55,
 	})
-	markDecorative(signAnchor, false)
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "GateSignGui"
-	gui.Size = UDim2.new(0, 310, 0, 56)
-	gui.MaxDistance = 140
-	gui.AlwaysOnTop = false
-	gui.Parent = signAnchor
+	Core.MarkDecorative(glow, false)
+	table.insert(parts, glow)
+	return Core.FinalizeModel("ConnectingForestPath", parts, cf)
+end
 
-	local titleLbl = Instance.new("TextLabel")
-	titleLbl.Name = "Title"
-	titleLbl.Size = UDim2.new(1, 0, 0.56, 0)
-	titleLbl.BackgroundTransparency = 1
-	titleLbl.Font = Enum.Font.GothamBold
-	titleLbl.TextScaled = true
-	titleLbl.TextColor3 = Color3.fromRGB(238, 244, 240)
-	titleLbl.TextStrokeTransparency = 0.25
-	titleLbl.Text = labelText
-	titleLbl.Parent = gui
-
-	local statusLbl = Instance.new("TextLabel")
-	statusLbl.Name = "Status"
-	statusLbl.Position = UDim2.fromScale(0, 0.56)
-	statusLbl.Size = UDim2.new(1, 0, 0.44, 0)
-	statusLbl.BackgroundTransparency = 1
-	statusLbl.Font = Enum.Font.GothamMedium
-	statusLbl.TextScaled = true
-	statusLbl.TextColor3 = if locked then Color3.fromRGB(255, 146, 118) else Palette.PortalRainBlue
-	statusLbl.TextStrokeTransparency = 0.25
-	statusLbl.Text = subLabelText
-	statusLbl.Parent = gui
-	table.insert(parts, signAnchor)
-
-	local leafW = halfOpen - 0.1
-	for _, side in ipairs({ -1, 1 }) do
-		local closedCf = cf * CFrame.new(side * (leafW * 0.5), doorH * 0.5, 0)
-		local openCf = cf * CFrame.new(side * (halfOpen + leafW * 0.55), doorH * 0.5, 0)
-		local panel = makePart("Part", Vector3.new(leafW, doorH, 2.0), if locked then closedCf else openCf, {
-			Name = "LeafPanel",
-			Material = Enum.Material.Wood,
-			Color = Palette.BarkDark,
-			CanCollide = locked,
-		})
-		local bar = makePart("Part", Vector3.new(leafW - 1.2, 1.2, 2.4), if locked then closedCf else openCf, {
-			Name = "LeafRuneBar",
-			Material = Enum.Material.Neon,
-			Color = Palette.RuneCoral,
-			Transparency = 0.48,
-		})
-		markDecorative(bar, false)
-		local leafModel = finalizeModel(if side == -1 then "LeftDoorLeaf" else "RightDoorLeaf", { panel, bar }, if locked then closedCf else openCf)
-		leafModel:SetAttribute("ClosedCFrame", closedCf)
-		leafModel:SetAttribute("OpenCFrame", openCf)
-		table.insert(parts, leafModel)
-	end
-
-	table.insert(parts, makePart("Part", Vector3.new(openingW, doorH, 0.8), cf * CFrame.new(0, doorH * 0.5, 0), {
-		Name = "SealBarrier",
-		Material = Enum.Material.ForceField,
-		Color = Palette.SealSealed,
-		Transparency = if locked then 0.45 else 1,
-		CanCollide = locked,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	}))
-
-	local sideSpan = math.max(8, (wallLen - (openingW + 6)) * 0.5)
-	for _, side in ipairs({ -1, 1 }) do
-		local wx = side * (halfOpen + 5.6 + sideSpan * 0.5)
-		table.insert(parts, makePart("Part", Vector3.new(sideSpan, 5.2, 3.6), cf * CFrame.new(wx, 2.6, 0), {
-			Name = if side == -1 then "GateWingLeft" else "GateWingRight",
-			Material = Enum.Material.Cobblestone,
-			Color = Palette.StoneDark,
-		}))
-	end
-
-	local model = finalizeModel("ExitSealGate", parts, cf)
-	model:SetAttribute("Locked", locked)
-	model:SetAttribute("GateStyle", style)
+-- Adornos narrativos no-trampa para enriquecer el Bosque del Ritual de Jashin (0 PointLight extra)
+function HidanKakuzuProps.JashinOfferingShrine(cf: CFrame): Model
+	local parts: { Instance } = {}
+	local base = Core.MakePart(Vector3.new(7.2, 2.2, 4.8), cf * CFrame.new(0, 1.1, 0), {
+		Name = "ShrineBase", Material = Enum.Material.Slate, Color = Palette.StoneDark,
+	})
+	local altar = Core.MakePart(Vector3.new(5.6, 2.8, 3.6), cf * CFrame.new(0, 3.6, 0), {
+		Name = "ShrineAltar", Material = Enum.Material.Slate, Color = Palette.StoneMoss,
+	})
+	local emblem = Core.MakePart(Vector3.new(2.6, 2.4, 0.35), cf * CFrame.new(0, 4.0, 1.92), {
+		Name = "JashinTablet", Material = Enum.Material.Neon, Color = Palette.RitualCrimson, Transparency = 0.25,
+	})
+	local bowl = Core.MakePart(Vector3.new(1.4, 0.7, 1.4), cf * CFrame.new(0, 5.35, 0.4), {
+		Name = "IncenseBowl", Material = Enum.Material.Metal, Color = Palette.ThreadBlack,
+	})
+	for _, p in ipairs({ base, altar, emblem, bowl }) do Core.MarkDecorative(p, false); table.insert(parts, p) end
+	Core.TagPulse(emblem, 0.16, 0.56, 1.9, 0.3)
+	local model = Core.FinalizeModel("JashinOfferingShrine", parts, cf)
+	Core.CreateLightShaftBeam(model, (cf * CFrame.new(0, 5.7, 0.4)).Position, (cf * CFrame.new(0.4, 14.5, 0.6)).Position, 0.9, 2.4, Palette.MistColor, 0.76, 0.5)
 	return model
 end
 
--- Portal 3D de Hunyuan (01_rift_portal_arch) coronado con dintel Torii y runas carmesí DETRÁS de Hidan y Kakuzu (HIDANYKAKUZU3.jpg).
--- Se activa con un vórtice azul lluvioso hacia la Aldea de la Lluvia / Pain.
-function HidanKakuzuProps.PainExitPortal(cf: CFrame, opts: PortalOptions?): Model
-	local active = (opts ~= nil and opts.Active == true)
-	local archH = (opts and opts.ArchHeight) or 38
-	local targetLabel = (opts and opts.TargetLabel) or "ALDEA DE LA LLUVIA · PAIN"
-	local subLabel = (opts and opts.SubLabel) or (if active then "PORTAL ACTIVO — Entra para avanzar" else "SELLADO — Derrota a Hidan y Kakuzu")
-
+function HidanKakuzuProps.BountyBoardPost(cf: CFrame): Model
 	local parts: { Instance } = {}
-
-	-- Escalones limpios de piedra musgosa (sin 03_next_round_portal_pedestal)
-	table.insert(parts, makePart("Part", Vector3.new(44, 1.6, 17), cf * CFrame.new(0, 0.8, 0), {
-		Name = "PortalStepBaseLower",
-		Material = Enum.Material.Cobblestone,
-		Color = Palette.StoneDark,
-	}))
-	table.insert(parts, makePart("Part", Vector3.new(36, 1.4, 13), cf * CFrame.new(0, 2.1, 0), {
-		Name = "PortalStepBaseUpper",
-		Material = Enum.Material.Cobblestone,
-		Color = Palette.StoneMoss,
-	}))
-
-	local archMesh = HidanKakuzuProps.PropMesh("01_rift_portal_arch", cf * CFrame.new(0, 1.6, 0), archH, 44, false)
-	if archMesh then
-		archMesh.Name = "HunyuanPortalArch"
-		table.insert(parts, archMesh)
-	end
-
-	-- Corona de dintel Torii de piedra oscura sobre el arco (HIDANYKAKUZU3.jpg)
-	for _, side in ipairs({ -1, 1 }) do
-		local post = makePart("Part", Vector3.new(3.2, 16, 3.2), cf * CFrame.new(side * 16.5, archH - 2, -1.5), {
-			Name = "PortalToriiPost_" .. (if side == -1 then "L" else "R"),
-			Material = Enum.Material.Cobblestone,
-			Color = Palette.StoneDark,
+	for _, sx in ipairs({ -1, 1 }) do
+		local post = Core.MakePart(Vector3.new(0.75, 8.6, 0.75), cf * CFrame.new(sx * 3.6, 4.3, 0), {
+			Name = "BoardPost", Material = Enum.Material.Wood, Color = Palette.BarkDark,
 		})
-		markDecorative(post, true)
-		table.insert(parts, post)
+		Core.MarkDecorative(post, false); table.insert(parts, post)
 	end
-	local lowerBeam = makePart("Part", Vector3.new(42, 2.4, 3.6), cf * CFrame.new(0, archH + 1.2, -1.5), {
-		Name = "PortalToriiNuki",
-		Material = Enum.Material.Cobblestone,
-		Color = Palette.StoneMoss,
+	local board = Core.MakePart(Vector3.new(7.4, 4.8, 0.55), cf * CFrame.new(0, 5.4, 0), {
+		Name = "BoardPanel", Material = Enum.Material.Wood, Color = Palette.WoodMid,
 	})
-	markDecorative(lowerBeam, true)
-	table.insert(parts, lowerBeam)
-
-	local upperBeam = makePart("Part", Vector3.new(52, 3.0, 4.4), cf * CFrame.new(0, archH + 6.4, -1.5), {
-		Name = "PortalToriiKasagi",
-		Material = Enum.Material.Cobblestone,
-		Color = Palette.StoneDark,
+	local roof = Core.MakePart(Vector3.new(9.2, 0.85, 2.6), cf * CFrame.new(0, 8.2, 0), {
+		Name = "BoardRoof", Material = Enum.Material.Slate, Color = Palette.ThreadBlack,
 	})
-	markDecorative(upperBeam, true)
-	table.insert(parts, upperBeam)
-
-	-- Anillo de 12 runas rituales coral alrededor del marco + bandas de tela sellada
-	local coreCenter = cf * CFrame.new(0, archH * 0.43 + 1.4, 0)
-	local ringR = 13.8
-	for i = 1, 12 do
-		local ang = ((i - 1) / 12) * math.pi * 2
-		local rx = math.sin(ang) * ringR
-		local ry = math.cos(ang) * ringR
-		local rune = makePart("Part", Vector3.new(1.3, 1.3, 0.55), coreCenter * CFrame.new(rx, ry, 1.55) * CFrame.Angles(0, 0, -ang + math.rad(45)), {
-			Name = "PortalRune_" .. tostring(i),
-			Material = Enum.Material.Neon,
-			Color = Palette.RuneCoral,
-			Transparency = if active then 0.08 else 0.45,
+	Core.MarkDecorative(board, false); Core.MarkDecorative(roof, false)
+	table.insert(parts, board); table.insert(parts, roof)
+	for i = -1, 1 do
+		local paper = Core.MakePart(Vector3.new(1.5, 2.2, 0.12), cf * CFrame.new(i * 2.1, 5.4, 0.38), {
+			Name = "BountyPaper_" .. tostring(i + 2), Material = Enum.Material.Fabric, Color = Palette.ShideWhite,
 		})
-		markDecorative(rune, false)
-		table.insert(parts, rune)
+		Core.MarkDecorative(paper, false)
+		Core.TagSway(paper, "X", 4.5, 2.1, i * 0.7, 1.1)
+		table.insert(parts, paper)
 	end
+	return Core.FinalizeModel("BountyBoardPost", parts, cf)
+end
 
-	for _, bAng in ipairs({ -38, 0, 38 }) do
-		local rad = math.rad(bAng)
-		local band = makePart("Part", Vector3.new(2.2, 6.2, 3.8), coreCenter * CFrame.new(math.sin(rad) * 14.5, math.cos(rad) * 14.5, 0) * CFrame.Angles(0, 0, -rad), {
-			Name = "PortalClothBand",
-			Material = Enum.Material.Fabric,
-			Color = Palette.ClothBand,
+function HidanKakuzuProps.CursedHangingLanternArch(cf: CFrame, span: number, height: number): Model
+	local parts: { Instance } = {}
+	for _, s in ipairs({ -1, 1 }) do
+		local post = Core.MakePart(Vector3.new(1.4, height, 1.4), cf * CFrame.new(s * span * 0.5, height * 0.5, 0), {
+			Name = "ArchPost", Material = Enum.Material.Wood, Color = Palette.BarkDark,
 		})
-		markDecorative(band, true)
-		table.insert(parts, band)
+		Core.MarkDecorative(post, false); table.insert(parts, post)
 	end
-
-	local portalCore = makePart("Part", Vector3.new(1.6, 21.5, 21.5), coreCenter * CFrame.Angles(0, math.rad(90), 0), {
-		Name = "PortalCore",
-		Shape = Enum.PartType.Cylinder,
-		Material = Enum.Material.Neon,
-		Color = if active then Palette.PortalDeep else Palette.PortalDormant,
-		Transparency = if active then 0.20 else 0.86,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
+	local beam = Core.MakePart(Vector3.new(span + 3.6, 1.2, 1.6), cf * CFrame.new(0, height + 0.4, 0), {
+		Name = "ArchBeam", Material = Enum.Material.Wood, Color = Palette.ToriiDark,
 	})
-
-	local coreLight = Instance.new("PointLight")
-	coreLight.Name = "PortalLight"
-	coreLight.Color = Palette.PortalRainBlue
-	coreLight.Brightness = if active then 5.2 else 0
-	coreLight.Range = 54
-	coreLight.Enabled = active
-	coreLight.Parent = portalCore
-
-	local vortexParticles = Instance.new("ParticleEmitter")
-	vortexParticles.Name = "PortalVortexParticles"
-	vortexParticles.Color = ColorSequence.new(Palette.PortalMist, Palette.PortalRainBlue)
-	vortexParticles.LightEmission = 0.88
-	vortexParticles.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.8),
-		NumberSequenceKeypoint.new(0.5, 1.0),
-		NumberSequenceKeypoint.new(1, 0),
+	local rope = Core.MakePart(Vector3.new(span * 0.85, 0.45, 0.45), cf * CFrame.new(0, height - 0.9, 0.7), {
+		Name = "ArchRope", Material = Enum.Material.Fabric, Color = Palette.RopeTan,
 	})
-	vortexParticles.Lifetime = NumberRange.new(0.8, 1.6)
-	vortexParticles.Rate = if active then 52 else 0
-	vortexParticles.Speed = NumberRange.new(4, 10)
-	vortexParticles.SpreadAngle = Vector2.new(180, 180)
-	vortexParticles.Parent = portalCore
+	Core.MarkDecorative(beam, false); Core.MarkDecorative(rope, false)
+	table.insert(parts, beam); table.insert(parts, rope)
+	for i = -1, 1 do
+		local tal = Core.MakePart(Vector3.new(0.48, 2.2, 0.14), cf * CFrame.new(i * span * 0.25, height - 2.2, 0.8), {
+			Name = "HangingShide_" .. tostring(i + 2), Material = Enum.Material.Fabric, Color = Palette.ShideWhite,
+		})
+		Core.MarkDecorative(tal, false)
+		Core.TagSway(tal, "Z", 7.2, 2.2, i * 0.9, 1.1)
+		table.insert(parts, tal)
+	end
+	return Core.FinalizeModel("CursedHangingLanternArch", parts, cf)
+end
 
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "PainPortalPrompt"
-	prompt.ActionText = "Cruzar Portal"
-	prompt.ObjectText = targetLabel
-	prompt.HoldDuration = 0.25
-	prompt.MaxActivationDistance = 20
-	prompt.Enabled = active
-	prompt.Parent = portalCore
-	table.insert(parts, portalCore)
-
-	local energyRing = makePart("Part", Vector3.new(2.2, 24.4, 24.4), coreCenter * CFrame.Angles(0, math.rad(90), 0), {
-		Name = "PortalEnergyRing",
-		Shape = Enum.PartType.Cylinder,
-		Material = Enum.Material.Neon,
-		Color = Palette.PortalRainBlue,
-		Transparency = if active then 0.45 else 1,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
+function HidanKakuzuProps.MossyFallenPillar(cf: CFrame, length: number): Model
+	local parts: { Instance } = {}
+	local col = Core.MakePart(Vector3.new(length, 3.2, 3.2), cf * CFrame.new(0, 1.5, 0), {
+		Name = "FallenCol", Shape = Enum.PartType.Cylinder, Material = Enum.Material.Slate, Color = Palette.StoneMoss,
 	})
-	table.insert(parts, energyRing)
-
-	table.insert(parts, makePart("Part", Vector3.new(22, 22, 6), coreCenter, {
-		Name = "PainPortalTrigger",
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = active,
-		CastShadow = false,
-	}))
-
-	local signAnchor = makePart("Part", Vector3.new(1, 1, 1), cf * CFrame.new(0, archH + 14.5, 0), {
-		Name = "PortalSignAnchor",
-		Transparency = 1,
+	local moss = Core.MakePart(Vector3.new(length * 0.6, 0.65, 2.6), cf * CFrame.new(-length * 0.1, 3.0, 0), {
+		Name = "FallenMoss", Material = Enum.Material.Grass, Color = Palette.MossAccent,
 	})
-	markDecorative(signAnchor, false)
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "PortalSignGui"
-	gui.Size = UDim2.new(0, 320, 0, 64)
-	gui.MaxDistance = 200
-	gui.AlwaysOnTop = false
-	gui.Parent = signAnchor
+	Core.MarkDecorative(col, false); Core.MarkDecorative(moss, false)
+	table.insert(parts, col); table.insert(parts, moss)
+	return Core.FinalizeModel("MossyFallenPillar", parts, cf)
+end
 
-	local titleLbl = Instance.new("TextLabel")
-	titleLbl.Name = "Title"
-	titleLbl.Size = UDim2.new(1, 0, 0.56, 0)
-	titleLbl.BackgroundTransparency = 1
-	titleLbl.Font = Enum.Font.GothamBold
-	titleLbl.TextScaled = true
-	titleLbl.TextColor3 = if active then Palette.PortalMist else Color3.fromRGB(214, 222, 220)
-	titleLbl.TextStrokeTransparency = 0.2
-	titleLbl.Text = targetLabel
-	titleLbl.Parent = gui
+function HidanKakuzuProps.ForestFernPatch(cf: CFrame, scale: number?): Model
+	local s = scale or 1
+	local parts: { Instance } = {}
+	for i = 1, 4 do
+		local ang = math.rad((i - 1) * 90 + 20)
+		local frond = Core.MakePart(Vector3.new(1.1 * s, 0.2 * s, 3.8 * s), cf * CFrame.Angles(0, ang, 0) * CFrame.new(0, 0.9 * s, -1.7 * s) * CFrame.Angles(math.rad(-22), 0, 0), {
+			Name = "DarkFern_" .. tostring(i), Material = Enum.Material.Grass, Color = Palette.PineLight,
+		})
+		Core.MarkDecorative(frond, false); table.insert(parts, frond)
+	end
+	local model = Core.FinalizeModel("ForestFernPatch", parts, cf)
+	Core.TagSway(model, "Z", 3.5, 1.4, cf.Position.X * 0.08, 0)
+	return model
+end
 
-	local statusLbl = Instance.new("TextLabel")
-	statusLbl.Name = "Status"
-	statusLbl.Position = UDim2.fromScale(0, 0.56)
-	statusLbl.Size = UDim2.new(1, 0, 0.44, 0)
-	statusLbl.BackgroundTransparency = 1
-	statusLbl.Font = Enum.Font.GothamMedium
-	statusLbl.TextScaled = true
-	statusLbl.TextColor3 = if active then Palette.PortalRainBlue else Color3.fromRGB(255, 146, 118)
-	statusLbl.TextStrokeTransparency = 0.2
-	statusLbl.Text = subLabel
-	statusLbl.Parent = gui
-	table.insert(parts, signAnchor)
+function HidanKakuzuProps.AbilityDoorGate(cf: CFrame, opts: AbilityDoorOptions): Model
+	local mapped = table.clone(opts)
+	if opts.Style == "BossHidanKakuzu" then mapped.Style = "Boss" end
+	return Core.BuildAbilityDoorGate(cf, mapped, DOOR_THEME)
+end
 
-	local portalModel = finalizeModel("PainExitPortal", parts, cf)
-	portalModel:SetAttribute("Active", active)
-	portalModel:SetAttribute("TargetStage", "Naruto")
-	portalModel:SetAttribute("PortalMeshName", "01_rift_portal_arch")
-	return portalModel
+function HidanKakuzuProps.PainExitPortal(cf: CFrame, opts: PortalOptions?): Model
+	return Core.BuildNativeRunicPortal(cf, opts, {
+		Name = "PainExitPortal",
+		TargetStage = "Pain",
+		PromptName = "PainPortalPrompt",
+		TriggerName = "PainPortalTrigger",
+		BaseLowerColor = Palette.StoneDark,
+		BaseUpperColor = Palette.StoneMoss,
+		ArchColor = Palette.StoneMoss,
+		ArchDarkColor = Palette.StoneDark,
+		RuneColor = Palette.PortalRainBlue,
+		PortalActiveColor = Palette.PortalRainBlue,
+		PortalCoreLight = Palette.PortalMist,
+		PortalSecondary = Palette.PortalDeep,
+		PortalDormant = Palette.PortalDormant,
+		SealedLabel = "SELLADO — Derrota a Hidan y Kakuzu",
+		ActiveLabel = "PORTAL ACTIVO — Entra para avanzar",
+		StoneMaterial = Enum.Material.Slate,
+		DecorateFrame = function(parts: { Instance }, baseCf: CFrame, archH: number)
+			local lintel = Core.MakePart(Vector3.new(archH * 1.15, 2.2, 4.2), baseCf * CFrame.new(0, archH + 2.8, 0), {
+				Name = "ToriiCursedLintel", Material = Enum.Material.Wood, Color = Palette.ToriiRed,
+			})
+			local cap = Core.MakePart(Vector3.new(archH * 1.24, 0.9, 4.8), baseCf * CFrame.new(0, archH + 4.3, 0), {
+				Name = "ToriiCursedCap", Material = Enum.Material.Slate, Color = Palette.ThreadBlack,
+			})
+			Core.MarkDecorative(lintel, false); Core.MarkDecorative(cap, false)
+			table.insert(parts, lintel); table.insert(parts, cap)
+			for _, s in ipairs({ -1, 1 }) do
+				local shide = Core.MakePart(Vector3.new(0.7, 3.6, 0.16), baseCf * CFrame.new(s * (archH * 0.36), archH - 0.6, 2.1), {
+					Name = "PortalShide", Material = Enum.Material.Fabric, Color = Palette.ShideWhite,
+				})
+				Core.MarkDecorative(shide, false)
+				Core.TagSway(shide, "Z", 6.5, 2.0, s * 0.8, 1.8)
+				table.insert(parts, shide)
+			end
+		end,
+	})
 end
 
 return HidanKakuzuProps

@@ -30,9 +30,11 @@ local VFXController = require(Controllers:WaitForChild("VFXController"))
 local HeroAnimationController = require(Controllers:WaitForChild("HeroAnimationController"))
 local PlayerMovement = require(Controllers:WaitForChild("PlayerMovement"))
 local AudioController = require(Controllers:WaitForChild("AudioController"))
+local MapAmbientController = require(Controllers:WaitForChild("MapAmbientController"))
 PlayerMovement.Start(player)
 HeroAnimationController.Start()
 AudioController.Init()
+MapAmbientController.Start()
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local castAbilityRemote = remotes:WaitForChild("CastAbility") :: RemoteEvent
@@ -52,6 +54,7 @@ local selectUniverseRemote = remotes:WaitForChild("SelectUniverse") :: RemoteEve
 local openRiftSelectorRemote = remotes:WaitForChild("OpenRiftSelector") :: RemoteEvent
 local openMerchantShopRemote = remotes:WaitForChild("OpenMerchantShop") :: RemoteEvent
 local confirmRiftEntryRemote = remotes:WaitForChild("ConfirmRiftEntry") :: RemoteEvent
+local debugSwitchArcStageRemote = remotes:WaitForChild("DebugSwitchArcStage") :: RemoteEvent
 local stateUpdateRemote = remotes:WaitForChild("GameStateUpdate") :: RemoteEvent
 local partyActionRemote = remotes:WaitForChild("PartyAction") :: RemoteEvent
 local lobbyStoreActionRemote = remotes:WaitForChild("LobbyStoreAction") :: RemoteEvent
@@ -215,6 +218,9 @@ hud = UIController.Mount(playerGui, {
 	end,
 	OnConfirmRiftEntry = function(universeId: string, characterId: string, skinId: string, arcId: string?, difficultyId: string?)
 		confirmRiftEntryRemote:FireServer(universeId, characterId, skinId, arcId, difficultyId)
+	end,
+	OnSwitchArcStage = function(stageId: string, goToBoss: boolean)
+		debugSwitchArcStageRemote:FireServer(stageId, goToBoss)
 	end,
 	OnCycleVision = function(): string
 		return CameraController.CycleVisionPreset()

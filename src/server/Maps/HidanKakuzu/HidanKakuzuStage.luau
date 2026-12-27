@@ -1,929 +1,471 @@
 --!strict
--- Orquestador principal para construir el escenario de Hidan y Kakuzu (Bosque de Jashin).
--- 4 claros amplios entre pinos y niebla + Cámara 5 circular (332 studs Ø) con el círculo ritual
--- carmesí, ruinas musgosas, arco de runas y el portal Torii hacia la Aldea de la Lluvia / Pain.
+-- Orquestador dinámico y NO LINEAL del Bosque del Ritual de Jashin (Hidan y Kakuzu), 100% nativo.
 
-local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
+local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local HidanKakuzuLayout = require(script.Parent:WaitForChild("HidanKakuzuLayout"))
 local HidanKakuzuProps = require(script.Parent:WaitForChild("HidanKakuzuProps"))
+local HidanKakuzuHazards = require(script.Parent:WaitForChild("HidanKakuzuHazards"))
 
 local Palette = HidanKakuzuLayout.Palette
 
 export type BuildOptions = {
-	Origin: Vector3?,
-	ApplyLighting: boolean?,
-	CreateSpawnLocation: boolean?,
-	UseHunyuanMeshes: boolean?,
+	Origin: Vector3?, ApplyLighting: boolean?, CreateSpawnLocation: boolean?, InitialTemplateId: string?,
 }
+export type CandidateSlot = Core.CandidateSlot
+export type DoorTriggerHandle = Core.DoorTriggerHandle
 
 local HidanKakuzuStage = {}
-
-HidanKakuzuStage.ROUND_ZONES = HidanKakuzuLayout.ChamberOrder
-
-local gateAnimTokens: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
-
-local function makePart(size: Vector3, cframe: CFrame, props: { [string]: any }?): Part
-	local part = Instance.new("Part")
-	part.Anchored = true
-	part.Size = size
-	part.CFrame = cframe
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
-	if props then
-		for key, value in pairs(props) do
-			(part :: any)[key] = value
-		end
-	end
-	return part
-end
-
-local function makeBoundWall(centerWorld: Vector3, size: Vector3, yawDeg: number?, name: string): Part
-	local cf = CFrame.new(centerWorld)
-	if yawDeg and yawDeg ~= 0 then
-		cf = cf * CFrame.Angles(0, math.rad(yawDeg), 0)
-	end
-	return makePart(size, cf, {
-		Name = name,
-		Transparency = 1,
-		CanCollide = true,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	})
-end
-
-local function makeZoneGate(origin: Vector3, x: number, f: number, width: number, zoneId: string, role: string): Part
-	local cf = HidanKakuzuLayout.ToCFrame(origin, x, HidanKakuzuLayout.GROUND_Y + 12, f, 0)
-	local gate = makePart(Vector3.new(width, 24, 2.2), cf, {
-		Name = "ZoneGate_" .. role,
-		Material = Enum.Material.ForceField,
-		Color = Palette.SealSealed,
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	})
-	gate:SetAttribute("ZoneId", zoneId)
-	gate:SetAttribute("GateRole", role)
-	CollectionService:AddTag(gate, "HidanKakuzuZoneGate")
-	return gate
-end
-
-local function makeExitTrigger(origin: Vector3, z: HidanKakuzuLayout.ZoneDef): Part
-	local nextChamber = (z.ChamberNumber or 1) + 1
-	local trigger = makePart(
-		Vector3.new((z.ExitWidth or 28) - 1, 16, 7),
-		HidanKakuzuLayout.ToCFrame(origin, 0, HidanKakuzuLayout.GROUND_Y + 8, z.MaxF + 4.5, 0),
-		{
-			Name = "GateExitTrigger",
-			Transparency = 1,
-			CanCollide = false,
-			CanQuery = false,
-			CanTouch = true,
-			CastShadow = false,
-		}
-	)
-	trigger:SetAttribute("ZoneId", z.Id)
-	trigger:SetAttribute("NextChamberNumber", nextChamber)
-	CollectionService:AddTag(trigger, "HidanKakuzuGateTrigger")
-	return trigger
-end
-
-local function makeMarker(origin: Vector3, name: string, x: number, y: number, f: number, zoneId: string, tagName: string?): Part
-	local marker = makePart(Vector3.new(2, 0.5, 2), HidanKakuzuLayout.ToCFrame(origin, x, y + 0.25, f, 0), {
-		Name = name,
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	})
-	marker:SetAttribute("ZoneId", zoneId)
-	if tagName then
-		CollectionService:AddTag(marker, tagName)
-	end
-	return marker
-end
-
-local function fillTerrainBlock(origin: Vector3, xMin: number, xMax: number, yMin: number, yMax: number, fMin: number, fMax: number, mat: Enum.Material)
-	local cx = (xMin + xMax) * 0.5
-	local cy = (yMin + yMax) * 0.5
-	local cf = (fMin + fMax) * 0.5
-	local size = Vector3.new(math.abs(xMax - xMin), math.abs(yMax - yMin), math.abs(fMax - fMin))
-	workspace.Terrain:FillBlock(CFrame.new(HidanKakuzuLayout.ToWorld(origin, cx, cy, cf)), size, mat)
-end
+HidanKakuzuStage.ROUND_ZONES = HidanKakuzuLayout.RoundZones
+HidanKakuzuStage.TOTAL_ANTECHAMBERS = HidanKakuzuLayout.TOTAL_ANTECHAMBERS
+HidanKakuzuStage.TOTAL_CHAMBERS = HidanKakuzuLayout.TOTAL_CHAMBERS
 
 function HidanKakuzuStage.Clear(origin: Vector3?)
-	local orig = origin or HidanKakuzuLayout.DEFAULT_ORIGIN
-	local existing = workspace:FindFirstChild("HidanKakuzuStage")
-	if existing then
-		existing:Destroy()
-	end
-
-	for _, effectName in ipairs({ "HidanKakuzuColorCorrection", "HidanKakuzuBloom" }) do
-		local eff = Lighting:FindFirstChild(effectName)
-		if eff then
-			eff:Destroy()
-		end
-	end
-
-	local existingClouds = workspace.Terrain:FindFirstChild("HidanKakuzuClouds")
-	if existingClouds then
-		existingClouds:Destroy()
-	end
-
-	local tb = HidanKakuzuLayout.TerrainBounds
-	local chunkSize = 360
-	for fStart = tb.MinF, tb.MaxF, chunkSize do
-		local fEnd = math.min(tb.MaxF, fStart + chunkSize)
-		fillTerrainBlock(orig, tb.MinX, tb.MaxX, tb.MinY, tb.MaxY, fStart, fEnd, Enum.Material.Air)
-		task.wait()
-	end
+	Core.ClearStageBase(
+		"HidanKakuzuStage", { "HidanKakuzuColorCorrection", "HidanKakuzuBloom" }, "HidanKakuzuClouds",
+		HidanKakuzuLayout.TerrainBounds, origin or HidanKakuzuLayout.DEFAULT_ORIGIN, HidanKakuzuLayout.ToWorld, HidanKakuzuHazards.StopAll
+	)
 end
 
 function HidanKakuzuStage.ApplyLighting()
-	pcall(function()
-		(Lighting :: any).LightingStyle = Enum.LightingStyle.Soft
-	end)
-
-	Lighting.ClockTime = 17.6
+	pcall(function() (Lighting :: any).LightingStyle = Enum.LightingStyle.Soft end)
+	Lighting.ClockTime = 17.5
 	Lighting.GeographicLatitude = 34
-	Lighting.Brightness = 1.65
-	Lighting.Ambient = Color3.fromRGB(76, 92, 92)
-	Lighting.OutdoorAmbient = Color3.fromRGB(102, 120, 118)
+	Lighting.Brightness = 1.75
+	Lighting.Ambient = Color3.fromRGB(78, 92, 92)
+	Lighting.OutdoorAmbient = Color3.fromRGB(108, 124, 122)
 	Lighting.ExposureCompensation = 0.12
-	Lighting.EnvironmentDiffuseScale = 0.52
-	Lighting.EnvironmentSpecularScale = 0.28
+	Lighting.EnvironmentDiffuseScale = 0.56
+	Lighting.EnvironmentSpecularScale = 0.24
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
-	if not atmosphere then
-		atmosphere = Instance.new("Atmosphere")
-		atmosphere.Parent = Lighting
-	end
-	atmosphere.Density = 0.42
-	atmosphere.Offset = 0.16
-	atmosphere.Color = Color3.fromRGB(74, 102, 108)
-	atmosphere.Decay = Color3.fromRGB(38, 56, 62)
-	atmosphere.Glare = 0.08
-	atmosphere.Haze = 2.4
+	if not atmosphere then atmosphere = Instance.new("Atmosphere"); atmosphere.Parent = Lighting end
+	atmosphere.Density = 0.34
+	atmosphere.Offset = 0.18
+	atmosphere.Color = Color3.fromRGB(132, 152, 154)
+	atmosphere.Decay = Color3.fromRGB(118, 108, 114)
+	atmosphere.Glare = 0.18
+	atmosphere.Haze = 2.0
 
 	local cc = Lighting:FindFirstChild("HidanKakuzuColorCorrection") :: ColorCorrectionEffect?
-	if not cc then
-		cc = Instance.new("ColorCorrectionEffect")
-		cc.Name = "HidanKakuzuColorCorrection"
-		cc.Parent = Lighting
-	end
-	cc.Saturation = -0.06
-	cc.Contrast = 0.08
-	cc.TintColor = Color3.fromRGB(224, 238, 238)
+	if not cc then cc = Instance.new("ColorCorrectionEffect"); cc.Name = "HidanKakuzuColorCorrection"; cc.Parent = Lighting end
+	cc.Saturation = -0.06; cc.Contrast = 0.10; cc.TintColor = Color3.fromRGB(234, 240, 242)
 
 	local bloom = Lighting:FindFirstChild("HidanKakuzuBloom") :: BloomEffect?
-	if not bloom then
-		bloom = Instance.new("BloomEffect")
-		bloom.Name = "HidanKakuzuBloom"
-		bloom.Parent = Lighting
-	end
-	bloom.Intensity = 0.55
-	bloom.Size = 24
-	bloom.Threshold = 1.25
+	if not bloom then bloom = Instance.new("BloomEffect"); bloom.Name = "HidanKakuzuBloom"; bloom.Parent = Lighting end
+	bloom.Intensity = 0.40; bloom.Size = 22; bloom.Threshold = 1.38
 
 	local clouds = workspace.Terrain:FindFirstChild("HidanKakuzuClouds") :: Clouds?
-	if not clouds then
-		clouds = Instance.new("Clouds")
-		clouds.Name = "HidanKakuzuClouds"
-	end
-	clouds.Cover = 0.78
-	clouds.Density = 0.55
-	clouds.Color = Color3.fromRGB(142, 166, 174)
-	clouds.Parent = workspace.Terrain
+	if not clouds then clouds = Instance.new("Clouds"); clouds.Name = "HidanKakuzuClouds" end
+	clouds.Cover = 0.64; clouds.Density = 0.46; clouds.Color = Color3.fromRGB(184, 196, 202); clouds.Parent = workspace.Terrain
 end
 
-function HidanKakuzuStage.ApplyZoneLighting(zoneId: string)
-	local profile = HidanKakuzuLayout.ZoneLightingProfiles[zoneId]
-	if not profile then
-		return
-	end
+function HidanKakuzuStage.ApplyZoneLighting(templateIdOrPreset: string)
+	local z = HidanKakuzuLayout.Templates[templateIdOrPreset]
+	local key = if z then z.LightingPreset else templateIdOrPreset
+	local profile = HidanKakuzuLayout.LightingPresets[key] or HidanKakuzuLayout.LightingPresets.ForestDusk
+	if not profile then return end
 	Lighting.ClockTime = profile.ClockTime
 	Lighting.Brightness = profile.Brightness
 	Lighting.Ambient = profile.Ambient
 	Lighting.OutdoorAmbient = profile.OutdoorAmbient
-
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
 		atmosphere.Density = profile.AtmosphereDensity
 		atmosphere.Color = profile.FogColor
 		atmosphere.Haze = profile.AtmosphereHaze
 	end
-
 	local clouds = workspace.Terrain:FindFirstChild("HidanKakuzuClouds")
-	if clouds and clouds:IsA("Clouds") then
-		clouds.Cover = profile.CloudCover
-	end
+	if clouds and clouds:IsA("Clouds") then clouds.Cover = profile.CloudCover end
 end
 
 function HidanKakuzuStage.BuildTerrain(origin: Vector3?)
 	local orig = origin or HidanKakuzuLayout.DEFAULT_ORIGIN
 	local terrain = workspace.Terrain
-
-	terrain:SetMaterialColor(Enum.Material.Ground, Palette.DirtMain)
 	terrain:SetMaterialColor(Enum.Material.Grass, Palette.GrassDark)
+	terrain:SetMaterialColor(Enum.Material.Ground, Palette.DirtMain)
 	terrain:SetMaterialColor(Enum.Material.Rock, Palette.StoneDark)
 
-	-- Base por debajo de GROUND_Y para evitar z-fighting con los discos/pisos de tierra
 	local chunk = 360
-	for fStart = -180, 1380, chunk do
-		local fEnd = math.min(1380, fStart + chunk)
-		fillTerrainBlock(orig, -380, 380, -24, -1, fStart, fEnd, Enum.Material.Grass)
+	for fStart = -160, 380, chunk do
+		Core.FillTerrainBlock(orig, -320, 320, -22, -1, fStart, math.min(380, fStart + chunk), Enum.Material.Grass, HidanKakuzuLayout.ToWorld)
 		task.wait()
 	end
-
-	-- Taludes suaves del bosque flanqueando las cámaras rectangulares
-	for _, zoneId in ipairs(HidanKakuzuLayout.ChamberOrder) do
-		local z = HidanKakuzuLayout.Zones[zoneId]
-		if z.Shape == "Rect" then
-			local hw = (z.MaxX - z.MinX) * 0.5
-			fillTerrainBlock(orig, -hw - 120, -hw - 16, -1, 14, z.MinF, z.MaxF, Enum.Material.Grass)
-			fillTerrainBlock(orig, hw + 16, hw + 120, -1, 14, z.MinF, z.MaxF, Enum.Material.Grass)
-		end
-	end
+	Core.FillTerrainBlock(orig, -240, 240, -2, 0, -20, 320, Enum.Material.Ground, HidanKakuzuLayout.ToWorld)
 	task.wait()
 end
 
-local function buildZoneBounds(orig: Vector3, z: HidanKakuzuLayout.ZoneDef, boundsFolder: Folder)
-	local groundY = HidanKakuzuLayout.GROUND_Y
-	local wallH = 68
-	local wallY = groundY + 34
-	local thick = 5
+local function buildForestBackdrop(orig: Vector3): Folder
+	local folder = Instance.new("Folder")
+	folder.Name = "ForestBackdrop"
+	local g = HidanKakuzuLayout.GROUND_Y
+	local coords = {
+		{ -145, 45, 36 }, { 145, 48, 38 }, { -160, 145, 42 }, { 160, 148, 40 },
+		{ -140, 245, 44 }, { 142, 248, 42 }, { -65, 290, 40 }, { 70, 292, 42 },
+	}
+	for i, c in ipairs(coords) do
+		HidanKakuzuProps.PineTree(HidanKakuzuLayout.ToCFrame(orig, c[1], g - 0.5, c[2], i * 27), c[3], i).Parent = folder
+	end
+	return folder
+end
 
-	if z.Shape == "Circle" and z.Radius then
-		local r = z.Radius + thick * 0.5
-		local segs = 28
-		local stepAng = (math.pi * 2) / segs
-		local segWidth = 2 * r * math.tan(stepAng * 0.5) + 2.0
-		local entryHalf = (z.EntryWidth or 32) * 0.5
-
-		for i = 1, segs do
-			local ang = (i - 0.5) * stepAng
-			local lx = math.sin(ang) * r
-			local lf = z.CenterF - math.cos(ang) * r
-			if not (lf < z.CenterF and math.abs(lx) < entryHalf) then
-				local worldPos = HidanKakuzuLayout.ToWorld(orig, lx, wallY, lf)
-				makeBoundWall(worldPos, Vector3.new(segWidth, wallH, thick), math.deg(ang), "CircleBound_" .. tostring(i)).Parent = boundsFolder
+local function addRectFraming(orig: Vector3, z: HidanKakuzuLayout.ZoneDef, structuresFolder: Folder)
+	local g = HidanKakuzuLayout.GROUND_Y
+	local leftBays: { Core.DoorBayDef } = {}
+	local frontBays: { Core.DoorBayDef } = {}
+	local rightBays: { Core.DoorBayDef } = {}
+	for _, bay in ipairs(z.DoorBays) do
+		local s = Core.GetBaySide(bay)
+		if s == "Left" then table.insert(leftBays, bay)
+		elseif s == "Right" then table.insert(rightBays, bay)
+		else table.insert(frontBays, bay) end
+	end
+	local function sideAlongF(xPos: number, xTree: number, bays: { Core.DoorBayDef })
+		local sorted = table.clone(bays); table.sort(sorted, function(a, b) return a.F < b.F end)
+		local cursor = z.MinF + 1
+		for _, bay in ipairs(sorted) do
+			local gap = (bay.F - bay.Width * 0.5 - 1.5) - cursor
+			if gap > 5 then
+				local mid = cursor + gap * 0.5
+				HidanKakuzuProps.RopeStakeFence(HidanKakuzuLayout.ToCFrame(orig, xPos, g, mid, 90), gap).Parent = structuresFolder
+				if gap >= 20 then
+					HidanKakuzuProps.PineTree(HidanKakuzuLayout.ToCFrame(orig, xTree, g - 0.3, mid, mid), 30, math.floor(mid)).Parent = structuresFolder
+				end
+			end
+			cursor = bay.F + bay.Width * 0.5 + 1.5
+		end
+		local tail = (z.MaxF - 1) - cursor
+		if tail > 5 then
+			local mid = cursor + tail * 0.5
+			HidanKakuzuProps.RopeStakeFence(HidanKakuzuLayout.ToCFrame(orig, xPos, g, mid, 90), tail).Parent = structuresFolder
+			if tail >= 20 then
+				HidanKakuzuProps.PineTree(HidanKakuzuLayout.ToCFrame(orig, xTree, g - 0.3, mid, -mid), 32, math.floor(mid) + 7).Parent = structuresFolder
 			end
 		end
+	end
+	HidanKakuzuProps.RopeStakeFence(HidanKakuzuLayout.ToCFrame(orig, 0, g, z.MinF - 1, 0), z.MaxX - z.MinX - 2).Parent = structuresFolder
+	sideAlongF(z.MinX - 1.2, z.MinX - 14, leftBays)
+	sideAlongF(z.MaxX + 1.2, z.MaxX + 14, rightBays)
+	local sortedF = table.clone(frontBays); table.sort(sortedF, function(a, b) return a.X < b.X end)
+	local cursorX = z.MinX + 2
+	for _, bay in ipairs(sortedF) do
+		local gap = (bay.X - bay.Width * 0.5 - 1.5) - cursorX
+		if gap > 4 then HidanKakuzuProps.RopeStakeFence(HidanKakuzuLayout.ToCFrame(orig, cursorX + gap * 0.5, g, z.MaxF + 1, 0), gap).Parent = structuresFolder end
+		cursorX = bay.X + bay.Width * 0.5 + 1.5
+	end
+	local tailX = (z.MaxX - 2) - cursorX
+	if tailX > 4 then HidanKakuzuProps.RopeStakeFence(HidanKakuzuLayout.ToCFrame(orig, cursorX + tailX * 0.5, g, z.MaxF + 1, 0), tailX).Parent = structuresFolder end
+end
 
-		for _, side in ipairs({ -1, 1 }) do
-			makeBoundWall(
-				HidanKakuzuLayout.ToWorld(orig, side * 26, wallY, z.CenterF - z.Radius + 1),
-				Vector3.new(20, wallH, thick),
-				0,
-				if side == -1 then "EntryFlankLeft" else "EntryFlankRight"
-			).Parent = boundsFolder
+local function addCircleFraming(orig: Vector3, z: HidanKakuzuLayout.ZoneDef, structuresFolder: Folder)
+	local r = (z.Radius or 64) + 1.2
+	local g = HidanKakuzuLayout.GROUND_Y
+	local segs = if z.Category == "Boss" then 22 else 16
+	local segLen = (2 * math.pi * r) / segs
+	for i = 1, segs do
+		local ang = ((i - 0.5) / segs) * math.pi * 2
+		local lx = math.sin(ang) * r
+		local lf = z.CenterF - math.cos(ang) * r
+		local isBossRear = z.Category == "Boss" and lf > z.CenterF and math.abs(lx) < 34
+		local isBossEntry = z.Category == "Boss" and lf < z.CenterF and math.abs(lx) < 26
+		if not isBossRear and not isBossEntry and not Core.IsNearDoorBay(z.DoorBays, lx, lf) then
+			HidanKakuzuProps.MossyRuinWall(HidanKakuzuLayout.ToCFrame(orig, lx, g, lf, math.deg(ang)), math.max(5, segLen - 1.0), 8.5).Parent = structuresFolder
+			if i % 3 == 0 then
+				HidanKakuzuProps.PineTree(HidanKakuzuLayout.ToCFrame(orig, math.sin(ang) * (r + 12), g - 0.3, z.CenterF - math.cos(ang) * (r + 12), i * 19), 34, i).Parent = structuresFolder
+			end
 		end
-
-		makeZoneGate(orig, 0, z.CenterF - (z.Radius - 2), z.EntryWidth or 32, z.Id, "Entry").Parent = boundsFolder
-		return
-	end
-
-	if z.ZoneType == "Corridor" then
-		local len = (z.MaxF - z.MinF) + 6
-		local midF = (z.MinF + z.MaxF) * 0.5
-		makeBoundWall(HidanKakuzuLayout.ToWorld(orig, z.MinX - thick * 0.5, wallY, midF), Vector3.new(thick, wallH, len), 0, "CorridorLeft").Parent = boundsFolder
-		makeBoundWall(HidanKakuzuLayout.ToWorld(orig, z.MaxX + thick * 0.5, wallY, midF), Vector3.new(thick, wallH, len), 0, "CorridorRight").Parent = boundsFolder
-		return
-	end
-
-	local depth = (z.MaxF - z.MinF) + 8
-	local midF = (z.MinF + z.MaxF) * 0.5
-	makeBoundWall(HidanKakuzuLayout.ToWorld(orig, z.MinX - thick * 0.5, wallY, midF), Vector3.new(thick, wallH, depth), 0, "LeftBound").Parent = boundsFolder
-	makeBoundWall(HidanKakuzuLayout.ToWorld(orig, z.MaxX + thick * 0.5, wallY, midF), Vector3.new(thick, wallH, depth), 0, "RightBound").Parent = boundsFolder
-
-	if z.EntryWidth then
-		local halfOpen = z.EntryWidth * 0.5
-		local segW = (z.MaxX - halfOpen) + thick
-		makeBoundWall(HidanKakuzuLayout.ToWorld(orig, -halfOpen - segW * 0.5, wallY, z.MinF - thick * 0.5), Vector3.new(segW, wallH, thick), 0, "BackBoundLeft").Parent = boundsFolder
-		makeBoundWall(HidanKakuzuLayout.ToWorld(orig, halfOpen + segW * 0.5, wallY, z.MinF - thick * 0.5), Vector3.new(segW, wallH, thick), 0, "BackBoundRight").Parent = boundsFolder
-		makeZoneGate(orig, 0, z.MinF + 1, z.EntryWidth, z.Id, "Entry").Parent = boundsFolder
-	else
-		local fullW = (z.MaxX - z.MinX) + thick * 2
-		makeBoundWall(HidanKakuzuLayout.ToWorld(orig, 0, wallY, z.MinF - thick * 0.5), Vector3.new(fullW, wallH, thick), 0, "BackBoundFull").Parent = boundsFolder
-	end
-
-	if z.ExitWidth then
-		local halfOpen = z.ExitWidth * 0.5
-		local segW = (z.MaxX - halfOpen) + thick
-		makeBoundWall(HidanKakuzuLayout.ToWorld(orig, -halfOpen - segW * 0.5, wallY, z.MaxF + thick * 0.5), Vector3.new(segW, wallH, thick), 0, "FrontBoundLeft").Parent = boundsFolder
-		makeBoundWall(HidanKakuzuLayout.ToWorld(orig, halfOpen + segW * 0.5, wallY, z.MaxF + thick * 0.5), Vector3.new(segW, wallH, thick), 0, "FrontBoundRight").Parent = boundsFolder
-		makeZoneGate(orig, 0, z.MaxF - 0.5, z.ExitWidth, z.Id, "Exit").Parent = boundsFolder
-		makeExitTrigger(orig, z).Parent = boundsFolder
 	end
 end
 
-local function buildZoneMarkers(orig: Vector3, z: HidanKakuzuLayout.ZoneDef, markersFolder: Folder)
-	local groundY = HidanKakuzuLayout.GROUND_Y
-	makeMarker(orig, "ZoneCenter", z.CenterX, groundY, z.CenterF, z.Id, nil).Parent = markersFolder
-
-	if z.ZoneType == "Corridor" then
-		return
-	end
-
-	if z.ChamberNumber == 1 then
-		for i, offX in ipairs({ -6, -2, 2, 6 }) do
-			makeMarker(orig, "PlayerSpawn_" .. tostring(i), offX, groundY, 18, z.Id, "HidanKakuzuPlayerSpawn").Parent = markersFolder
-		end
-	end
-
-	if z.ZoneType == "Boss" then
-		local r = (z.Radius or HidanKakuzuLayout.BOSS_ARENA_RADIUS) - 24
-		for i = 1, 6 do
-			local ang = (i - 1) * (math.pi * 2 / 6) + 0.52
-			local sx = z.CenterX + math.cos(ang) * (r * 0.72)
-			local sf = z.CenterF + math.sin(ang) * (r * 0.72)
-			makeMarker(orig, "EnemySpawn_" .. tostring(i), sx, groundY, sf, z.Id, "HidanKakuzuEnemySpawn").Parent = markersFolder
-		end
-		local b = HidanKakuzuLayout.BOSS_SPAWN_LOCAL
-		makeMarker(orig, "BossSpawn", b.X, groundY, b.F, z.Id, "HidanKakuzuBossSpawn").Parent = markersFolder
-		return
-	end
-
-	local rx = (z.MaxX - z.MinX) * 0.5 - 16
-	local rf = (z.MaxF - z.MinF) * 0.5 - 18
-	for i = 1, 8 do
-		local ang = (i - 1) * (math.pi * 2 / 8)
-		local sx = z.CenterX + math.cos(ang) * rx
-		local sf = z.CenterF + math.sin(ang) * rf
-		makeMarker(orig, "EnemySpawn_" .. tostring(i), sx, groundY, sf, z.Id, "HidanKakuzuEnemySpawn").Parent = markersFolder
-	end
-end
-
-local function getExitGateLabel(z: HidanKakuzuLayout.ZoneDef): string
-	local nextNum = (z.ChamberNumber or 1) + 1
-	if nextNum >= HidanKakuzuLayout.TOTAL_CHAMBERS then
-		return "CLARO DE HIDAN Y KAKUZU"
-	end
-	return string.format("CÁMARA %d · BOSQUE", nextNum)
-end
-
-local function populateZoneGeometry(
-	orig: Vector3,
-	z: HidanKakuzuLayout.ZoneDef,
-	structuresFolder: Folder,
-	propsFolder: Folder,
-	createSpawnLocation: boolean?
-)
-	local rng = Random.new(HidanKakuzuLayout.SEED + (z.ChamberNumber or 0) * 61 + #z.Id * 23)
-	local groundY = HidanKakuzuLayout.GROUND_Y
+local function populateZoneGeometry(orig: Vector3, z: HidanKakuzuLayout.ZoneDef, structuresFolder: Folder, propsFolder: Folder, createSpawnLocation: boolean?)
+	local g = HidanKakuzuLayout.GROUND_Y
 	local midF = z.CenterF
 	local width = z.MaxX - z.MinX
 	local length = z.MaxF - z.MinF
 	local preset = z.VisualPreset
 
 	if z.Shape == "Rect" then
-		HidanKakuzuProps.ForestFloor(HidanKakuzuLayout.ToCFrame(orig, 0, groundY, midF, 0), width + 4, length + 4).Parent = structuresFolder
+		HidanKakuzuProps.ForestFloorSlab(HidanKakuzuLayout.ToCFrame(orig, 0, g, midF, 0), width + 2, length + 2).Parent = structuresFolder
+		addRectFraming(orig, z, structuresFolder)
+	else
+		addCircleFraming(orig, z, structuresFolder)
 	end
 
-	if z.ZoneType == "Corridor" then
-		for _, side in ipairs({ -1, 1 }) do
-			HidanKakuzuProps.RopeStakeFence(HidanKakuzuLayout.ToCFrame(orig, side * (z.MaxX + 1.5), groundY, midF, 90), length - 4, 5).Parent = propsFolder
-			HidanKakuzuProps.PineTree(HidanKakuzuLayout.ToCFrame(orig, side * (z.MaxX + 14), groundY, midF, rng:NextNumber(0, 360)), 1.05).Parent = propsFolder
+	-- Vida ambiental ligera: haces espectrales + niebla flotante (Rate <= 5)
+	if z.Category ~= "Event" then
+		Core.CreateLightShaftBeam(propsFolder, HidanKakuzuLayout.ToWorld(orig, -26, g + 56, midF - 14), HidanKakuzuLayout.ToWorld(orig, -6, g + 0.6, midF + 14), 10, 22, Palette.ShaftTint, 0.88, 0.25)
+		Core.CreateAmbientEmitter(HidanKakuzuLayout.ToCFrame(orig, 0, g + 8, midF, 0), Vector3.new(width * 0.72, 10, length * 0.72), Palette.MistColor, Palette.PortalMist, 4, 0.55, 0.9, 1.8, 3.2, 6.2, 0.32).Parent = propsFolder
+		if z.Category == "Boss" then
+			Core.CreateLightShaftBeam(propsFolder, HidanKakuzuLayout.ToWorld(orig, 28, g + 58, midF - 20), HidanKakuzuLayout.ToWorld(orig, 8, g + 0.6, midF + 18), 11, 24, Palette.PortalMist, 0.90, 0.3)
+			Core.CreateAmbientEmitter(HidanKakuzuLayout.ToCFrame(orig, 0, g + 5, midF, 0), Vector3.new(120, 6, 120), Palette.RuneCoral, Palette.MistColor, 4, 0.50, 0.6, 1.4, 3.2, 5.2, 0.25).Parent = propsFolder
 		end
-		HidanKakuzuProps.ForestMistVolume(HidanKakuzuLayout.ToCFrame(orig, 0, groundY + 6, midF, 0), Vector3.new(width + 16, 10, length), 10).Parent = propsFolder
-		return
 	end
 
-	if z.ExitWidth then
-		local style: HidanKakuzuLayout.GateStyle = z.ExitGateStyle or "Combat"
-		local exitGate = HidanKakuzuProps.ChamberSealGate(HidanKakuzuLayout.ToCFrame(orig, 0, groundY, z.MaxF, 0), {
-			OpeningWidth = z.ExitWidth,
-			WallLength = width + 6,
-			Style = style,
-			Label = getExitGateLabel(z),
-			SubLabel = "SELLADA — Derrota a los enemigos",
-			Locked = true,
-		})
-		exitGate.Name = "ExitSealGate"
-		exitGate.Parent = structuresFolder
+	if createSpawnLocation then
+		local sp = Instance.new("SpawnLocation")
+		sp.Name = "HidanKakuzuSpawn"; sp.Anchored = true; sp.Neutral = true; sp.Size = Vector3.new(10, 1, 10)
+		sp.CFrame = HidanKakuzuLayout.ToCFrame(orig, 0, g + 0.6, z.EntryF, 0)
+		sp.Material = Enum.Material.Ground; sp.Color = Palette.DirtMain; sp.CanQuery = false; sp.CastShadow = false; sp.Parent = structuresFolder
 	end
 
-	if z.Shape == "Rect" then
-		for _, side in ipairs({ -1, 1 }) do
-			HidanKakuzuProps.RopeStakeFence(HidanKakuzuLayout.ToCFrame(orig, side * (width * 0.5 - 4), groundY, midF, 90), length - 28, 7).Parent = propsFolder
-			for _, lf in ipairs({ z.MinF + 26, midF - 24, midF + 24, z.MaxF - 26 }) do
-				HidanKakuzuProps.PineTree(HidanKakuzuLayout.ToCFrame(orig, side * (width * 0.5 + 14), groundY, lf, rng:NextNumber(0, 360)), rng:NextNumber(1.0, 1.3)).Parent = propsFolder
-				HidanKakuzuProps.PineTree(HidanKakuzuLayout.ToCFrame(orig, side * (width * 0.5 + 34), groundY, lf + 12, rng:NextNumber(0, 360)), rng:NextNumber(1.15, 1.45)).Parent = propsFolder
-			end
-			local lantern = HidanKakuzuProps.PropMesh("43_stone_lantern_toro", HidanKakuzuLayout.ToCFrame(orig, side * (width * 0.5 - 14), groundY, midF, 0), 8.2)
-			if lantern then lantern.Parent = propsFolder end
+	if preset == "Combat_SenderoSombrio" then
+		HidanKakuzuProps.RedToriiGate(HidanKakuzuLayout.ToCFrame(orig, 0, g, z.MinF + 10, 0), 26, 20).Parent = propsFolder
+		for _, s in ipairs({ -1, 1 }) do
+			HidanKakuzuProps.StoneLantern(HidanKakuzuLayout.ToCFrame(orig, s * 22, g, midF, 0), true).Parent = propsFolder
+			HidanKakuzuProps.MossyRuinWall(HidanKakuzuLayout.ToCFrame(orig, s * 44, g, midF + 16, s * 14), 18, 7).Parent = propsFolder
+			HidanKakuzuProps.ForestFernPatch(HidanKakuzuLayout.ToCFrame(orig, s * 30, g, midF - 24, 0), 1.3).Parent = propsFolder
 		end
-		HidanKakuzuProps.ForestMistVolume(HidanKakuzuLayout.ToCFrame(orig, 0, groundY + 7, midF, 0), Vector3.new(width - 6, 12, length - 10), 14).Parent = propsFolder
-	end
-
-	if preset == "HK1_ForestEntry" then
-		if createSpawnLocation then
-			local spawnLoc = Instance.new("SpawnLocation")
-			spawnLoc.Name = "HidanKakuzuSpawn"
-			spawnLoc.Anchored = true
-			spawnLoc.Neutral = true
-			spawnLoc.Size = Vector3.new(12, 1, 12)
-			spawnLoc.CFrame = HidanKakuzuLayout.ToCFrame(orig, 0, groundY + 0.6, 18, 0)
-			spawnLoc.Material = Enum.Material.Ground
-			spawnLoc.Color = Palette.DirtDark
-			spawnLoc.Parent = structuresFolder
+		HidanKakuzuProps.BountyBoardPost(HidanKakuzuLayout.ToCFrame(orig, -32, g, 24, 24)).Parent = propsFolder
+		HidanKakuzuProps.MossyFallenPillar(HidanKakuzuLayout.ToCFrame(orig, 36, g, midF + 30, 32), 14).Parent = propsFolder
+	elseif preset == "Combat_SantuarioJashin" then
+		HidanKakuzuProps.JashinRitualCircle(HidanKakuzuLayout.ToCFrame(orig, 0, g, midF, 0), 26).Parent = propsFolder
+		HidanKakuzuProps.RitualRuneArc(HidanKakuzuLayout.ToCFrame(orig, 0, g, midF + 28, 0), 34).Parent = propsFolder
+		for _, s in ipairs({ -1, 1 }) do
+			HidanKakuzuProps.StoneLantern(HidanKakuzuLayout.ToCFrame(orig, s * 42, g, midF - 24, 0), true).Parent = propsFolder
+			HidanKakuzuProps.ForestFernPatch(HidanKakuzuLayout.ToCFrame(orig, s * 48, g, midF + 24, 0), 1.25).Parent = propsFolder
 		end
-
-		for _, side in ipairs({ -1, 1 }) do
-			local torii = HidanKakuzuProps.PropMesh("39_torii_gate", HidanKakuzuLayout.ToCFrame(orig, side * 52, groundY, midF, side * 78), 18, nil, false)
-			if torii then torii.Parent = structuresFolder end
-			local mossy = HidanKakuzuProps.PropMesh("52_mossy_rock", HidanKakuzuLayout.ToCFrame(orig, side * 62, groundY, midF + 34, rng:NextNumber(0, 360)), 6.0, nil, true)
-			if mossy then mossy.Parent = propsFolder end
+		HidanKakuzuProps.JashinOfferingShrine(HidanKakuzuLayout.ToCFrame(orig, 0, g, midF + 48, 0)).Parent = propsFolder
+		HidanKakuzuProps.CursedHangingLanternArch(HidanKakuzuLayout.ToCFrame(orig, 0, g, z.MinF + 18, 0), 28, 18).Parent = propsFolder
+	elseif preset == "Combat_RuinasClaro" then
+		for _, s in ipairs({ -1, 1 }) do
+			HidanKakuzuProps.MossyRuinWall(HidanKakuzuLayout.ToCFrame(orig, s * 36, g, midF - 14, s * 28), 22, 8).Parent = propsFolder
+			HidanKakuzuProps.MossyRuinWall(HidanKakuzuLayout.ToCFrame(orig, s * 38, g, midF + 26, -s * 22), 18, 6.5).Parent = propsFolder
+			HidanKakuzuProps.StoneLantern(HidanKakuzuLayout.ToCFrame(orig, s * 28, g, midF + 6, 0), true).Parent = propsFolder
 		end
-
-	elseif preset == "HK2_RitualClearing" then
-		-- Círculo ritual carmesí de Hidan en el centro del claro (HIDANYKAKUZU1.jpg)
-		HidanKakuzuProps.JashinRitualCircle(HidanKakuzuLayout.ToCFrame(orig, 0, groundY, midF, 0), 28).Parent = propsFolder
-		for _, side in ipairs({ -1, 1 }) do
-			local torii = HidanKakuzuProps.PropMesh("39_torii_gate", HidanKakuzuLayout.ToCFrame(orig, side * 56, groundY, midF, side * 90), 20, nil, false)
-			if torii then torii.Parent = structuresFolder end
+	elseif preset == "Combat_UmbralTorii" then
+		HidanKakuzuProps.RedToriiGate(HidanKakuzuLayout.ToCFrame(orig, 0, g, midF - 22, 0), 28, 22).Parent = propsFolder
+		HidanKakuzuProps.RedToriiGate(HidanKakuzuLayout.ToCFrame(orig, 0, g, midF + 26, 0), 28, 22).Parent = propsFolder
+		for _, s in ipairs({ -1, 1 }) do
+			HidanKakuzuProps.StoneLantern(HidanKakuzuLayout.ToCFrame(orig, s * 20, g, midF, 0), true).Parent = propsFolder
 		end
-
-	elseif preset == "HK3_StoneRuins" then
-		for _, side in ipairs({ -1, 1 }) do
-			local wall = HidanKakuzuProps.PropMesh("12_ruined_stone_wall_straight", HidanKakuzuLayout.ToCFrame(orig, side * 54, groundY, midF - 20, side * 90), 10, nil, true)
-			if wall then wall.Parent = structuresFolder end
-			local col = HidanKakuzuProps.PropMesh("20_broken_column", HidanKakuzuLayout.ToCFrame(orig, side * 48, groundY, midF + 32, side * 15), 11, nil, true)
-			if col then col.Parent = propsFolder end
+	elseif preset == "Combat_BosqueHilos" then
+		for _, pt in ipairs({ { -44, -22 }, { 44, -22 }, { -46, 26 }, { 46, 26 } }) do
+			HidanKakuzuProps.PineTree(HidanKakuzuLayout.ToCFrame(orig, pt[1], g, midF + pt[2], pt[1]), 26, math.abs(pt[1]) + 3).Parent = propsFolder
 		end
-		local log = HidanKakuzuProps.PropMesh("24_fallen_log", HidanKakuzuLayout.ToCFrame(orig, -32, groundY, midF + 14, 24), 4.2, nil, true)
-		if log then log.Parent = propsFolder end
-
-	elseif preset == "HK4_ShrineGate" then
-		for _, side in ipairs({ -1, 1 }) do
-			local mono = HidanKakuzuProps.PropMesh("44_broken_runic_monolith", HidanKakuzuLayout.ToCFrame(orig, side * 48, groundY, z.MaxF - 28, side * -16), 16, nil, true)
-			if mono then mono.Parent = propsFolder end
-			local lantern = HidanKakuzuProps.PropMesh("43_stone_lantern_toro", HidanKakuzuLayout.ToCFrame(orig, side * 26, groundY, z.MaxF - 18, 0), 8.6)
-			if lantern then lantern.Parent = propsFolder end
+		HidanKakuzuProps.StoneLantern(HidanKakuzuLayout.ToCFrame(orig, -24, g, midF, 0), true).Parent = propsFolder
+		HidanKakuzuProps.StoneLantern(HidanKakuzuLayout.ToCFrame(orig, 24, g, midF, 0), true).Parent = propsFolder
+	elseif preset == "Combat_RiscoInmortales" then
+		HidanKakuzuProps.JashinRitualCircle(HidanKakuzuLayout.ToCFrame(orig, 0, g, midF, 0), 22).Parent = propsFolder
+		HidanKakuzuProps.StoneLantern(HidanKakuzuLayout.ToCFrame(orig, -32, g, midF, 0), true).Parent = propsFolder
+		HidanKakuzuProps.StoneLantern(HidanKakuzuLayout.ToCFrame(orig, 32, g, midF, 0), true).Parent = propsFolder
+	elseif preset == "Event_Mercader" then
+		Core.BuildSupplyCluster(HidanKakuzuLayout.ToCFrame(orig, z.MaxX - 12, g, 54, -18), Palette.WoodMid, Palette.WoodLight, Palette.BarkDark).Parent = propsFolder
+		Core.BuildTimberBundle(HidanKakuzuLayout.ToCFrame(orig, z.MinX + 12, g, 24, 86), Palette.WoodMid, Palette.BarkDark).Parent = propsFolder
+		HidanKakuzuProps.StoneLantern(HidanKakuzuLayout.ToCFrame(orig, z.MinX + 10, g, 52, 0), true).Parent = propsFolder
+		if z.EventSpot then HidanKakuzuProps.EventPlaceholderPad(HidanKakuzuLayout.ToCFrame(orig, z.EventSpot.X, g, z.EventSpot.F, 0), "Merchant", "CÁMARA VACÍA · MERCADER", "Espacio reservado para tienda / Mercader").Parent = structuresFolder end
+	elseif preset == "Event_RefugioAliado" then
+		HidanKakuzuProps.MossyRuinWall(HidanKakuzuLayout.ToCFrame(orig, -22, g, 54, 15), 18, 6.5).Parent = propsFolder
+		HidanKakuzuProps.StoneLantern(HidanKakuzuLayout.ToCFrame(orig, -16, g, 34, 0), true).Parent = propsFolder
+		if z.EventSpot then HidanKakuzuProps.EventPlaceholderPad(HidanKakuzuLayout.ToCFrame(orig, z.EventSpot.X, g, z.EventSpot.F, 0), "HelperNPC", "CÁMARA VACÍA · ALIADO", "Espacio reservado para personaje que ayude").Parent = structuresFolder end
+	elseif preset == "Event_SantuarioMaldito" then
+		HidanKakuzuProps.RitualRuneArc(HidanKakuzuLayout.ToCFrame(orig, 0, g, 68, 0), 22).Parent = propsFolder
+		HidanKakuzuProps.StoneLantern(HidanKakuzuLayout.ToCFrame(orig, 20, g, 48, 0), true).Parent = propsFolder
+		if z.EventSpot then HidanKakuzuProps.EventPlaceholderPad(HidanKakuzuLayout.ToCFrame(orig, z.EventSpot.X, g, z.EventSpot.F, 0), "Shrine", "CÁMARA VACÍA · SANTUARIO", "Espacio reservado para bendición o evento").Parent = structuresFolder end
+	elseif preset == "Event_ClaroReliquias" then
+		Core.BuildSupplyCluster(HidanKakuzuLayout.ToCFrame(orig, z.MaxX - 13, g, 56, -16), Palette.WoodMid, Palette.WoodLight, Palette.BarkDark).Parent = propsFolder
+		HidanKakuzuProps.StoneLantern(HidanKakuzuLayout.ToCFrame(orig, z.MaxX - 10, g, 24, 0), true).Parent = propsFolder
+		if z.EventSpot then HidanKakuzuProps.EventPlaceholderPad(HidanKakuzuLayout.ToCFrame(orig, z.EventSpot.X, g, z.EventSpot.F, 0), "CustomEvent", "CÁMARA VACÍA · EVENTO", "Espacio reservado para futuro evento / NPC").Parent = structuresFolder end
+	elseif preset == "Boss_HidanKakuzuClaro" then
+		local r = z.Radius or 126
+		Core.MakePart(Vector3.new(0.52, r * 2.02, r * 2.02), HidanKakuzuLayout.ToCFrame(orig, 0, g, midF, 0) * CFrame.Angles(0, 0, math.rad(90)), {
+			Name = "HidanKakuzuBossFloor", Shape = Enum.PartType.Cylinder, Material = Enum.Material.Ground, Color = Palette.DirtMain,
+			CanCollide = true, CanTouch = false, CanQuery = true, CastShadow = false,
+		}).Parent = structuresFolder
+		-- Círculo ritual central de Jashin con separación Y estricta (>= 0.14 studs)
+		HidanKakuzuProps.JashinRitualCircle(HidanKakuzuLayout.ToCFrame(orig, 0, g, midF, 0), 46).Parent = propsFolder
+		HidanKakuzuProps.RitualRuneArc(HidanKakuzuLayout.ToCFrame(orig, 0, g, midF + 64, 0), 52).Parent = propsFolder
+		-- Solo 4 faroles con PointLight alrededor del círculo boss
+		for i = 0, 3 do
+			local ang = math.rad(45 + i * 90)
+			HidanKakuzuProps.StoneLantern(HidanKakuzuLayout.ToCFrame(orig, math.cos(ang) * 76, g, midF + math.sin(ang) * 76, 0), true).Parent = propsFolder
+			HidanKakuzuProps.ForestFernPatch(HidanKakuzuLayout.ToCFrame(orig, math.cos(ang) * 92, g, midF + math.sin(ang) * 92, 0), 1.4).Parent = propsFolder
 		end
-
-	elseif preset == "HK5_HidanKakuzuBoss" then
-		local r = z.Radius or HidanKakuzuLayout.BOSS_ARENA_RADIUS
-
-		-- Gran claro circular de tierra apisonada (HIDANYKAKUZU2.jpg)
-		local floorDisc = makePart(
-			Vector3.new(1.0, r * 2.02, r * 2.02),
-			HidanKakuzuLayout.ToCFrame(orig, 0, groundY + 0.1, midF, 0) * CFrame.Angles(0, 0, math.rad(90)),
-			{
-				Name = "JashinBossFloor",
-				Shape = Enum.PartType.Cylinder,
-				Material = Enum.Material.Ground,
-				Color = Palette.DirtMain,
-			}
-		)
-		floorDisc.Parent = structuresFolder
-
-		-- Símbolo ritual de Jashin gigante en el centro del claro (HIDANYKAKUZU1.jpg)
-		HidanKakuzuProps.JashinRitualCircle(HidanKakuzuLayout.ToCFrame(orig, 0, groundY + 0.05, midF, 0), 46).Parent = propsFolder
-
-		-- Acentos de baldosas terracota cerca del borde (HIDANYKAKUZU2.jpg)
-		for _, tDef in ipairs({ { -64, -42, 32 }, { 64, -42, -32 }, { -64, 48, -32 }, { 64, 48, 32 } }) do
-			local accent = makePart(Vector3.new(16, 0.24, 12), HidanKakuzuLayout.ToCFrame(orig, tDef[1], groundY + 0.52, midF + tDef[2], tDef[3]), {
-				Name = "TerracottaAccent",
-				Material = Enum.Material.Cobblestone,
-				Color = Palette.TerracottaTile,
-			})
-			accent.CanCollide = false
-			accent.CanQuery = false
-			accent.CanTouch = false
-			accent.Parent = propsFolder
-		end
-
-		-- Arco de runas brillantes cerca del fondo de la arena (HIDANYKAKUZU2.jpg)
-		HidanKakuzuProps.RitualRuneArc(HidanKakuzuLayout.ToCFrame(orig, 0, groundY, midF, 0), r - 58, 7).Parent = propsFolder
-
-		-- Muros bajos musgosos, rocas y doble anillo de pinos altos alrededor del claro
-		local segs = 20
-		for i = 1, segs do
-			local ang = ((i - 0.5) / segs) * math.pi * 2
-			local lx = math.sin(ang) * (r - 2)
-			local lf = midF - math.cos(ang) * (r - 2)
-			local isEntry = (lf < midF and math.abs(lx) < 30)
-			local isPortalRear = (lf > midF and math.abs(lx) < 38)
-			if not isEntry and not isPortalRear then
-				local segLen = (2 * math.pi * r) / segs
-				local wallH = if i % 3 == 0 then 7.6 else 4.2
-				makePart(Vector3.new(segLen * 0.94, wallH, 4.0), HidanKakuzuLayout.ToCFrame(orig, lx, groundY + wallH * 0.5, lf, math.deg(ang)), {
-					Name = "MossWall_" .. tostring(i),
-					Material = Enum.Material.Cobblestone,
-					Color = if i % 2 == 0 then Palette.StoneMoss else Palette.StoneDark,
-				}).Parent = structuresFolder
-
-				if i % 2 == 0 then
-					local lantern = HidanKakuzuProps.PropMesh("43_stone_lantern_toro", HidanKakuzuLayout.ToCFrame(orig, math.sin(ang) * (r - 11), groundY + 0.5, midF - math.cos(ang) * (r - 11), math.deg(ang)), 8.6)
-					if lantern then lantern.Parent = propsFolder end
-				end
-				if i % 3 == 1 then
-					local mossy = HidanKakuzuProps.PropMesh("52_mossy_rock", HidanKakuzuLayout.ToCFrame(orig, math.sin(ang) * (r + 12), groundY, midF - math.cos(ang) * (r + 12), math.deg(ang)), 8.0, nil, true)
-					if mossy then mossy.Parent = propsFolder end
-				end
-				HidanKakuzuProps.PineTree(HidanKakuzuLayout.ToCFrame(orig, math.sin(ang) * (r + 22), groundY, midF - math.cos(ang) * (r + 22), rng:NextNumber(0, 360)), rng:NextNumber(1.15, 1.45)).Parent = propsFolder
-				HidanKakuzuProps.PineTree(HidanKakuzuLayout.ToCFrame(orig, math.sin(ang) * (r + 48), groundY, midF - math.cos(ang) * (r + 48), rng:NextNumber(0, 360)), rng:NextNumber(1.3, 1.6)).Parent = propsFolder
-			end
-		end
-
-		-- Portal Torii maldito de Hunyuan (01_rift_portal_arch) hacia Pain (HIDANYKAKUZU3.jpg)
+		HidanKakuzuProps.JashinOfferingShrine(HidanKakuzuLayout.ToCFrame(orig, -68, g, midF + 38, 118)).Parent = propsFolder
+		HidanKakuzuProps.JashinOfferingShrine(HidanKakuzuLayout.ToCFrame(orig, 68, g, midF + 38, -118)).Parent = propsFolder
+		HidanKakuzuProps.CursedHangingLanternArch(HidanKakuzuLayout.ToCFrame(orig, 0, g, midF - r + 20, 0), 32, 22).Parent = propsFolder
+		HidanKakuzuProps.BountyBoardPost(HidanKakuzuLayout.ToCFrame(orig, -46, g, midF - 74, 24)).Parent = propsFolder
 		local p = HidanKakuzuLayout.EXIT_PORTAL_LOCAL
-		HidanKakuzuProps.PainExitPortal(
-			HidanKakuzuLayout.ToCFrame(orig, p.X, groundY + 0.5, p.F, 0),
-			{
-				Active = false,
-				ArchHeight = 38,
-				TargetLabel = "ALDEA DE LA LLUVIA · PAIN",
-				SubLabel = "SELLADO — Derrota a Hidan y Kakuzu",
-			}
-		).Parent = structuresFolder
-
-		HidanKakuzuProps.ForestMistVolume(HidanKakuzuLayout.ToCFrame(orig, 0, groundY + 10, midF, 0), Vector3.new(r * 1.8, 18, r * 1.8), 26).Parent = propsFolder
+		HidanKakuzuProps.PainExitPortal(HidanKakuzuLayout.ToCFrame(orig, p.X, g + 0.25, p.F, 0), {
+			Active = false, ArchHeight = 36, TargetLabel = "ALDEA DE LA LLUVIA · PAIN", SubLabel = "SELLADO — Derrota a Hidan y Kakuzu",
+		}).Parent = structuresFolder
 	end
 end
 
-function HidanKakuzuStage.BuildZone(stage: Model, zoneId: string, origin: Vector3?, createSpawnLocation: boolean?): Model
-	local orig = origin or HidanKakuzuLayout.DEFAULT_ORIGIN
-	local z = HidanKakuzuLayout.Zones[zoneId]
-	assert(z ~= nil, "Zona desconocida en HidanKakuzuLayout: " .. tostring(zoneId))
-
-	local zoneModel = Instance.new("Model")
-	zoneModel.Name = z.Id
-	zoneModel:SetAttribute("ZoneId", z.Id)
-	zoneModel:SetAttribute("ZoneType", z.ZoneType)
-	zoneModel:SetAttribute("ChamberNumber", z.ChamberNumber or 0)
-	zoneModel:SetAttribute("BoundsCenter", HidanKakuzuLayout.ToWorld(orig, z.CenterX, HidanKakuzuLayout.GROUND_Y, z.CenterF))
-	zoneModel:SetAttribute("BoundsSize", Vector3.new(z.MaxX - z.MinX, 68, z.MaxF - z.MinF))
-	zoneModel.WorldPivot = HidanKakuzuLayout.ToCFrame(orig, z.CenterX, HidanKakuzuLayout.GROUND_Y, z.CenterF, 0)
-	zoneModel.Parent = stage
-
-	local structuresFolder = Instance.new("Folder")
-	structuresFolder.Name = "Structures"
-	local propsFolder = Instance.new("Folder")
-	propsFolder.Name = "Props"
-	local boundsFolder = Instance.new("Folder")
-	boundsFolder.Name = "Bounds"
-	local markersFolder = Instance.new("Folder")
-	markersFolder.Name = "Markers"
-
-	populateZoneGeometry(orig, z, structuresFolder, propsFolder, createSpawnLocation)
-	buildZoneBounds(orig, z, boundsFolder)
-	buildZoneMarkers(orig, z, markersFolder)
-
-	structuresFolder.Parent = zoneModel
-	task.wait()
-	propsFolder.Parent = zoneModel
-	task.wait()
-	boundsFolder.Parent = zoneModel
-	markersFolder.Parent = zoneModel
-	task.wait()
-
-	return zoneModel
+function HidanKakuzuStage.PickBranchOffers(roundNum: number, visitedTemplates: { [string]: boolean }?, candidateSlots: { CandidateSlot }?, isBeforeBoss: boolean?, rng: Random?): { HidanKakuzuLayout.DoorOffer }
+	return Core.PickBranchOffers(HidanKakuzuLayout, roundNum, visitedTemplates, candidateSlots, isBeforeBoss, rng)
 end
+
+local function buildChamberModel(orig: Vector3, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
+	local z = HidanKakuzuLayout.Templates[templateId]
+	assert(z ~= nil, "Plantilla desconocida en HidanKakuzuLayout: " .. tostring(templateId))
+	local chamber = Instance.new("Model")
+	chamber.Name = "ActiveChamber"
+	chamber:SetAttribute("TemplateId", z.Id)
+	chamber:SetAttribute("DisplayName", z.DisplayName)
+	chamber:SetAttribute("Category", z.Category)
+	chamber:SetAttribute("EventKind", z.EventKind or "")
+	chamber:SetAttribute("ChamberNumber", roundNum)
+	chamber:SetAttribute("BoundsCenter", HidanKakuzuLayout.ToWorld(orig, z.CenterX, HidanKakuzuLayout.GROUND_Y, z.CenterF))
+	chamber:SetAttribute("BoundsSize", Vector3.new(z.MaxX - z.MinX, 68, z.MaxF - z.MinF))
+	chamber.WorldPivot = HidanKakuzuLayout.ToCFrame(orig, z.CenterX, HidanKakuzuLayout.GROUND_Y, z.CenterF, 0)
+
+	local sF = Instance.new("Folder"); sF.Name = "Structures"
+	local pF = Instance.new("Folder"); pF.Name = "Props"
+	local bF = Instance.new("Folder"); bF.Name = "Bounds"
+	local mF = Instance.new("Folder"); mF.Name = "Markers"
+	local dF = Instance.new("Folder"); dF.Name = "Doors"
+
+	populateZoneGeometry(orig, z, sF, pF, createSpawnLocation)
+	Core.BuildSafetyBounds(orig, HidanKakuzuLayout.GROUND_Y, z, bF, HidanKakuzuLayout.ToWorld, HidanKakuzuLayout.ToCFrame)
+	Core.BuildZoneMarkers(orig, HidanKakuzuLayout.GROUND_Y, z, mF, HidanKakuzuLayout.ToCFrame, "HidanKakuzu", HidanKakuzuLayout.BOSS_SPAWN_LOCAL, 0)
+
+	sF.Parent = chamber; pF.Parent = chamber; bF.Parent = chamber; mF.Parent = chamber; dF.Parent = chamber
+	return chamber
+end
+
+function HidanKakuzuStage.LoadChamber(stage: Model, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
+	local orig = stage:GetPivot().Position
+	local newChamber = buildChamberModel(orig, templateId, roundNum, createSpawnLocation)
+	local old = stage:FindFirstChild("ActiveChamber"); if old then old:Destroy() end
+	Core.SetStageDoorOffers(stage, {})
+	newChamber.Parent = stage
+	stage:SetAttribute("ActiveTemplateId", templateId)
+	stage:SetAttribute("ActiveRound", roundNum)
+	HidanKakuzuStage.ApplyZoneLighting(templateId)
+	local def = HidanKakuzuLayout.Templates[templateId]
+	if def then HidanKakuzuHazards.StartForChamber(stage, newChamber, def) end
+	return newChamber
+end
+
+function HidanKakuzuStage.SetupBranchDoors(stage: Model, doorOffers: { HidanKakuzuLayout.DoorOffer }, locked: boolean, instant: boolean?)
+	local chamber = stage:FindFirstChild("ActiveChamber"); if not chamber then return end
+	local templateId = chamber:GetAttribute("TemplateId") :: string?
+	local z = if templateId then HidanKakuzuLayout.Templates[templateId] else nil
+	if not z or #z.DoorBays == 0 then return end
+	local orig = stage:GetPivot().Position
+	local g = HidanKakuzuLayout.GROUND_Y
+	local doorsFolder = chamber:FindFirstChild("Doors") :: Folder?
+	if not doorsFolder then doorsFolder = Instance.new("Folder"); doorsFolder.Name = "Doors"; doorsFolder.Parent = chamber end
+	doorsFolder:ClearAllChildren()
+	local boundsFolder = chamber:FindFirstChild("Bounds") :: Folder?
+	if boundsFolder then
+		for _, c in ipairs(boundsFolder:GetChildren()) do
+			if string.sub(c.Name, 1, 14) == "ZoneGate_Exit_" then c:Destroy() end
+		end
+	end
+	local offerByBay: { [number]: HidanKakuzuLayout.DoorOffer } = {}
+	for _, o in ipairs(doorOffers) do offerByBay[o.DoorIndex] = o end
+	Core.SetStageDoorOffers(stage, doorOffers); chamber:SetAttribute("DoorCount", #doorOffers)
+	for _, bay in ipairs(z.DoorBays) do
+		local bayCf = HidanKakuzuLayout.ToCFrame(orig, bay.X, g + (bay.ElevatedY or 0), bay.F, bay.YawDeg)
+		local offer = offerByBay[bay.Index]
+		if offer then
+			local gateStyle: HidanKakuzuLayout.GateStyle = if offer.TargetCategory == "Boss" then "BossHidanKakuzu" elseif offer.TargetCategory == "Event" then "Event" else "Combat"
+			HidanKakuzuProps.AbilityDoorGate(bayCf, {
+				DoorIndex = bay.Index, OpeningWidth = bay.Width, Style = gateStyle, UpgradeSlot = offer.Slot,
+				Title = offer.Title, SubTitle = offer.SubTitle, DestinationLabel = offer.TargetDisplayName,
+				AccentColor = offer.AccentColor, Locked = locked,
+			}).Parent = doorsFolder
+			local pathSpan = HidanKakuzuProps.ConnectingForestPath(bayCf, bay.Width + 4, 56, offer.AccentColor)
+			pathSpan.Name = "DoorPath_" .. tostring(bay.Index); pathSpan.Parent = doorsFolder
+			if boundsFolder then
+				local blk = Core.MakePart(Vector3.new(bay.Width + 1, 20, 2.2), bayCf * CFrame.new(0, 10, 0), {
+					Name = "ZoneGate_Exit_" .. tostring(bay.Index), Transparency = 1, CanCollide = locked, CanQuery = false, CanTouch = false, CastShadow = false,
+				})
+				blk:SetAttribute("DoorIndex", bay.Index); blk.Parent = boundsFolder
+			end
+		else
+			HidanKakuzuProps.ClosedBayWall(bayCf, bay.Width).Parent = doorsFolder
+		end
+	end
+	Core.SetBranchDoorsLocked(stage, locked, if instant ~= nil then instant else true)
+end
+
+function HidanKakuzuStage.SetBranchDoorsLocked(stage: Model, locked: boolean, instant: boolean?) Core.SetBranchDoorsLocked(stage, locked, instant) end
+function HidanKakuzuStage.GetDoorTriggers(stage: Model): { DoorTriggerHandle } return Core.GetDoorTriggers(stage) end
 
 function HidanKakuzuStage.Build(options: BuildOptions?): Model
 	local orig = (options and options.Origin) or HidanKakuzuLayout.DEFAULT_ORIGIN
 	local shouldApplyLighting = if options and options.ApplyLighting ~= nil then options.ApplyLighting else true
 	local createSpawnLocation = (options ~= nil and options.CreateSpawnLocation == true)
-	if options and options.UseHunyuanMeshes ~= nil then
-		HidanKakuzuLayout.USE_HUNYUAN_MESHES = options.UseHunyuanMeshes
-	else
-		HidanKakuzuLayout.USE_HUNYUAN_MESHES = true
-	end
-
 	HidanKakuzuStage.Clear(orig)
-	if shouldApplyLighting then
-		HidanKakuzuStage.ApplyLighting()
-	end
+	if shouldApplyLighting then HidanKakuzuStage.ApplyLighting() end
 	HidanKakuzuStage.BuildTerrain(orig)
-
-	local stage = Instance.new("Model")
-	stage.Name = "HidanKakuzuStage"
-	stage.WorldPivot = CFrame.new(orig)
-	stage.Parent = workspace
-
-	for _, zoneId in ipairs(HidanKakuzuLayout.ZoneOrder) do
-		HidanKakuzuStage.BuildZone(stage, zoneId, orig, createSpawnLocation)
-	end
-
+	local stage = Instance.new("Model"); stage.Name = "HidanKakuzuStage"; stage.WorldPivot = CFrame.new(orig); stage.Parent = workspace
+	buildForestBackdrop(orig).Parent = stage
+	local initId = (options and options.InitialTemplateId) or HidanKakuzuLayout.PickInitialTemplateId()
+	if not HidanKakuzuLayout.Templates[initId] then initId = HidanKakuzuLayout.PickInitialTemplateId() end
+	HidanKakuzuStage.LoadChamber(stage, initId, 1, createSpawnLocation)
 	return stage
 end
 
-function HidanKakuzuStage.GetZoneIdForRound(roundNum: number): string
-	local idx = math.clamp(roundNum, 1, #HidanKakuzuStage.ROUND_ZONES)
-	return HidanKakuzuStage.ROUND_ZONES[idx]
+function HidanKakuzuStage.GetActiveTemplateId(stage: Model): string
+	local id = stage:GetAttribute("ActiveTemplateId")
+	return if typeof(id) == "string" and HidanKakuzuLayout.Templates[id] then id else HidanKakuzuLayout.DEFAULT_START_TEMPLATE_ID
 end
-
-function HidanKakuzuStage.GetZoneDef(zoneId: string): HidanKakuzuLayout.ZoneDef?
-	return HidanKakuzuLayout.Zones[zoneId]
+function HidanKakuzuStage.GetActiveZoneDef(stage: Model): HidanKakuzuLayout.ZoneDef return HidanKakuzuLayout.Templates[HidanKakuzuStage.GetActiveTemplateId(stage)] end
+function HidanKakuzuStage.IsActiveEventChamber(stage: Model): boolean return HidanKakuzuStage.GetActiveZoneDef(stage).Category == "Event" end
+function HidanKakuzuStage.GetActiveEventLabel(stage: Model): string?
+	local z = HidanKakuzuStage.GetActiveZoneDef(stage); return if z.Category == "Event" then (z.EventDescription or z.DisplayName) else nil
 end
-
-function HidanKakuzuStage.GetZoneEntryPosition(zoneId: string, origin: Vector3?): Vector3
-	local orig = origin or HidanKakuzuLayout.DEFAULT_ORIGIN
-	local z = HidanKakuzuLayout.Zones[zoneId]
-	local entryF = if z then z.MinF + 18 else 18
-	return HidanKakuzuLayout.ToWorld(orig, 0, HidanKakuzuLayout.GROUND_Y + 3, entryF)
+function HidanKakuzuStage.GetActiveEntryPosition(stage: Model): Vector3
+	local orig = stage:GetPivot().Position; local z = HidanKakuzuStage.GetActiveZoneDef(stage)
+	return HidanKakuzuLayout.ToWorld(orig, 0, HidanKakuzuLayout.GROUND_Y + 3, z.EntryF)
 end
-
-function HidanKakuzuStage.GetZoneExitPosition(zoneId: string, origin: Vector3?): Vector3?
-	local orig = origin or HidanKakuzuLayout.DEFAULT_ORIGIN
-	local z = HidanKakuzuLayout.Zones[zoneId]
-	if not z then
-		return nil
-	end
-	if z.ZoneType == "Boss" then
-		local p = HidanKakuzuLayout.EXIT_PORTAL_LOCAL
-		return HidanKakuzuLayout.ToWorld(orig, p.X, HidanKakuzuLayout.GROUND_Y + 5, p.F)
-	end
-	if not z.ExitWidth then
-		return nil
-	end
-	return HidanKakuzuLayout.ToWorld(orig, 0, HidanKakuzuLayout.GROUND_Y + 4, z.MaxF - 2)
-end
-
-function HidanKakuzuStage.GetZoneBounds(zoneId: string, origin: Vector3?, includeExit: boolean?): Types.ActiveZoneInfo
-	local orig = origin or HidanKakuzuLayout.DEFAULT_ORIGIN
-	local z = HidanKakuzuLayout.Zones[zoneId]
-	assert(z ~= nil, "Zona desconocida en HidanKakuzuLayout: " .. tostring(zoneId))
-	return {
-		Id = z.Id,
-		Name = z.DisplayName,
-		Shape = z.Shape,
-		Center = HidanKakuzuLayout.ToWorld(orig, z.CenterX, HidanKakuzuLayout.GROUND_Y + 3, z.CenterF),
-		Radius = z.Radius,
-		HalfSizeX = (z.MaxX - z.MinX) * 0.5,
-		HalfSizeZ = (z.MaxF - z.MinF) * 0.5,
-		ExitPos = if includeExit then HidanKakuzuStage.GetZoneExitPosition(zoneId, orig) else nil,
-	}
-end
-
-function HidanKakuzuStage.GetZoneEnemySpawns(stage: Model, zoneId: string): { Vector3 }
-	local spawns: { Vector3 } = {}
-	local zoneModel = stage:FindFirstChild(zoneId)
-	local markers = if zoneModel then zoneModel:FindFirstChild("Markers") else nil
-	if markers then
-		for _, child in ipairs(markers:GetChildren()) do
-			if child:IsA("BasePart") and string.sub(child.Name, 1, 11) == "EnemySpawn_" then
-				table.insert(spawns, child.Position + Vector3.new(0, 1, 0))
-			end
+function HidanKakuzuStage.GetActiveZoneBounds(stage: Model, includeExit: boolean?): Types.ActiveZoneInfo
+	local orig = stage:GetPivot().Position; local z = HidanKakuzuStage.GetActiveZoneDef(stage); local exitPos: Vector3? = nil
+	if includeExit then
+		if z.Category == "Boss" then
+			local p = HidanKakuzuLayout.EXIT_PORTAL_LOCAL; exitPos = HidanKakuzuLayout.ToWorld(orig, p.X, HidanKakuzuLayout.GROUND_Y + 5, p.F)
+		elseif #z.DoorBays > 0 then
+			local offers = Core.GetStageDoorOffers(stage); local bay: Core.DoorBayDef? = nil
+			if #offers > 0 then for _, b in ipairs(z.DoorBays) do if b.Index == offers[1].DoorIndex then bay = b; break end end end
+			local chosen = bay or z.DoorBays[2] or z.DoorBays[1]
+			exitPos = (HidanKakuzuLayout.ToCFrame(orig, chosen.X, HidanKakuzuLayout.GROUND_Y + 4, chosen.F, chosen.YawDeg) * CFrame.new(0, 0, 2)).Position
 		end
 	end
-	if #spawns == 0 then
-		table.insert(spawns, HidanKakuzuStage.GetZoneBounds(zoneId).Center)
-	end
+	return { Id = z.Id, Name = z.DisplayName, Shape = z.Shape, Center = HidanKakuzuLayout.ToWorld(orig, z.CenterX, HidanKakuzuLayout.GROUND_Y + 3, z.CenterF), Radius = z.Radius, HalfSizeX = (z.MaxX - z.MinX) * 0.5, HalfSizeZ = (z.MaxF - z.MinF) * 0.5, ExitPos = exitPos }
+end
+function HidanKakuzuStage.GetZoneIdForRound(roundNum: number): string return HidanKakuzuStage.ROUND_ZONES[math.clamp(roundNum, 1, #HidanKakuzuStage.ROUND_ZONES)] end
+function HidanKakuzuStage.GetZoneDef(zoneId: string): HidanKakuzuLayout.ZoneDef? return HidanKakuzuLayout.Templates[zoneId] or HidanKakuzuLayout.Templates[HidanKakuzuLayout.DEFAULT_START_TEMPLATE_ID] end
+function HidanKakuzuStage.GetZoneEntryPosition(zoneId: string, origin: Vector3?): Vector3
+	local orig = origin or HidanKakuzuLayout.DEFAULT_ORIGIN; local z = HidanKakuzuLayout.Templates[zoneId]
+	return HidanKakuzuLayout.ToWorld(orig, 0, HidanKakuzuLayout.GROUND_Y + 3, if z then z.EntryF else 16)
+end
+function HidanKakuzuStage.GetZoneBounds(zoneId: string, origin: Vector3?, includeExit: boolean?): Types.ActiveZoneInfo
+	local orig = origin or HidanKakuzuLayout.DEFAULT_ORIGIN; local z = HidanKakuzuLayout.Templates[zoneId] or HidanKakuzuLayout.Templates[HidanKakuzuLayout.DEFAULT_START_TEMPLATE_ID]
+	local exitPos: Vector3? = nil
+	if includeExit and z.Category == "Boss" then local p = HidanKakuzuLayout.EXIT_PORTAL_LOCAL; exitPos = HidanKakuzuLayout.ToWorld(orig, p.X, HidanKakuzuLayout.GROUND_Y + 5, p.F) end
+	return { Id = z.Id, Name = z.DisplayName, Shape = z.Shape, Center = HidanKakuzuLayout.ToWorld(orig, z.CenterX, HidanKakuzuLayout.GROUND_Y + 3, z.CenterF), Radius = z.Radius, HalfSizeX = (z.MaxX - z.MinX) * 0.5, HalfSizeZ = (z.MaxF - z.MinF) * 0.5, ExitPos = exitPos }
+end
+function HidanKakuzuStage.GetZoneEnemySpawns(stage: Model, _zoneId: string): { Vector3 }
+	local spawns: { Vector3 } = {}; local chamber = stage:FindFirstChild("ActiveChamber"); local markers = if chamber then chamber:FindFirstChild("Markers") else nil
+	if markers then for _, c in ipairs(markers:GetChildren()) do if c:IsA("BasePart") and string.sub(c.Name, 1, 11) == "EnemySpawn_" then table.insert(spawns, c.Position + Vector3.new(0, 1, 0)) end end end
+	if #spawns == 0 then table.insert(spawns, HidanKakuzuStage.GetActiveZoneBounds(stage, false).Center) end
 	return spawns
 end
-
 function HidanKakuzuStage.GetBossSpawn(stage: Model, origin: Vector3?): Vector3
-	local zoneModel = stage:FindFirstChild("HidanKakuzu_Z5")
-	local markers = if zoneModel then zoneModel:FindFirstChild("Markers") else nil
-	local bossMarker = if markers then markers:FindFirstChild("BossSpawn") else nil
-	if bossMarker and bossMarker:IsA("BasePart") then
-		return bossMarker.Position + Vector3.new(0, 1, 0)
-	end
-	local orig = origin or HidanKakuzuLayout.DEFAULT_ORIGIN
-	local b = HidanKakuzuLayout.BOSS_SPAWN_LOCAL
+	local chamber = stage:FindFirstChild("ActiveChamber"); local markers = if chamber then chamber:FindFirstChild("Markers") else nil
+	local bm = if markers then markers:FindFirstChild("BossSpawn") else nil
+	if bm and bm:IsA("BasePart") then return bm.Position + Vector3.new(0, 1, 0) end
+	local orig = origin or HidanKakuzuLayout.DEFAULT_ORIGIN; local b = HidanKakuzuLayout.BOSS_SPAWN_LOCAL
 	return HidanKakuzuLayout.ToWorld(orig, b.X, HidanKakuzuLayout.GROUND_Y + 1, b.F)
 end
-
-function HidanKakuzuStage.GetZoneExitTrigger(stage: Model, zoneId: string): BasePart?
-	local zoneModel = stage:FindFirstChild(zoneId)
-	local bounds = if zoneModel then zoneModel:FindFirstChild("Bounds") else nil
-	local trig = if bounds then bounds:FindFirstChild("GateExitTrigger") else nil
-	if trig and trig:IsA("BasePart") then
-		return trig
-	end
-	return nil
-end
-
+function HidanKakuzuStage.GetZoneExitTrigger(stage: Model, _zoneId: string): BasePart? local h = HidanKakuzuStage.GetDoorTriggers(stage); return if #h > 0 then h[1].Trigger else nil end
+function HidanKakuzuStage.SetZoneGatesLocked(stage: Model, _zoneId: string, _lockEntry: boolean, lockExit: boolean, instant: boolean?) HidanKakuzuStage.SetBranchDoorsLocked(stage, lockExit, instant) end
+function HidanKakuzuStage.IsEventChamber(zoneId: string): boolean local z = HidanKakuzuLayout.Templates[zoneId]; return z ~= nil and z.Category == "Event" end
 function HidanKakuzuStage.GetExitPortal(stage: Model): Model?
-	local zoneModel = stage:FindFirstChild("HidanKakuzu_Z5")
-	local structures = if zoneModel then zoneModel:FindFirstChild("Structures") else nil
-	local portal = if structures then structures:FindFirstChild("PainExitPortal") else nil
-	if portal and portal:IsA("Model") then
-		return portal
-	end
-	return nil
+	local ch = stage:FindFirstChild("ActiveChamber"); local st = if ch then ch:FindFirstChild("Structures") else nil
+	local p = if st then st:FindFirstChild("PainExitPortal") else nil
+	return if p and p:IsA("Model") then p else nil
 end
-
-function HidanKakuzuStage.GetExitPortalTrigger(stage: Model): BasePart?
-	local portal = HidanKakuzuStage.GetExitPortal(stage)
-	local trig = if portal then portal:FindFirstChild("PainPortalTrigger") else nil
-	if trig and trig:IsA("BasePart") then
-		return trig
-	end
-	return nil
-end
-
-local function applySealGateState(gateModel: Model, locked: boolean, instant: boolean?)
-	local alreadyLocked = gateModel:GetAttribute("Locked")
-	gateModel:SetAttribute("Locked", locked)
-
-	local style = (gateModel:GetAttribute("GateStyle") :: string?) or "Combat"
-	local activeColor = if locked then Palette.SealSealed else (if style == "BossHidanKakuzu" then Palette.PortalRainBlue else Palette.SealOpen)
-
-	local barrier = gateModel:FindFirstChild("SealBarrier")
-	if barrier and barrier:IsA("BasePart") then
-		barrier.CanCollide = locked
-		barrier.Transparency = if locked then 0.45 else 1
-	end
-
-	for _, child in ipairs(gateModel:GetChildren()) do
-		if child:IsA("BasePart") and child.Name == "SealLantern" then
-			child.Color = activeColor
-			local light = child:FindFirstChildOfClass("PointLight")
-			if light then
-				light.Color = activeColor
-			end
-		elseif child:IsA("BasePart") and child.Name == "GateCrestOrb" then
-			local gui = child:FindFirstChild("GateSignGui")
-			local statusLbl = if gui then gui:FindFirstChild("Status") else nil
-			if statusLbl and statusLbl:IsA("TextLabel") then
-				statusLbl.Text = if locked then "SELLADA — Derrota a los enemigos" else "ABIERTA — Avanza"
-				statusLbl.TextColor3 = if locked then Color3.fromRGB(255, 146, 118) else Palette.PortalRainBlue
-			end
-		end
-	end
-
-	local token = (gateAnimTokens[gateModel] or 0) + 1
-	gateAnimTokens[gateModel] = token
-
-	for _, leafName in ipairs({ "LeftDoorLeaf", "RightDoorLeaf" }) do
-		local leafModel = gateModel:FindFirstChild(leafName)
-		if leafModel and leafModel:IsA("Model") then
-			local closedCf = leafModel:GetAttribute("ClosedCFrame") :: CFrame?
-			local openCf = leafModel:GetAttribute("OpenCFrame") :: CFrame?
-			local panel = leafModel:FindFirstChild("LeafPanel")
-			if panel and panel:IsA("BasePart") then
-				panel.CanCollide = locked
-			end
-			if closedCf and openCf then
-				local targetCf = if locked then closedCf else openCf
-				if instant or alreadyLocked == locked then
-					leafModel:PivotTo(targetCf)
-				else
-					local startCf = leafModel:GetPivot()
-					local alphaVal = Instance.new("NumberValue")
-					alphaVal.Value = 0
-					local conn = alphaVal:GetPropertyChangedSignal("Value"):Connect(function()
-						if gateAnimTokens[gateModel] ~= token or not leafModel.Parent then
-							return
-						end
-						leafModel:PivotTo(startCf:Lerp(targetCf, alphaVal.Value))
-					end)
-					local tween = TweenService:Create(
-						alphaVal,
-						TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-						{ Value = 1 }
-					)
-					tween.Completed:Once(function()
-						conn:Disconnect()
-						alphaVal:Destroy()
-						if gateAnimTokens[gateModel] == token and leafModel.Parent then
-							leafModel:PivotTo(targetCf)
-						end
-					end)
-					tween:Play()
-				end
-			end
-		end
-	end
-end
-
-function HidanKakuzuStage.SetZoneGatesLocked(stage: Model, zoneId: string, lockEntry: boolean, lockExit: boolean, instant: boolean?)
-	local zoneModel = stage:FindFirstChild(zoneId)
-	if not zoneModel then
-		return
-	end
-
-	local bounds = zoneModel:FindFirstChild("Bounds")
-	if bounds then
-		local entryGate = bounds:FindFirstChild("ZoneGate_Entry")
-		if entryGate and entryGate:IsA("BasePart") then
-			entryGate.CanCollide = lockEntry
-			entryGate.Transparency = if lockEntry then 0.55 else 1
-		end
-		local exitGate = bounds:FindFirstChild("ZoneGate_Exit")
-		if exitGate and exitGate:IsA("BasePart") then
-			exitGate.CanCollide = lockExit
-			exitGate.Transparency = 1
-		end
-	end
-
-	local structures = zoneModel:FindFirstChild("Structures")
-	local sealGate = if structures then structures:FindFirstChild("ExitSealGate") else nil
-	if sealGate and sealGate:IsA("Model") then
-		applySealGateState(sealGate, lockExit, instant)
-	end
-end
-
-function HidanKakuzuStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?)
-	local portal = HidanKakuzuStage.GetExitPortal(stage)
-	if not portal then
-		return
-	end
-	portal:SetAttribute("Active", active)
-
-	local core = portal:FindFirstChild("PortalCore")
-	if core and core:IsA("BasePart") then
-		local targetColor = if active then Palette.PortalDeep else Palette.PortalDormant
-		local targetTransparency = if active then 0.20 else 0.86
-		if instant then
-			core.Color = targetColor
-			core.Transparency = targetTransparency
-		else
-			TweenService:Create(
-				core,
-				TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Color = targetColor, Transparency = targetTransparency }
-			):Play()
-		end
-
-		local light = core:FindFirstChild("PortalLight")
-		if light and light:IsA("PointLight") then
-			light.Enabled = active
-			light.Brightness = if active then 5.2 else 0
-		end
-
-		local particles = core:FindFirstChild("PortalVortexParticles")
-		if particles and particles:IsA("ParticleEmitter") then
-			particles.Rate = if active then 52 else 0
-			if active then
-				particles:Emit(32)
-			end
-		end
-
-		local prompt = core:FindFirstChild("PainPortalPrompt")
-		if prompt and prompt:IsA("ProximityPrompt") then
-			prompt.Enabled = active
-		end
-	end
-
-	local ring = portal:FindFirstChild("PortalEnergyRing")
-	if ring and ring:IsA("BasePart") then
-		local targetT = if active then 0.45 else 1
-		if instant then
-			ring.Transparency = targetT
-		else
-			TweenService:Create(
-				ring,
-				TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Transparency = targetT }
-			):Play()
-		end
-	end
-
-	local trigger = portal:FindFirstChild("PainPortalTrigger")
-	if trigger and trigger:IsA("BasePart") then
-		trigger.CanTouch = active
-	end
-
-	local signAnchor = portal:FindFirstChild("PortalSignAnchor")
-	local gui = if signAnchor then signAnchor:FindFirstChild("PortalSignGui") else nil
-	if gui then
-		local titleLbl = gui:FindFirstChild("Title")
-		local statusLbl = gui:FindFirstChild("Status")
-		if titleLbl and titleLbl:IsA("TextLabel") then
-			titleLbl.TextColor3 = if active then Palette.PortalMist else Color3.fromRGB(214, 222, 220)
-		end
-		if statusLbl and statusLbl:IsA("TextLabel") then
-			statusLbl.Text = if active then "PORTAL ACTIVO — Entra para avanzar" else "SELLADO — Derrota a Hidan y Kakuzu"
-			statusLbl.TextColor3 = if active then Palette.PortalRainBlue else Color3.fromRGB(255, 146, 118)
-		end
-	end
-end
-
+function HidanKakuzuStage.GetExitPortalTrigger(stage: Model): BasePart? local p = HidanKakuzuStage.GetExitPortal(stage); local t = if p then p:FindFirstChild("PainPortalTrigger") else nil; return if t and t:IsA("BasePart") then t else nil end
+function HidanKakuzuStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?) Core.SetExitPortalActive(HidanKakuzuStage.GetExitPortal(stage), active, instant) end
 function HidanKakuzuStage.BindPortalToBoss(stage: Model, bossModel: Model, onEnterPortal: ((player: Player) -> ())?)
-	HidanKakuzuStage.SetExitPortalActive(stage, false, true)
-
-	local hum = bossModel:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum.Died:Once(function()
-			HidanKakuzuStage.SetExitPortalActive(stage, true, false)
-		end)
-	end
-
-	if onEnterPortal then
-		local portal = HidanKakuzuStage.GetExitPortal(stage)
-		local core = if portal then portal:FindFirstChild("PortalCore") else nil
-		local prompt = if core then core:FindFirstChild("PainPortalPrompt") else nil
-		if prompt and prompt:IsA("ProximityPrompt") then
-			prompt.Triggered:Connect(function(player: Player)
-				if portal and portal:GetAttribute("Active") == true then
-					onEnterPortal(player)
-				end
-			end)
-		end
-	end
+	Core.BindPortalToBoss(HidanKakuzuStage.GetExitPortal(stage), bossModel, function(a: boolean, inst: boolean?) HidanKakuzuStage.SetExitPortalActive(stage, a, inst) end, onEnterPortal)
 end
 
 return HidanKakuzuStage

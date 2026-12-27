@@ -3,6 +3,12 @@
 
 local Config = {}
 
+-- [Provisional] Selector rápido para cambiar entre mapas de minijefes/jefes del arco Naruto.
+-- Cambia EnableStageSwitcher a false antes de publicar la versión final.
+Config.Debug = {
+	EnableStageSwitcher = true,
+}
+
 -- Tramo de mazmorra prototipo desactivado: el core loop oficial corre 10 salas (RoguelikeConfig).
 Config.DungeonPrototype = {
 	Enabled = false,

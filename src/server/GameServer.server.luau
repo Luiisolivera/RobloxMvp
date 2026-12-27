@@ -108,6 +108,24 @@ local confirmRiftEntryRemote = Instance.new("RemoteEvent")
 confirmRiftEntryRemote.Name = "ConfirmRiftEntry"
 confirmRiftEntryRemote.Parent = remotes
 
+local debugSwitchArcStageRemote = Instance.new("RemoteEvent")
+debugSwitchArcStageRemote.Name = "DebugSwitchArcStage"
+debugSwitchArcStageRemote.Parent = remotes
+
+local cachedArcStageList: { { Id: string, Order: number, DisplayName: string, BossLabel: string, BossKind: string } } = {}
+for _, stageId in ipairs(NarutoArcRegistry.STAGE_ORDER) do
+	local def = NarutoArcRegistry.GetStage(stageId)
+	if def then
+		table.insert(cachedArcStageList, {
+			Id = def.Id,
+			Order = def.Order,
+			DisplayName = def.DisplayName,
+			BossLabel = def.BossLabel,
+			BossKind = def.BossKind,
+		})
+	end
+end
+
 local stateUpdateRemote = Instance.new("RemoteEvent")
 stateUpdateRemote.Name = "GameStateUpdate"
 stateUpdateRemote.Parent = remotes
@@ -200,7 +218,26 @@ local function countDownedAllies(excludePlayer: Player?): number
 	return count
 end
 
+local narutoArcState = {
+	StageId = NarutoArcRegistry.FIRST_STAGE_ID,
+	StageModels = {} :: { [string]: Model },
+	WiredStages = {} :: { [string]: boolean },
+	BossDefeated = {} :: { [string]: boolean },
+	ChambersCleared = {} :: { [string]: { [number]: boolean } },
+	VisitedTemplates = {} :: { [string]: boolean },
+	CurrentTemplateId = "",
+	CurrentDoorOffers = {} :: { any },
+	DoorTransitionLock = false,
+}
+
 local function getTotalRounds(): number
+	if activeUniverse.Id == "Naruto" then
+		local def = NarutoArcRegistry.GetStage(narutoArcState.StageId)
+		if def and def.TotalRounds then
+			return def.TotalRounds
+		end
+		return activeUniverse.TotalRounds
+	end
 	return activeUniverse.TotalRounds or RoguelikeConfig.TotalRooms
 end
 
@@ -517,6 +554,8 @@ local function pushState(player: Player, extra: { [string]: any }?)
 		BossName = runState.BossName,
 		PowerPicked = runState.PowerPicked,
 		Hero = HeroRuntime.Snapshot(player),
+		ArcStageId = if activeUniverse.Id == "Naruto" then narutoArcState.StageId else "",
+		ArcStages = if Config.Debug.EnableStageSwitcher then cachedArcStageList else nil,
 	}
 	if extra then
 		for k, v in pairs(extra) do
@@ -693,6 +732,8 @@ local function teleportPlayer(player: Player, pos: Vector3)
 	if not char or not root then
 		return
 	end
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
 	local targetXZ = pos + Vector3.new(math.random(-3, 3), 0, math.random(-3, 3))
 	local rayParams = RaycastParams.new()
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -711,21 +752,116 @@ local function teleportPlayer(player: Player, pos: Vector3)
 	char:PivotTo(CFrame.new(targetXZ.X, finalY, targetXZ.Z))
 end
 
-local narutoArcState = {
-	StageId = NarutoArcRegistry.FIRST_STAGE_ID,
-	StageModels = {} :: { [string]: Model },
-	WiredStages = {} :: { [string]: boolean },
-	BossDefeated = {} :: { [string]: boolean },
-	ChambersCleared = {} :: { [string]: { [number]: boolean } },
-}
+local function setLoadingOverlay(players: { Player }, active: boolean, title: string?, subtitle: string?)
+	local payload = {
+		Active = active,
+		Title = title,
+		Subtitle = subtitle,
+	}
+	for _, p in ipairs(players) do
+		if p.Parent then
+			pushState(p, { Loading = payload })
+		end
+	end
+end
+
+local function anchorPlayersAtTarget(players: { Player }, targetPos: Vector3?)
+	for _, p in ipairs(players) do
+		local char = p.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.Anchored = true
+			if targetPos then
+				root.CFrame = CFrame.new(targetPos + Vector3.new(math.random(-4, 4), 3, math.random(-4, 4)))
+			end
+		end
+	end
+end
+
+local function releasePlayersAnchor(players: { Player })
+	for _, p in ipairs(players) do
+		local char = p.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.Anchored = false
+		end
+	end
+end
+
+-- Teletransporte seguro con pantalla de carga: ancla al jugador, pide streaming del Terrain/piezas
+-- con RequestStreamAroundAsync y verifica que haya suelo sólido debajo antes de soltarlo.
+local function safeTeleportPlayers(players: { Player }, targetPos: Vector3, title: string?, subtitle: string?, keepOverlayIfNil: boolean?)
+	if #players == 0 then
+		return
+	end
+	if title then
+		setLoadingOverlay(players, true, title, subtitle)
+	end
+	anchorPlayersAtTarget(players, targetPos)
+
+	local remaining = #players
+	local done = false
+	for _, p in ipairs(players) do
+		task.spawn(function()
+			if p.Parent then
+				pcall(function()
+					p:RequestStreamAroundAsync(targetPos, 10)
+				end)
+			end
+			remaining -= 1
+			if remaining <= 0 then
+				done = true
+			end
+		end)
+	end
+
+	local deadline = os.clock() + 12
+	while not done and os.clock() < deadline do
+		task.wait(0.05)
+	end
+
+	-- Confirmar que el terreno/piso sólido exista en la posición de llegada antes de desanclar
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	local exclude: { Instance } = {}
+	for _, p in ipairs(players) do
+		if p.Character then
+			table.insert(exclude, p.Character)
+		end
+	end
+	rayParams.FilterDescendantsInstances = exclude
+
+	local groundCheckDeadline = os.clock() + 1.5
+	while os.clock() < groundCheckDeadline do
+		local hit = workspace:Raycast(targetPos + Vector3.new(0, 12, 0), Vector3.new(0, -32, 0), rayParams)
+		if hit then
+			break
+		end
+		task.wait(0.08)
+	end
+
+	task.wait(0.2)
+	releasePlayersAnchor(players)
+	if title and not keepOverlayIfNil then
+		setLoadingOverlay(players, false)
+	end
+end
+
+local wiredExitPortals: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local buildingArcStages: { [string]: boolean } = {}
 local narutoNextPortalPart: Part? = nil
 local narutoNextPrompt: ProximityPrompt? = nil
 local lastChamberAdvanceTime = 0
 local lastStagePortalTime = 0
+local debugSwitchLock = false
 
 local handleNextRoundRequest: (player: Player) -> ()
 local handleStageExitPortal: (player: Player, sourceStageId: string) -> ()
+local handleChooseBranchDoor: (player: Player, sourceStageId: string, offer: any) -> ()
 
 local function getActiveArcStageDef(): NarutoArcRegistry.ArcStageDef
 	local def = NarutoArcRegistry.GetStage(narutoArcState.StageId)
@@ -736,12 +872,33 @@ local function getActiveArcStageDef(): NarutoArcRegistry.ArcStageDef
 	return NarutoArcRegistry.Stages[NarutoArcRegistry.FIRST_STAGE_ID]
 end
 
+local function getActiveFinalBossRound(): number
+	if activeUniverse.Id == "Naruto" then
+		local def = getActiveArcStageDef()
+		if def.FinalBossRound then
+			return def.FinalBossRound
+		end
+	end
+	return activeUniverse.FinalBossRound
+end
+
+local function isActiveArcNonLinear(): boolean
+	if activeUniverse.Id ~= "Naruto" then
+		return false
+	end
+	local def = getActiveArcStageDef()
+	return def.IsNonLinear == true
+end
+
 local function arePreChambersCleared(stageId: string): boolean
 	local cleared = narutoArcState.ChambersCleared[stageId]
 	if not cleared then
 		return false
 	end
-	for chamberNum = 1, 4 do
+	local def = NarutoArcRegistry.GetStage(stageId)
+	local bossRound = (def and def.FinalBossRound) or activeUniverse.FinalBossRound
+	local preCount = math.max(1, bossRound - 1)
+	for chamberNum = 1, preCount do
 		if not cleared[chamberNum] then
 			return false
 		end
@@ -753,6 +910,10 @@ local function resetNarutoArcProgress()
 	narutoArcState.StageId = NarutoArcRegistry.FIRST_STAGE_ID
 	narutoArcState.BossDefeated = {}
 	narutoArcState.ChambersCleared = {}
+	narutoArcState.VisitedTemplates = {}
+	narutoArcState.CurrentTemplateId = ""
+	narutoArcState.CurrentDoorOffers = {}
+	narutoArcState.DoorTransitionLock = false
 	for stageId, stageModel in pairs(narutoArcState.StageModels) do
 		if stageModel.Parent then
 			stageModel:SetAttribute("ArcBossDefeated", false)
@@ -762,6 +923,121 @@ local function resetNarutoArcProgress()
 			end
 		end
 	end
+end
+
+-- Conecta el portal 3D de la sala de jefe/minijefe (puede cargarse dinámicamente en Zabuza)
+local function wireStageExitPortal(stageDef: NarutoArcRegistry.ArcStageDef, stageModel: Model)
+	local portal = stageDef.GetExitPortal(stageModel)
+	if not portal or wiredExitPortals[portal] then
+		return
+	end
+	wiredExitPortals[portal] = true
+
+	local portalTrigger = stageDef.GetExitPortalTrigger(stageModel)
+	if portalTrigger then
+		portalTrigger.Touched:Connect(function(hit: BasePart)
+			local char = hit.Parent
+			local player = if char then Players:GetPlayerFromCharacter(char) else nil
+			if player and isInRun(player) then
+				handleStageExitPortal(player, stageDef.Id)
+			end
+		end)
+	end
+
+	local portalPrompt = stageDef.GetExitPortalPrompt(stageModel)
+	if portalPrompt then
+		portalPrompt.Triggered:Connect(function(player: Player)
+			handleStageExitPortal(player, stageDef.Id)
+		end)
+	end
+end
+
+-- Conecta los triggers y ProximityPrompts de las 1, 2 o 3 puertas bifurcadas activas
+local function wireActiveBranchDoors(stageDef: NarutoArcRegistry.ArcStageDef, stageModel: Model)
+	if not stageDef.GetDoorTriggers then
+		return
+	end
+	local handles = stageDef.GetDoorTriggers(stageModel)
+	for _, h in ipairs(handles) do
+		local offer = h.Offer
+		local trig = h.Trigger :: BasePart
+		trig.Touched:Connect(function(hit: BasePart)
+			local char = hit.Parent
+			local player = if char then Players:GetPlayerFromCharacter(char) else nil
+			if player and isInRun(player) then
+				handleChooseBranchDoor(player, stageDef.Id, offer)
+			end
+		end)
+		if h.Prompt then
+			h.Prompt.Triggered:Connect(function(player: Player)
+				handleChooseBranchDoor(player, stageDef.Id, offer)
+			end)
+		end
+	end
+end
+
+-- Construye los candidatos de habilidad a mejorar en los carteles de las puertas
+local SLOT_FALLBACK_LABELS: { [Types.UpgradableSlot]: string } = {
+	Passive = "Pasiva (F)",
+	Skill1 = "Habilidad 1 (Q)",
+	Skill2 = "Habilidad 2 (E)",
+	Ultimate = "Definitiva (R)",
+}
+
+local function buildCandidateSlotsForRun(): { { Slot: Types.UpgradableSlot, Label: string, SubLabel: string, IsMaxed: boolean } }
+	local inRunHeroes: { HeroRuntime.HeroState } = {}
+	local uniqueCharId: string? = nil
+	local sameHero = true
+
+	for _, p in ipairs(Players:GetPlayers()) do
+		local st = playerStates[p]
+		if st and st.InRun then
+			local hs = HeroRuntime.Get(p)
+			if hs then
+				table.insert(inRunHeroes, hs)
+				if uniqueCharId == nil then
+					uniqueCharId = hs.CharacterId
+				elseif uniqueCharId ~= hs.CharacterId then
+					sameHero = false
+				end
+			end
+		end
+	end
+
+	local sharedCharDef = if sameHero and uniqueCharId then Characters[uniqueCharId] else nil
+	local candidates: { { Slot: Types.UpgradableSlot, Label: string, SubLabel: string, IsMaxed: boolean } } = {}
+
+	for _, slot in ipairs(AbilityMath.UPGRADABLE_SLOTS) do
+		local anyCanUpgrade = (#inRunHeroes == 0)
+		for _, hs in ipairs(inRunHeroes) do
+			local ability = AbilityMath.GetAbility(hs.CharDef, slot)
+			local current = hs.Ranks[slot] or 0
+			if current < AbilityMath.GetMaxRank(ability) then
+				anyCanUpgrade = true
+				break
+			end
+		end
+
+		local label = SLOT_FALLBACK_LABELS[slot]
+		if sharedCharDef then
+			local ab = AbilityMath.GetAbility(sharedCharDef, slot)
+			local prefix = if slot == "Passive"
+				then "Pasiva"
+				elseif slot == "Skill1" then "Habilidad 1"
+				elseif slot == "Skill2" then "Habilidad 2"
+				else "Definitiva"
+			label = string.format("%s: %s", prefix, ab.Name)
+		end
+
+		table.insert(candidates, {
+			Slot = slot,
+			Label = label,
+			SubLabel = if anyCanUpgrade then "Al pasar esta puerta: +1 Nivel" else "Al pasar: +1 Punto de Habilidad",
+			IsMaxed = not anyCanUpgrade,
+		})
+	end
+
+	return candidates
 end
 
 local function ensureArcStage(stageId: string): (NarutoArcRegistry.ArcStageDef, Model)
@@ -786,47 +1062,33 @@ local function ensureArcStage(stageId: string): (NarutoArcRegistry.ArcStageDef, 
 	broadcastState({ BannerMessage = string.format("Construyendo %s (%d/%d)...", stageDef.DisplayName, stageDef.Order, NarutoArcRegistry.GetStageCount()) })
 	local built = stageDef.Build()
 
-	-- Conectar avance físico al cruzar la puerta ninja abierta de cada cámara (1..4)
-	for chamberNum, zoneId in ipairs(stageDef.RoundZones) do
-		local exitTrigger = stageDef.GetZoneExitTrigger(built, zoneId)
-		if exitTrigger then
-			exitTrigger.Touched:Connect(function(hit: BasePart)
-				if activeUniverse.Id ~= "Naruto" or not runState.Active then
-					return
-				end
-				if narutoArcState.StageId ~= stageId or runState.Round ~= chamberNum then
-					return
-				end
-				if runState.Phase ~= "Shop" and runState.Phase ~= "Event" then
-					return
-				end
-				local char = hit.Parent
-				local player = if char then Players:GetPlayerFromCharacter(char) else nil
-				if player and isInRun(player) then
-					handleNextRoundRequest(player)
-				end
-			end)
+	-- Conectar avance físico al cruzar la puerta ninja abierta de cada cámara lineal (1..4)
+	if not stageDef.IsNonLinear then
+		for chamberNum, zoneId in ipairs(stageDef.RoundZones) do
+			local exitTrigger = stageDef.GetZoneExitTrigger(built, zoneId)
+			if exitTrigger then
+				exitTrigger.Touched:Connect(function(hit: BasePart)
+					if activeUniverse.Id ~= "Naruto" or not runState.Active then
+						return
+					end
+					if narutoArcState.StageId ~= stageId or runState.Round ~= chamberNum then
+						return
+					end
+					if runState.Phase ~= "Shop" and runState.Phase ~= "Event" then
+						return
+					end
+					local char = hit.Parent
+					local player = if char then Players:GetPlayerFromCharacter(char) else nil
+					if player and isInRun(player) then
+						handleNextRoundRequest(player)
+					end
+				end)
+			end
 		end
 	end
 
-	-- Conectar el portal 3D de salida de Cámara 5 hacia el siguiente mapa del arco
-	local portalTrigger = stageDef.GetExitPortalTrigger(built)
-	if portalTrigger then
-		portalTrigger.Touched:Connect(function(hit: BasePart)
-			local char = hit.Parent
-			local player = if char then Players:GetPlayerFromCharacter(char) else nil
-			if player and isInRun(player) then
-				handleStageExitPortal(player, stageId)
-			end
-		end)
-	end
-
-	local portalPrompt = stageDef.GetExitPortalPrompt(built)
-	if portalPrompt then
-		portalPrompt.Triggered:Connect(function(player: Player)
-			handleStageExitPortal(player, stageId)
-		end)
-	end
+	-- Conectar el portal 3D de salida de la sala del jefe/minijefe hacia el siguiente mapa del arco
+	wireStageExitPortal(stageDef, built)
 
 	-- Portal auxiliar flotante para cámaras 1..4 (nunca se muestra en cámara 5)
 	if not narutoNextPortalPart or not narutoNextPortalPart.Parent then
@@ -894,8 +1156,8 @@ local function setNextPortalEnabled(enabled: boolean)
 		end
 		mapRefs.NextRoundPrompt.Enabled = false
 
-		-- Cámara 5 usa exclusivamente el portal 3D Hunyuan de cada escenario.
-		local allowChamberPortal = enabled and runState.Round < activeUniverse.FinalBossRound
+		-- En mapas NO LINEALES (Zabuza) y en la sala de jefe, se usan exclusivamente las puertas/portal 3D.
+		local allowChamberPortal = enabled and not isActiveArcNonLinear() and runState.Round < getActiveFinalBossRound()
 		if narutoNextPortalPart and narutoNextPrompt then
 			local exitPos = if runState.ActiveZone then runState.ActiveZone.ExitPos else nil
 			if allowChamberPortal and exitPos then
@@ -922,7 +1184,10 @@ end
 
 local function getActiveZoneEntryPos(roundNum: number): Vector3
 	if activeUniverse.Id == "Naruto" then
-		local stageDef = getActiveArcStageDef()
+		local stageDef, stageModel = ensureActiveArcStage()
+		if stageDef.IsNonLinear and stageDef.GetActiveEntryPosition then
+			return stageDef.GetActiveEntryPosition(stageModel)
+		end
 		local zoneId = stageDef.GetZoneIdForRound(roundNum)
 		return stageDef.GetZoneEntryPosition(zoneId)
 	end
@@ -932,13 +1197,88 @@ end
 local function activateZoneForRound(roundNum: number, teleportAllInRun: boolean)
 	if activeUniverse.Id == "Naruto" then
 		local stageDef, stageModel = ensureActiveArcStage()
+		local bossRound = getActiveFinalBossRound()
+		local isBossRoom = roundNum >= bossRound
+
+		-- Flujo NO LINEAL (Zabuza): 7 antesalas con 1..3 puertas aleatorias + Cámara 8 (Zabuza)
+		if stageDef.IsNonLinear and stageDef.LoadChamber and stageDef.GetActiveZoneBounds and stageDef.GetActiveTemplateId then
+			if roundNum == 1 and narutoArcState.CurrentTemplateId == "" then
+				local initId = if stageDef.PickInitialTemplateId then stageDef.PickInitialTemplateId() else "Combat_MuelleBastion"
+				stageDef.LoadChamber(stageModel, initId, 1)
+				narutoArcState.CurrentTemplateId = initId
+				narutoArcState.VisitedTemplates[initId] = true
+			elseif isBossRoom then
+				wireStageExitPortal(stageDef, stageModel)
+			end
+
+			local templateId = stageDef.GetActiveTemplateId(stageModel)
+			local isEventRoom = if stageDef.IsActiveEventChamber then stageDef.IsActiveEventChamber(stageModel) else false
+			local zoneInfo = stageDef.GetActiveZoneBounds(stageModel, isEventRoom)
+			CombatUtil.SetArenaBounds({
+				Shape = zoneInfo.Shape,
+				Center = zoneInfo.Center,
+				Radius = zoneInfo.Radius,
+				HalfSizeX = zoneInfo.HalfSizeX,
+				HalfSizeZ = zoneInfo.HalfSizeZ,
+			})
+			stageDef.ApplyZoneLighting(templateId)
+
+			if not isBossRoom and stageDef.PickBranchOffers and stageDef.SetupBranchDoors then
+				local isBeforeBoss = (roundNum >= bossRound - 1)
+				local offers = stageDef.PickBranchOffers(
+					roundNum,
+					narutoArcState.VisitedTemplates,
+					buildCandidateSlotsForRun(),
+					isBeforeBoss
+				)
+				narutoArcState.CurrentDoorOffers = offers
+				-- En combate las puertas aparecen ya con carteles pero SELLADAS hasta despejar; en evento vacío nacen ABIERTAS.
+				stageDef.SetupBranchDoors(stageModel, offers, not isEventRoom, true)
+				wireActiveBranchDoors(stageDef, stageModel)
+			else
+				narutoArcState.CurrentDoorOffers = {}
+				local portalUnlocked = isBossRoom
+					and narutoArcState.BossDefeated[stageDef.Id] == true
+					and arePreChambersCleared(stageDef.Id)
+				stageDef.SetExitPortalActive(stageModel, portalUnlocked, true)
+				wireStageExitPortal(stageDef, stageModel)
+			end
+
+			local stagePrefix = string.format("[%d/%d] %s — ", stageDef.Order, NarutoArcRegistry.GetStageCount(), stageDef.DisplayName)
+			local stepText = if isBossRoom
+				then zoneInfo.Name
+				else string.format("Antesala %d/%d · %s", roundNum, bossRound - 1, zoneInfo.Name)
+			runState.ZoneId = templateId
+			runState.ZoneName = stagePrefix .. stepText
+			runState.ActiveZone = {
+				Id = zoneInfo.Id,
+				Name = runState.ZoneName,
+				Shape = zoneInfo.Shape,
+				Center = zoneInfo.Center,
+				Radius = zoneInfo.Radius,
+				HalfSizeX = zoneInfo.HalfSizeX,
+				HalfSizeZ = zoneInfo.HalfSizeZ,
+				ExitPos = zoneInfo.ExitPos,
+			}
+
+			if teleportAllInRun then
+				local entryPos = getActiveZoneEntryPos(roundNum)
+				for _, p in ipairs(Players:GetPlayers()) do
+					local pst = playerStates[p]
+					if pst and pst.InRun then
+						teleportPlayer(p, entryPos)
+					end
+				end
+			end
+			return
+		end
+
 		if roundNum > 1 then
 			local prevZoneId = stageDef.GetZoneIdForRound(roundNum - 1)
 			stageDef.SetZoneGatesLocked(stageModel, prevZoneId, false, false)
 		end
 
 		local zoneId = stageDef.GetZoneIdForRound(roundNum)
-		local isBossRoom = roundNum >= activeUniverse.FinalBossRound
 		local zoneInfo = stageDef.GetZoneBounds(zoneId, false)
 		CombatUtil.SetArenaBounds({
 			Shape = zoneInfo.Shape,
@@ -999,14 +1339,65 @@ local function getRandomArenaSpawnPos(): Vector3
 	return Config.Game.ArenaCenter + Vector3.new(math.cos(angle) * dist, 0, math.sin(angle) * dist)
 end
 
+local MIN_ENEMY_SAFE_SPAWN_DIST = 30
+
+local function isFarEnoughFromPlayersAndEntry(pos: Vector3, entryPos: Vector3, minDist: number): boolean
+	local dEntry = Vector3.new(pos.X - entryPos.X, 0, pos.Z - entryPos.Z).Magnitude
+	if dEntry < minDist then
+		return false
+	end
+	for _, p in ipairs(Players:GetPlayers()) do
+		local st = playerStates[p]
+		local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if st and st.InRun and root then
+			local dPlayer = Vector3.new(pos.X - root.Position.X, 0, pos.Z - root.Position.Z).Magnitude
+			if dPlayer < minDist then
+				return false
+			end
+		end
+	end
+	return true
+end
+
 local function getEnemySpawnPosForRound(roundNum: number): Vector3
+	local entryPos = getActiveZoneEntryPos(roundNum)
 	if activeUniverse.Id == "Naruto" then
 		local stageDef, stageModel = ensureActiveArcStage()
 		local zoneId = stageDef.GetZoneIdForRound(roundNum)
 		local spawns = stageDef.GetZoneEnemySpawns(stageModel, zoneId)
-		local chosen = spawns[math.random(1, #spawns)]
+		local safeSpawns: { Vector3 } = {}
+		local farthestSpawn: Vector3? = nil
+		local farthestDist = -1
+
+		for _, s in ipairs(spawns) do
+			local d = Vector3.new(s.X - entryPos.X, 0, s.Z - entryPos.Z).Magnitude
+			if d > farthestDist then
+				farthestDist = d
+				farthestSpawn = s
+			end
+			if isFarEnoughFromPlayersAndEntry(s, entryPos, MIN_ENEMY_SAFE_SPAWN_DIST) then
+				table.insert(safeSpawns, s)
+			end
+		end
+
+		local pool = if #safeSpawns > 0 then safeSpawns else spawns
+		local chosen = if #safeSpawns > 0 then pool[math.random(1, #pool)] else (farthestSpawn or pool[1])
 		local jitter = Vector3.new(math.random(-3, 3), 0, math.random(-3, 3))
-		return CombatUtil.ClampToArena(chosen + jitter, 5)
+		local clamped = CombatUtil.ClampToArena(chosen + jitter, 5)
+		-- Si la sala es pequeña y sigue demasiado cerca, empujar el spawn lejos de la entrada
+		local flat = Vector3.new(clamped.X - entryPos.X, 0, clamped.Z - entryPos.Z)
+		if flat.Magnitude < MIN_ENEMY_SAFE_SPAWN_DIST and flat.Magnitude > 0.01 then
+			local pushed = entryPos + flat.Unit * MIN_ENEMY_SAFE_SPAWN_DIST
+			clamped = CombatUtil.ClampToArena(Vector3.new(pushed.X, clamped.Y, pushed.Z), 5)
+		end
+		return clamped
+	end
+
+	for _ = 1, 14 do
+		local candidate = getRandomArenaSpawnPos()
+		if isFarEnoughFromPlayersAndEntry(candidate, entryPos, MIN_ENEMY_SAFE_SPAWN_DIST) then
+			return candidate
+		end
 	end
 	return getRandomArenaSpawnPos()
 end
@@ -1312,9 +1703,16 @@ local function computeAndGrantRoomMastery(roundNum: number, wasBoss: boolean): M
 	local baseFragBonus = RoguelikeConfig.Mastery.FragmentBonusByRank[rank] or 0
 	local fragReward = math.floor((baseFragBonus + missionFragments) * diff.FragmentRewardMult + 0.5)
 
+	local isNonLinear = isActiveArcNonLinear()
+	local bossRound = getActiveFinalBossRound()
+
 	local roomScale = 1 + (roundNum - 1) * Config.Hero.XpRoomScale
 	local clearXp = math.floor(Config.Hero.XpPerRoomClear * roomScale)
-	local minLevel = Config.Hero.MinLevelAfterRoom[roundNum]
+	local minLevel = if isNonLinear
+		then math.clamp(math.floor(1 + roundNum * 1.15), 1, Config.Hero.MaxLevel)
+		elseif activeUniverse.Id == "Naruto"
+		then math.clamp(math.floor(1 + roundNum * 1.1), 1, Config.Hero.MaxLevel)
+		else Config.Hero.MinLevelAfterRoom[roundNum]
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		local st = getOrCreateState(player)
@@ -1370,18 +1768,39 @@ local function completeCombatOrBossRoom(roundNum: number, wasBoss: boolean)
 	runState.Phase = "RoomCleared"
 	runState.IsFinalBoss = false
 
+	local isNonLinear = isActiveArcNonLinear()
 	if activeUniverse.Id == "Naruto" then
 		local stageDef, stageModel = ensureActiveArcStage()
-		local zoneId = stageDef.GetZoneIdForRound(roundNum)
-		stageDef.SetZoneGatesLocked(stageModel, zoneId, roundNum > 1, false)
-		runState.ActiveZone = stageDef.GetZoneBounds(zoneId, true)
-		if roundNum < activeUniverse.FinalBossRound then
-			local cleared = narutoArcState.ChambersCleared[stageDef.Id]
-			if not cleared then
-				cleared = {}
-				narutoArcState.ChambersCleared[stageDef.Id] = cleared
-			end
+		local cleared = narutoArcState.ChambersCleared[stageDef.Id]
+		if not cleared then
+			cleared = {}
+			narutoArcState.ChambersCleared[stageDef.Id] = cleared
+		end
+		if isNonLinear then
 			cleared[roundNum] = true
+			if stageDef.SetBranchDoorsLocked then
+				stageDef.SetBranchDoorsLocked(stageModel, false, false)
+			end
+			if stageDef.GetActiveZoneBounds then
+				local updatedBounds = stageDef.GetActiveZoneBounds(stageModel, true)
+				runState.ActiveZone = {
+					Id = updatedBounds.Id,
+					Name = runState.ZoneName,
+					Shape = updatedBounds.Shape,
+					Center = updatedBounds.Center,
+					Radius = updatedBounds.Radius,
+					HalfSizeX = updatedBounds.HalfSizeX,
+					HalfSizeZ = updatedBounds.HalfSizeZ,
+					ExitPos = updatedBounds.ExitPos,
+				}
+			end
+		else
+			local zoneId = stageDef.GetZoneIdForRound(roundNum)
+			stageDef.SetZoneGatesLocked(stageModel, zoneId, roundNum > 1, false)
+			runState.ActiveZone = stageDef.GetZoneBounds(zoneId, true)
+			if roundNum < activeUniverse.FinalBossRound then
+				cleared[roundNum] = true
+			end
 		end
 	end
 
@@ -1394,22 +1813,25 @@ local function completeCombatOrBossRoom(roundNum: number, wasBoss: boolean)
 			end
 		end
 	end
-	setNextPortalEnabled(true)
+	setNextPortalEnabled(not isNonLinear)
 
 	local nextRoomDef = RoguelikeConfig.GetRoom(roundNum + 1)
 	local nextHint = if nextRoomDef then nextRoomDef.Name else string.format("Sala %d", roundNum + 1)
 	local missionSuffix = if runState.ActiveMission and runState.ActiveMission.Completed
 		then " · ¡Misión cumplida!"
 		else ""
+	local actionHint = if isNonLinear
+		then "Elige una puerta abierta para mejorar tu habilidad"
+		else ("Cruza el portal → " .. nextHint)
 	broadcastState({
 		BannerMessage = string.format(
-			"¡SALA %d SUPERADA! Rango %s (+%d Oro, +%d Frag.)%s · Cruza el portal → %s",
+			"¡SALA %d SUPERADA! Rango %s (+%d Oro, +%d Frag.)%s · %s",
 			roundNum,
 			mastery.Rank,
 			mastery.GoldBonus,
 			mastery.FragmentBonus,
 			missionSuffix,
-			nextHint
+			actionHint
 		),
 	})
 end
@@ -2320,9 +2742,33 @@ confirmRiftEntryRemote.OnServerEvent:Connect(function(
 
 	if activeUniverse.Id == "Naruto" then
 		resetNarutoArcProgress()
-		local firstDef, firstStage = ensureActiveArcStage()
-		firstDef.ApplyLighting()
-		firstDef.SetExitPortalActive(firstStage, false, true)
+		local firstDef = getActiveArcStageDef()
+		setLoadingOverlay({ player }, true, firstDef.DisplayName, "Invocando escenario y cargando terreno...")
+		anchorPlayersAtTarget({ player }, nil)
+
+		local builtDef, firstStage = ensureActiveArcStage()
+		if builtDef.IsNonLinear and builtDef.LoadChamber and builtDef.PickInitialTemplateId then
+			local initId = builtDef.PickInitialTemplateId()
+			builtDef.LoadChamber(firstStage, initId, 1)
+			narutoArcState.CurrentTemplateId = initId
+			narutoArcState.VisitedTemplates[initId] = true
+		end
+		builtDef.ApplyLighting()
+		builtDef.SetExitPortalActive(firstStage, false, true)
+
+		local targetRound = if runState.Active then runState.Round else 1
+		local entryPos = getActiveZoneEntryPos(targetRound)
+		safeTeleportPlayers({ player }, entryPos, builtDef.DisplayName, "Alineando sellos, iluminación y terreno...", true)
+
+		if not runState.Active then
+			startRound(1)
+		else
+			pushState(player)
+		end
+		-- Mantener pantalla de carga un momento mientras replican iluminación, cielo y assets de la ronda 1
+		task.wait(1.2)
+		setLoadingOverlay({ player }, false)
+		return
 	end
 	mapRefs.RiftPrompt.ObjectText = "En curso: " .. activeUniverse.DisplayName
 
@@ -2351,8 +2797,238 @@ confirmRiftEntryRemote.OnServerEvent:Connect(function(
 	end
 end)
 
--- Cruzar el portal 3D de la Cámara 5 hacia el siguiente escenario del arco Naruto.
--- Solo permite avanzar si las 4 cámaras previas están despejadas Y el jefe/minijefe fue derrotado.
+-- Cruzar una de las 1, 2 o 3 puertas bifurcadas en Zabuza: mejora +1 nivel la habilidad del cartel
+-- y carga dinámicamente el escenario asignado a esa puerta.
+handleChooseBranchDoor = function(player: Player, sourceStageId: string, offer: any)
+	if activeUniverse.Id ~= "Naruto" or not runState.Active then
+		return
+	end
+	local st = getOrCreateState(player)
+	if not st.InRun or narutoArcState.StageId ~= sourceStageId then
+		return
+	end
+	if narutoArcState.DoorTransitionLock then
+		return
+	end
+	if runState.Phase ~= "Event" and runState.Phase ~= "Shop" then
+		return
+	end
+	local stageDef = NarutoArcRegistry.GetStage(sourceStageId)
+	local stageModel = narutoArcState.StageModels[sourceStageId]
+	if not stageDef or not stageModel or not stageDef.LoadChamber then
+		return
+	end
+	local bossRound = getActiveFinalBossRound()
+	if runState.Round >= bossRound then
+		return
+	end
+
+	narutoArcState.DoorTransitionLock = true
+
+	-- Aplicar mejora de +1 nivel a la habilidad anunciada en el cartel a todos los jugadores en run
+	local slot = offer.Slot :: Types.UpgradableSlot
+	local upgradeMessages: { [Player]: string } = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		local pst = playerStates[p]
+		if pst and pst.InRun then
+			local ok, newRank = HeroRuntime.GrantAbilityLevelBonus(p, slot)
+			if ok then
+				upgradeMessages[p] = string.format("⬆ %s subió a Nivel %d → %s", offer.Title, newRank, offer.TargetDisplayName)
+			else
+				HeroRuntime.GrantSkillPoint(p, 1)
+				upgradeMessages[p] = string.format("%s ya estaba al máximo: +1 Punto de Habilidad → %s", offer.Title, offer.TargetDisplayName)
+			end
+		end
+	end
+
+	local nextRound = runState.Round + 1
+	local targetTemplateId = offer.TargetTemplateId :: string
+	local okLoad, loadErr = pcall(function()
+		stageDef.LoadChamber(stageModel, targetTemplateId, nextRound)
+	end)
+	if not okLoad then
+		warn("[GameServer] Error cargando cámara " .. tostring(targetTemplateId) .. ": " .. tostring(loadErr))
+		narutoArcState.DoorTransitionLock = false
+		pushState(player, { BannerMessage = "Error al cargar la siguiente sala. Intenta otra puerta." })
+		return
+	end
+	narutoArcState.CurrentTemplateId = targetTemplateId
+	narutoArcState.VisitedTemplates[targetTemplateId] = true
+	if offer.TargetCategory == "Boss" then
+		wireStageExitPortal(stageDef, stageModel)
+	end
+
+	-- Mover a todo el grupo a la entrada del nuevo escenario antes de iniciar la ronda
+	local nextEntry = if stageDef.GetActiveEntryPosition then stageDef.GetActiveEntryPosition(stageModel) else getActiveZoneEntryPos(nextRound)
+	for _, p in ipairs(Players:GetPlayers()) do
+		local pst = playerStates[p]
+		if pst and pst.InRun then
+			teleportPlayer(p, nextEntry)
+		end
+	end
+
+	startRound(nextRound)
+	for p, msg in pairs(upgradeMessages) do
+		if p.Parent then
+			pushState(p, { BannerMessage = msg })
+		end
+	end
+
+	task.delay(0.55, function()
+		narutoArcState.DoorTransitionLock = false
+	end)
+end
+
+-- [Provisional] Cambio rápido entre mapas de minijefes/jefes del arco Naruto.
+-- Se desactiva con Config.Debug.EnableStageSwitcher = false antes de publicar.
+debugSwitchArcStageRemote.OnServerEvent:Connect(function(player: Player, rawStageId: unknown, rawGoToBoss: unknown)
+	if not Config.Debug.EnableStageSwitcher then
+		return
+	end
+	if typeof(rawStageId) ~= "string" then
+		return
+	end
+	local targetStageId = rawStageId :: string
+	local targetDef = NarutoArcRegistry.GetStage(targetStageId)
+	if not targetDef then
+		return
+	end
+	if debugSwitchLock or narutoArcState.DoorTransitionLock then
+		return
+	end
+	local goToBoss = (rawGoToBoss == true)
+
+	debugSwitchLock = true
+	narutoArcState.DoorTransitionLock = true
+
+	local partyPlayers: { Player } = {}
+	local seenPlayers: { [Player]: boolean } = {}
+	local callerState = getOrCreateState(player)
+	if not callerState.InRun then
+		callerState.InRun = true
+		player:SetAttribute("InDungeon", true)
+		if not Characters[callerState.CharacterId] or not Characters[callerState.CharacterId].KitModule then
+			callerState.CharacterId = Config.Hero.DefaultCharacterId
+		end
+		callerState.RunGold = 0
+		callerState.DamageMult = 1.0
+		callerState.CooldownMult = 1.0
+		callerState.MaxHPBonus = 0
+		callerState.WalkSpeedBonus = 0
+		callerState.EquippedItems = {}
+		HeroRuntime.Start(player, callerState.CharacterId)
+		applyPlayerCharacterStats(player, true)
+	end
+	for _, p in ipairs(Players:GetPlayers()) do
+		local pst = playerStates[p]
+		if pst and pst.InRun and not seenPlayers[p] then
+			seenPlayers[p] = true
+			table.insert(partyPlayers, p)
+		end
+	end
+
+	local prevStageId = narutoArcState.StageId
+	local prevDef = NarutoArcRegistry.GetStage(prevStageId)
+	local bossRound = targetDef.FinalBossRound or Universes.Naruto.FinalBossRound
+	local targetRound = if goToBoss then bossRound else 1
+	local modeLabel = if goToBoss then targetDef.BossArenaLabel else "Cámara 1"
+
+	setLoadingOverlay(partyPlayers, true, targetDef.DisplayName, string.format("[Temp] Cargando %s...", modeLabel))
+	anchorPlayersAtTarget(partyPlayers, nil)
+
+	local okSwitch, switchErr = pcall(function()
+		EnemyService.ClearAll()
+		selectedUniverseId = "Naruto"
+		activeUniverse = Universes.Naruto
+		runState.UniverseId = "Naruto"
+		mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
+
+		local builtDef, targetStageModel = ensureArcStage(targetStageId)
+		narutoArcState.StageId = targetStageId
+		narutoArcState.VisitedTemplates = {}
+		narutoArcState.CurrentTemplateId = ""
+		narutoArcState.CurrentDoorOffers = {}
+		narutoArcState.BossDefeated[targetStageId] = false
+		targetStageModel:SetAttribute("ArcBossDefeated", false)
+
+		if goToBoss then
+			local cleared: { [number]: boolean } = {}
+			for i = 1, math.max(1, bossRound - 1) do
+				cleared[i] = true
+			end
+			narutoArcState.ChambersCleared[targetStageId] = cleared
+		else
+			narutoArcState.ChambersCleared[targetStageId] = {}
+		end
+
+		if builtDef.IsNonLinear and builtDef.LoadChamber then
+			local prevTemplateId = narutoArcState.CurrentTemplateId
+			local templateId = if goToBoss and builtDef.BossTemplateId
+				then builtDef.BossTemplateId
+				elseif builtDef.PickInitialTemplateId then builtDef.PickInitialTemplateId()
+				else ""
+			if not goToBoss and builtDef.PickInitialTemplateId and templateId == prevTemplateId then
+				for _ = 1, 4 do
+					local candidate = builtDef.PickInitialTemplateId()
+					if candidate ~= prevTemplateId then
+						templateId = candidate
+						break
+					end
+				end
+			end
+			if templateId ~= "" then
+				builtDef.LoadChamber(targetStageModel, templateId, targetRound)
+				narutoArcState.CurrentTemplateId = templateId
+				narutoArcState.VisitedTemplates[templateId] = true
+			end
+			if goToBoss then
+				wireStageExitPortal(builtDef, targetStageModel)
+			end
+		end
+
+		builtDef.ApplyLighting()
+		builtDef.SetExitPortalActive(targetStageModel, false, true)
+		runState.TotalRounds = getTotalRounds()
+
+		local entryPos = if builtDef.IsNonLinear and builtDef.GetActiveEntryPosition
+			then builtDef.GetActiveEntryPosition(targetStageModel)
+			else builtDef.GetZoneEntryPosition(builtDef.GetZoneIdForRound(targetRound))
+		safeTeleportPlayers(partyPlayers, entryPos, builtDef.DisplayName, "Alineando terreno e iluminación...", true)
+
+		if prevStageId ~= targetStageId then
+			local prevStageModel = narutoArcState.StageModels[prevStageId]
+			narutoArcState.StageModels[prevStageId] = nil
+			narutoArcState.WiredStages[prevStageId] = nil
+			if prevStageModel then
+				if prevStageModel.Parent then
+					prevStageModel:Destroy()
+				end
+				if prevDef and prevDef.Clear then
+					task.spawn(prevDef.Clear)
+				end
+			end
+		end
+
+		startRound(targetRound)
+		broadcastState({
+			BannerMessage = string.format("[Temp] Mapa cambiado a %s (%s)", builtDef.DisplayName, modeLabel),
+		})
+	end)
+
+	if not okSwitch then
+		warn("[GameServer] Error en cambio provisional de mapa: " .. tostring(switchErr))
+		releasePlayersAnchor(partyPlayers)
+		pushState(player, { BannerMessage = "Error al cambiar de mapa. Revisa Output." })
+	end
+
+	task.wait(0.8)
+	setLoadingOverlay(partyPlayers, false)
+	debugSwitchLock = false
+	narutoArcState.DoorTransitionLock = false
+end)
+
+-- Cruzar el portal 3D de la sala del jefe/minijefe hacia el siguiente escenario del arco Naruto.
+-- Solo permite avanzar si todas las antesalas previas están despejadas Y el jefe/minijefe fue derrotado.
 handleStageExitPortal = function(player: Player, sourceStageId: string)
 	if activeUniverse.Id ~= "Naruto" or not runState.Active then
 		return
@@ -2361,7 +3037,8 @@ handleStageExitPortal = function(player: Player, sourceStageId: string)
 	if not st.InRun then
 		return
 	end
-	if narutoArcState.StageId ~= sourceStageId or runState.Round < activeUniverse.FinalBossRound then
+	local bossRound = getActiveFinalBossRound()
+	if narutoArcState.StageId ~= sourceStageId or runState.Round < bossRound then
 		return
 	end
 	if os.clock() - lastStagePortalTime < 0.75 then
@@ -2372,7 +3049,7 @@ handleStageExitPortal = function(player: Player, sourceStageId: string)
 		return
 	end
 	if not arePreChambersCleared(sourceStageId) then
-		pushState(player, { BannerMessage = "Debes despejar las 4 cámaras previas antes de cruzar este portal." })
+		pushState(player, { BannerMessage = string.format("Debes despejar las %d antesalas previas antes de cruzar este portal.", bossRound - 1) })
 		return
 	end
 	if not narutoArcState.BossDefeated[sourceStageId] then
@@ -2387,20 +3064,53 @@ handleStageExitPortal = function(player: Player, sourceStageId: string)
 		return
 	end
 
+	local partyPlayers: { Player } = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		local pst = playerStates[p]
+		if pst and pst.InRun then
+			table.insert(partyPlayers, p)
+		end
+	end
+
+	local nextDefPreview = NarutoArcRegistry.GetStage(nextStageId)
+	local loadingTitle = if nextDefPreview then nextDefPreview.DisplayName else "Siguiente escenario"
+	setLoadingOverlay(partyPlayers, true, loadingTitle, "Cruzando portal dimensional y preparando terreno...")
+	anchorPlayersAtTarget(partyPlayers, nil)
+
 	local nextDef, nextStageModel = ensureArcStage(nextStageId)
 	narutoArcState.StageId = nextStageId
+	narutoArcState.VisitedTemplates = {}
+	narutoArcState.CurrentDoorOffers = {}
+	if nextDef.IsNonLinear and nextDef.GetActiveTemplateId then
+		local curId = nextDef.GetActiveTemplateId(nextStageModel)
+		narutoArcState.CurrentTemplateId = curId
+		narutoArcState.VisitedTemplates[curId] = true
+	else
+		narutoArcState.CurrentTemplateId = ""
+	end
 	nextDef.ApplyLighting()
 	nextDef.SetExitPortalActive(nextStageModel, false, true)
 	broadcastState({ BannerMessage = string.format("Avanzando a [%d/%d] %s...", nextDef.Order, NarutoArcRegistry.GetStageCount(), nextDef.DisplayName) })
 
-	local nextEntry = nextDef.GetZoneEntryPosition(nextDef.GetZoneIdForRound(1))
-	for _, p in ipairs(Players:GetPlayers()) do
-		local pst = playerStates[p]
-		if pst and pst.InRun then
-			teleportPlayer(p, nextEntry)
-		end
+	local nextEntry = if nextDef.IsNonLinear and nextDef.GetActiveEntryPosition
+		then nextDef.GetActiveEntryPosition(nextStageModel)
+		else nextDef.GetZoneEntryPosition(nextDef.GetZoneIdForRound(1))
+	safeTeleportPlayers(partyPlayers, nextEntry, nextDef.DisplayName, "Esperando terreno, iluminación y colisiones...", true)
+
+	-- Destruir el escenario anterior y limpiar su Terrain en segundo plano (docs/OPTIMIZACION_MAPAS.md)
+	local prevStageModel = narutoArcState.StageModels[sourceStageId]
+	narutoArcState.StageModels[sourceStageId] = nil
+	narutoArcState.WiredStages[sourceStageId] = nil
+	if prevStageModel and prevStageModel.Parent then
+		prevStageModel:Destroy()
 	end
+	if stageDef.Clear then
+		task.spawn(stageDef.Clear)
+	end
+
 	startRound(1)
+	task.wait(1.2)
+	setLoadingOverlay(partyPlayers, false)
 end
 
 local bossPortalBusy = false
@@ -2587,10 +3297,18 @@ mapRefs.ZabuzaPrompt.Triggered:Connect(function(player: Player)
 	end
 end)
 
--- Pasar a la siguiente sala (desde portal o botón en tienda)
+-- Pasar a la siguiente sala (desde portal o botón; en modo no lineal dirige a elegir una puerta física)
 handleNextRoundRequest = function(player: Player)
 	local st = getOrCreateState(player)
 	if not st.InRun or (runState.Phase ~= "Shop" and runState.Phase ~= "RoomCleared") then
+		return
+	end
+	if isActiveArcNonLinear() then
+		if #narutoArcState.CurrentDoorOffers == 1 then
+			handleChooseBranchDoor(player, narutoArcState.StageId, narutoArcState.CurrentDoorOffers[1])
+		else
+			pushState(player, { BannerMessage = "Elige una de las puertas abiertas en el escenario para mejorar tu habilidad y avanzar." })
+		end
 		return
 	end
 	local nextRoom = runState.Round + 1
@@ -3156,6 +3874,7 @@ local function onCharacterAdded(player: Player, char: Model)
 	elseif VaelConfig.Debug.AutoStartBossFightOnPlay and not st.InRun then
 		selectedUniverseId = "Naruto"
 		activeUniverse = Universes.Naruto
+		narutoArcState.StageId = NarutoArcRegistry.PAIN_STAGE_ID
 		runState.UniverseId = "Naruto"
 		runState.TotalRounds = getTotalRounds()
 		mapRefs.RiftPrompt.ObjectText = activeUniverse.DisplayName
@@ -3164,15 +3883,20 @@ local function onCharacterAdded(player: Player, char: Model)
 		if not Characters[st.CharacterId] or not Characters[st.CharacterId].KitModule then
 			st.CharacterId = Config.Hero.DefaultCharacterId
 		end
-		narutoArcState.StageId = NarutoArcRegistry.PAIN_STAGE_ID
-		local painDef = ensureActiveArcStage()
+		local painDef, painStageModel = ensureActiveArcStage()
+		if painDef.IsNonLinear and painDef.LoadChamber and painDef.BossTemplateId then
+			painDef.LoadChamber(painStageModel, painDef.BossTemplateId, getActiveFinalBossRound())
+			narutoArcState.CurrentTemplateId = painDef.BossTemplateId
+			narutoArcState.VisitedTemplates[painDef.BossTemplateId] = true
+		end
 		painDef.ApplyLighting()
 		HeroRuntime.Start(player, st.CharacterId)
 		HeroRuntime.EnsureMinLevel(player, Config.Hero.MaxLevel)
 		applyPlayerCharacterStats(player, true)
-		teleportPlayer(player, getActiveZoneEntryPos(activeUniverse.FinalBossRound))
+		local bossRound = getActiveFinalBossRound()
+		teleportPlayer(player, getActiveZoneEntryPos(bossRound))
 		if not runState.Active then
-			startRound(activeUniverse.FinalBossRound)
+			startRound(bossRound)
 		else
 			pushState(player)
 		end

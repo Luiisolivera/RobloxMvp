@@ -1,206 +1,245 @@
 --!strict
--- Datos puros de diseño, coordenadas, paleta y perfiles de iluminación para el escenario de Obito
--- (Dimensión Kamui), basado en OBITO1.jpg, OBITO2.jpg y OBITO3.jpg.
--- Estructura: 4 plataformas flotantes amplias + Cámara 5 (Radio 160 = 320 studs de diámetro)
--- rodeada de monolitos cúbicos flotantes y el portal 3D fragmentado hacia Madara detrás del jefe.
--- Sistema de coordenadas local: x = derecha (+X), f = avance (-Z mundial), y = altura (+Y).
+-- Datos puros de diseño, plantillas no lineales, coordenadas y perfiles de iluminación
+-- para la Dimensión Kamui (Obito), fiel a las referencias del anime:
+-- prismas rectangulares de concreto frío azul-grisáceo alzándose desde un abismo negro absoluto
+-- bajo un cielo completamente negro, sin neón morado ni Terrain (DECK_Y = 24).
 
-export type ZoneType = "Corridor" | "Combat" | "Boss"
-export type GateStyle = "Combat" | "BossObito"
-export type VisualPreset = "O1_EntrySlab" | "O2_PillarField" | "O3_SuspendedBlocks" | "O4_KamuiEdge" | "O5_ObitoBoss"
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
+local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
+
+export type ChamberCategory = Core.ChamberCategory
+export type EventKind = Core.EventKind
+export type ZoneShape = Core.ZoneShape
+export type GateStyle = "Combat" | "Event" | "BossObito"
+export type DoorBayDef = Core.DoorBayDef
+export type DoorOffer = Core.DoorOffer
+export type SpawnPointDef = Core.SpawnPointDef
+
+export type VisualPreset =
+	"Combat_LosaVacio"
+	| "Combat_CampoMonolitos"
+	| "Combat_CubosOrbita"
+	| "Combat_BordeKamui"
+	| "Combat_PasarelaFracturada"
+	| "Combat_EspiralVacio"
+	| "Event_Mercader"
+	| "Event_RefugioAliado"
+	| "Event_SantuarioKamui"
+	| "Event_ClaroReliquias"
+	| "Boss_ObitoNucleo"
 
 export type ZoneDef = {
 	Id: string,
 	DisplayName: string,
-	ZoneType: ZoneType,
-	Shape: "Rect" | "Circle",
-	MinX: number,
-	MaxX: number,
-	MinF: number,
-	MaxF: number,
-	CenterX: number,
-	CenterF: number,
-	Radius: number?,
-	EntryWidth: number?,
-	ExitWidth: number?,
-	ChamberNumber: number?,
-	VisualPreset: VisualPreset?,
-	ExitGateStyle: GateStyle?,
-	FirstRewardChamber: boolean?,
+	ShortName: string,
+	Category: ChamberCategory,
+	EventKind: EventKind?,
+	Shape: ZoneShape,
+	MinX: number, MaxX: number, MinF: number, MaxF: number,
+	CenterX: number, CenterF: number, Radius: number?,
+	EntryF: number, EntryWidth: number?,
+	VisualPreset: VisualPreset,
+	LightingPreset: string,
+	DoorBays: { DoorBayDef },
+	EnemySpawns: { SpawnPointDef },
+	EventSpot: SpawnPointDef?,
+	EventDescription: string?,
+}
+
+export type ZoneLightingProfile = {
+	ClockTime: number, Brightness: number, Ambient: Color3, OutdoorAmbient: Color3,
+	FogColor: Color3, AtmosphereDensity: number, AtmosphereHaze: number, CloudCover: number,
 }
 
 local ObitoLayout = {}
 
--- Origen desplazado lejos de DemoMap (0), Pain (2000), Zabuza (4000), Kimimaro (6000), Gaara (8000) y Kabuto (10000)
 ObitoLayout.DEFAULT_ORIGIN = Vector3.new(12000, 0, 0)
-
--- Plataformas flotando sobre el vacío (sin Terrain debajo para reforzar el efecto Kamui)
 ObitoLayout.DECK_Y = 24
-ObitoLayout.SEED = 2061
-ObitoLayout.USE_HUNYUAN_MESHES = true
-ObitoLayout.TOTAL_CHAMBERS = 5
-ObitoLayout.BOSS_ARENA_RADIUS = 160
+ObitoLayout.GROUND_Y = 24
+ObitoLayout.SEED = 2111
 
--- Paleta de piedra oscura basáltica, neblina púrpura y portal carmesí (OBITO1–3.jpg)
+ObitoLayout.TOTAL_ANTECHAMBERS = 7
+ObitoLayout.TOTAL_CHAMBERS = 8
+ObitoLayout.BOSS_ROUND = 8
+ObitoLayout.BOSS_TEMPLATE_ID = "Boss_ObitoNucleo"
+ObitoLayout.DEFAULT_START_TEMPLATE_ID = "Combat_LosaVacio"
+
+-- Paleta fiel a Kamui (concreto frío azul-grisáceo desgastado + abismo negro + acentos mínimos carmesí Sharingan)
 ObitoLayout.Palette = {
-	BlockTop = Color3.fromRGB(108, 114, 124),
-	BlockSide = Color3.fromRGB(78, 84, 96),
-	BlockDark = Color3.fromRGB(54, 58, 70),
-	BlockJoint = Color3.fromRGB(36, 40, 50),
-	RimViolet = Color3.fromRGB(156, 102, 224),
-	MistPurple = Color3.fromRGB(116, 98, 152),
-	MistGrey = Color3.fromRGB(132, 142, 162),
-	-- Sellos y portal carmesí/magenta hacia Madara (OBITO3.jpg)
-	SealSealed = Color3.fromRGB(224, 86, 86),
-	SealOpen = Color3.fromRGB(178, 112, 255),
-	PortalCrimson = Color3.fromRGB(238, 72, 92),
-	PortalMagenta = Color3.fromRGB(186, 62, 162),
-	PortalCoreHot = Color3.fromRGB(255, 198, 164),
-	PortalDormant = Color3.fromRGB(48, 44, 56),
+	ConcreteTopLight = Color3.fromRGB(186, 200, 212),
+	ConcreteTopMid = Color3.fromRGB(152, 168, 182),
+	ConcreteTopShade = Color3.fromRGB(124, 140, 154),
+	PillarSideMid = Color3.fromRGB(68, 82, 96),
+	PillarSideDark = Color3.fromRGB(40, 50, 62),
+	PillarShadow = Color3.fromRGB(22, 28, 36),
+	AbyssBlack = Color3.fromRGB(4, 6, 9),
+	RimHighlight = Color3.fromRGB(204, 218, 230),
+	ScuffMark = Color3.fromRGB(96, 110, 124),
+	KamuiMist = Color3.fromRGB(154, 178, 196),
+	ChainSteel = Color3.fromRGB(78, 86, 96),
+	RiftSpiral = Color3.fromRGB(210, 224, 238),
+	SharinganAccent = Color3.fromRGB(218, 56, 48),
+	SealSealed = Color3.fromRGB(214, 62, 56),
+	SealOpen = Color3.fromRGB(192, 218, 236),
+	PortalCrimson = Color3.fromRGB(224, 78, 56),
+	PortalDeep = Color3.fromRGB(36, 22, 26),
+	PortalDormant = Color3.fromRGB(36, 42, 50),
+	EventGold = Color3.fromRGB(232, 206, 138),
 }
 
-ObitoLayout.ChamberOrder = {
-	"Obito_Z1",
-	"Obito_Z2",
-	"Obito_Z3",
-	"Obito_Z4",
-	"Obito_Z5",
+ObitoLayout.SlotMeta = Core.DEFAULT_SLOT_META :: { [Types.UpgradableSlot]: { Label: string, KeyHint: string, Color: Color3 } }
+
+ObitoLayout.RoundZones = {
+	"Obito_S1", "Obito_S2", "Obito_S3", "Obito_S4",
+	"Obito_S5", "Obito_S6", "Obito_S7", "Obito_S8",
 }
 
-ObitoLayout.ZoneOrder = {
-	"Obito_Z1", "Obito_C1",
-	"Obito_Z2", "Obito_C2",
-	"Obito_Z3", "Obito_C3",
-	"Obito_Z4", "Obito_C4",
-	"Obito_Z5",
+ObitoLayout.CombatTemplateIds = {
+	"Combat_LosaVacio", "Combat_CampoMonolitos", "Combat_CubosOrbita",
+	"Combat_BordeKamui", "Combat_PasarelaFracturada", "Combat_EspiralVacio",
 }
 
-local function makeChamber(
-	chamberNum: number,
-	displayName: string,
-	zoneType: ZoneType,
-	halfWidth: number,
-	minF: number,
-	maxF: number,
-	visualPreset: VisualPreset,
-	entryWidth: number?,
-	exitWidth: number?,
-	exitGateStyle: GateStyle?,
-	firstReward: boolean?
-): ZoneDef
-	return {
-		Id = "Obito_Z" .. tostring(chamberNum),
-		DisplayName = displayName,
-		ZoneType = zoneType,
-		Shape = "Rect",
-		MinX = -halfWidth,
-		MaxX = halfWidth,
-		MinF = minF,
-		MaxF = maxF,
-		CenterX = 0,
-		CenterF = (minF + maxF) * 0.5,
-		EntryWidth = entryWidth,
-		ExitWidth = exitWidth,
-		ChamberNumber = chamberNum,
-		VisualPreset = visualPreset,
-		ExitGateStyle = exitGateStyle,
-		FirstRewardChamber = firstReward,
-	}
-end
+ObitoLayout.EventTemplateIds = {
+	"Event_Mercader", "Event_RefugioAliado", "Event_SantuarioKamui", "Event_ClaroReliquias",
+}
 
-local function makeCorridor(index: number, displayName: string, halfWidth: number, minF: number, maxF: number): ZoneDef
-	return {
-		Id = "Obito_C" .. tostring(index),
-		DisplayName = displayName,
-		ZoneType = "Corridor",
-		Shape = "Rect",
-		MinX = -halfWidth,
-		MaxX = halfWidth,
-		MinF = minF,
-		MaxF = maxF,
-		CenterX = 0,
-		CenterF = (minF + maxF) * 0.5,
-		EntryWidth = halfWidth * 2,
-		ExitWidth = halfWidth * 2,
-	}
-end
+ObitoLayout.AllTemplateIds = {
+	"Combat_LosaVacio", "Combat_CampoMonolitos", "Combat_CubosOrbita",
+	"Combat_BordeKamui", "Combat_PasarelaFracturada", "Combat_EspiralVacio",
+	"Event_Mercader", "Event_RefugioAliado", "Event_SantuarioKamui", "Event_ClaroReliquias",
+	"Boss_ObitoNucleo",
+}
 
-ObitoLayout.Zones = {
-	Obito_Z1 = makeChamber(1, "Cámara 1 – Plataforma del Vacío", "Combat", 84, 0, 160, "O1_EntrySlab", nil, 28, "Combat", true),
-	Obito_C1 = makeCorridor(1, "Puente – Bloques Flotantes", 17, 160, 214),
-
-	Obito_Z2 = makeChamber(2, "Cámara 2 – Laberinto de Monolitos", "Combat", 88, 214, 378, "O2_PillarField", 28, 28, "Combat"),
-	Obito_C2 = makeCorridor(2, "Puente – Prisma Suspendido", 17, 378, 432),
-
-	Obito_Z3 = makeChamber(3, "Cámara 3 – Cubos en Órbita", "Combat", 94, 432, 600, "O3_SuspendedBlocks", 28, 28, "Combat"),
-	Obito_C3 = makeCorridor(3, "Puente – Grieta Violeta", 17, 600, 654),
-
-	Obito_Z4 = makeChamber(4, "Cámara 4 – Borde de Kamui", "Combat", 90, 654, 818, "O4_KamuiEdge", 28, 32, "BossObito"),
-	Obito_C4 = makeCorridor(4, "Calzada de Obito", 20, 818, 886),
-
-	Obito_Z5 = {
-		Id = "Obito_Z5",
-		DisplayName = "Cámara 5 – Núcleo de Kamui (Obito)",
-		ZoneType = "Boss",
-		Shape = "Circle",
-		MinX = -ObitoLayout.BOSS_ARENA_RADIUS,
-		MaxX = ObitoLayout.BOSS_ARENA_RADIUS,
-		MinF = 886,
-		MaxF = 886 + ObitoLayout.BOSS_ARENA_RADIUS * 2, -- 1206
-		CenterX = 0,
-		CenterF = 886 + ObitoLayout.BOSS_ARENA_RADIUS, -- 1046
-		Radius = ObitoLayout.BOSS_ARENA_RADIUS,
-		EntryWidth = 32,
-		ExitWidth = nil,
-		ChamberNumber = 5,
-		VisualPreset = "O5_ObitoBoss",
+-- Todas las plataformas de Kamui son prismas rectangulares/cuadrados de concreto fieles a las referencias
+ObitoLayout.Templates = {
+	Combat_LosaVacio = {
+		Id = "Combat_LosaVacio", DisplayName = "Losa Central de Kamui", ShortName = "Losa",
+		Category = "Combat", Shape = "Rect",
+		MinX = -62, MaxX = 62, MinF = 0, MaxF = 116, CenterX = 0, CenterF = 58,
+		EntryF = 16, EntryWidth = 22, VisualPreset = "Combat_LosaVacio", LightingPreset = "KamuiVoid",
+		DoorBays = Core.ThreeSideDoorBays(62, 116, 58, 58, 18),
+		EnemySpawns = Core.RectEnemySpawns(62, 16, 116, 16, 16, 8),
+	},
+	Combat_CampoMonolitos = {
+		Id = "Combat_CampoMonolitos", DisplayName = "Laberinto de Bloques", ShortName = "Bloques",
+		Category = "Combat", Shape = "Rect",
+		MinX = -64, MaxX = 64, MinF = 0, MaxF = 120, CenterX = 0, CenterF = 60,
+		EntryF = 16, EntryWidth = 22, VisualPreset = "Combat_CampoMonolitos", LightingPreset = "KamuiMist",
+		DoorBays = Core.ThreeSideDoorBays(64, 120, 60, 60, 18),
+		EnemySpawns = Core.RectEnemySpawns(64, 16, 120, 16, 16, 8),
+	},
+	Combat_CubosOrbita = {
+		Id = "Combat_CubosOrbita", DisplayName = "Pilares Escalonados", ShortName = "Pilares",
+		Category = "Combat", Shape = "Rect",
+		MinX = -58, MaxX = 58, MinF = 0, MaxF = 124, CenterX = 0, CenterF = 62,
+		EntryF = 16, EntryWidth = 22, VisualPreset = "Combat_CubosOrbita", LightingPreset = "KamuiVoid",
+		DoorBays = Core.ThreeSideDoorBays(58, 124, 62, 62, 18),
+		EnemySpawns = Core.RectEnemySpawns(58, 16, 124, 16, 16, 8),
+	},
+	Combat_BordeKamui = {
+		Id = "Combat_BordeKamui", DisplayName = "Mirador del Abismo", ShortName = "Abismo",
+		Category = "Combat", Shape = "Rect",
+		MinX = -60, MaxX = 60, MinF = 0, MaxF = 120, CenterX = 0, CenterF = 60,
+		EntryF = 16, EntryWidth = 22, VisualPreset = "Combat_BordeKamui", LightingPreset = "KamuiMist",
+		DoorBays = Core.ThreeSideDoorBays(60, 120, 60, 60, 18),
+		EnemySpawns = Core.RectEnemySpawns(60, 16, 120, 16, 16, 8),
+	},
+	Combat_PasarelaFracturada = {
+		Id = "Combat_PasarelaFracturada", DisplayName = "Pasarela de Concreto", ShortName = "Pasarela",
+		Category = "Combat", Shape = "Rect",
+		MinX = -50, MaxX = 50, MinF = 0, MaxF = 132, CenterX = 0, CenterF = 66,
+		EntryF = 16, EntryWidth = 20, VisualPreset = "Combat_PasarelaFracturada", LightingPreset = "KamuiVoid",
+		DoorBays = Core.ThreeSideDoorBays(50, 132, 66, 66, 18),
+		EnemySpawns = Core.RectEnemySpawns(50, 16, 132, 14, 16, 8),
+	},
+	Combat_EspiralVacio = {
+		Id = "Combat_EspiralVacio", DisplayName = "Plaza de Prismas", ShortName = "Prismas",
+		Category = "Combat", Shape = "Rect",
+		MinX = -64, MaxX = 64, MinF = 0, MaxF = 128, CenterX = 0, CenterF = 64,
+		EntryF = 16, EntryWidth = 22, VisualPreset = "Combat_EspiralVacio", LightingPreset = "KamuiMist",
+		DoorBays = Core.ThreeSideDoorBays(64, 128, 64, 64, 18),
+		EnemySpawns = Core.RectEnemySpawns(64, 16, 128, 16, 16, 8),
+	},
+	Event_Mercader = {
+		Id = "Event_Mercader", DisplayName = "Plataforma del Mercader (Vacía)", ShortName = "Mercader",
+		Category = "Event", EventKind = "Merchant", EventDescription = "Cámara vacía reservada para el futuro Mercader.",
+		Shape = "Rect", MinX = -42, MaxX = 42, MinF = 0, MaxF = 78, CenterX = 0, CenterF = 39,
+		EntryF = 16, EntryWidth = 20, VisualPreset = "Event_Mercader", LightingPreset = "KamuiVoid",
+		DoorBays = Core.ThreeSideDoorBays(42, 78, 39, 39, 16), EnemySpawns = {}, EventSpot = { X = 0, F = 42 },
+	},
+	Event_RefugioAliado = {
+		Id = "Event_RefugioAliado", DisplayName = "Bloque Silencioso (Vacía)", ShortName = "Refugio",
+		Category = "Event", EventKind = "HelperNPC", EventDescription = "Cámara vacía reservada para un personaje que ayude.",
+		Shape = "Rect", MinX = -44, MaxX = 44, MinF = 0, MaxF = 88, CenterX = 0, CenterF = 44,
+		EntryF = 16, EntryWidth = 18, VisualPreset = "Event_RefugioAliado", LightingPreset = "KamuiMist",
+		DoorBays = Core.ThreeSideDoorBays(44, 88, 44, 44, 16),
+		EnemySpawns = {}, EventSpot = { X = 0, F = 46 },
+	},
+	Event_SantuarioKamui = {
+		Id = "Event_SantuarioKamui", DisplayName = "Monolito Calmo (Vacía)", ShortName = "Santuario",
+		Category = "Event", EventKind = "Shrine", EventDescription = "Cámara vacía reservada para una bendición o evento.",
+		Shape = "Rect", MinX = -40, MaxX = 40, MinF = 0, MaxF = 84, CenterX = 0, CenterF = 42,
+		EntryF = 16, EntryWidth = 18, VisualPreset = "Event_SantuarioKamui", LightingPreset = "KamuiMist",
+		DoorBays = Core.ThreeSideDoorBays(40, 84, 42, 42, 15), EnemySpawns = {}, EventSpot = { X = 0, F = 44 },
+	},
+	Event_ClaroReliquias = {
+		Id = "Event_ClaroReliquias", DisplayName = "Bóveda de Concreto (Vacía)", ShortName = "Reliquias",
+		Category = "Event", EventKind = "CustomEvent", EventDescription = "Cámara vacía reservada para eventos especiales o cofre.",
+		Shape = "Rect", MinX = -44, MaxX = 44, MinF = 0, MaxF = 78, CenterX = 0, CenterF = 39,
+		EntryF = 16, EntryWidth = 20, VisualPreset = "Event_ClaroReliquias", LightingPreset = "KamuiVoid",
+		DoorBays = Core.ThreeSideDoorBays(44, 78, 39, 39, 16), EnemySpawns = {}, EventSpot = { X = 0, F = 42 },
+	},
+	Boss_ObitoNucleo = {
+		Id = "Boss_ObitoNucleo", DisplayName = "Arena Central Kamui (Obito)", ShortName = "Kamui Obito",
+		Category = "Boss", Shape = "Rect",
+		MinX = -116, MaxX = 116, MinF = 16, MaxF = 248, CenterX = 0, CenterF = 132,
+		EntryF = 34, EntryWidth = 30, VisualPreset = "Boss_ObitoNucleo", LightingPreset = "KamuiBoss",
+		DoorBays = {}, EnemySpawns = Core.RectEnemySpawns(116, 34, 248, 24, 24, 6),
 	},
 } :: { [string]: ZoneDef }
 
-ObitoLayout.BOSS_SPAWN_LOCAL = { X = 0, F = 1054 }
-ObitoLayout.EXIT_PORTAL_LOCAL = { X = 0, F = 1172 }
+ObitoLayout.Zones = ObitoLayout.Templates
+ObitoLayout.BOSS_SPAWN_LOCAL = { X = 0, F = 138 }
+ObitoLayout.EXIT_PORTAL_LOCAL = { X = 0, F = 224 }
 
-export type ZoneLightingProfile = {
-	ClockTime: number,
-	Brightness: number,
-	Ambient: Color3,
-	OutdoorAmbient: Color3,
-	FogColor: Color3,
-	AtmosphereDensity: number,
-	AtmosphereHaze: number,
-	CloudCover: number,
-}
-
-local LIGHTING_PRESETS: { [string]: ZoneLightingProfile } = {
-	KamuiDusk = {
-		ClockTime = 21.0,
-		Brightness = 1.4,
-		Ambient = Color3.fromRGB(78, 80, 102),
-		OutdoorAmbient = Color3.fromRGB(102, 100, 128),
-		FogColor = Color3.fromRGB(64, 58, 92),
-		AtmosphereDensity = 0.40,
-		AtmosphereHaze = 2.4,
-		CloudCover = 0.72,
-	},
+ObitoLayout.LightingPresets = {
 	KamuiVoid = {
-		ClockTime = 22.4,
-		Brightness = 1.25,
-		Ambient = Color3.fromRGB(70, 68, 96),
-		OutdoorAmbient = Color3.fromRGB(92, 86, 120),
-		FogColor = Color3.fromRGB(52, 42, 78),
-		AtmosphereDensity = 0.46,
-		AtmosphereHaze = 2.8,
-		CloudCover = 0.78,
+		ClockTime = 0, Brightness = 2.15,
+		Ambient = Color3.fromRGB(76, 90, 106), OutdoorAmbient = Color3.fromRGB(138, 158, 176),
+		FogColor = Color3.fromRGB(6, 9, 14), AtmosphereDensity = 0.44, AtmosphereHaze = 2.8, CloudCover = 0,
 	},
-}
-
-ObitoLayout.ZoneLightingProfiles = {
-	Obito_Z1 = LIGHTING_PRESETS.KamuiDusk,
-	Obito_Z2 = LIGHTING_PRESETS.KamuiDusk,
-	Obito_Z3 = LIGHTING_PRESETS.KamuiVoid,
-	Obito_Z4 = LIGHTING_PRESETS.KamuiVoid,
-	Obito_Z5 = LIGHTING_PRESETS.KamuiVoid,
+	KamuiMist = {
+		ClockTime = 0, Brightness = 2.25,
+		Ambient = Color3.fromRGB(82, 98, 114), OutdoorAmbient = Color3.fromRGB(148, 168, 186),
+		FogColor = Color3.fromRGB(8, 11, 16), AtmosphereDensity = 0.46, AtmosphereHaze = 2.9, CloudCover = 0,
+	},
+	KamuiBoss = {
+		ClockTime = 0, Brightness = 2.35,
+		Ambient = Color3.fromRGB(86, 102, 118), OutdoorAmbient = Color3.fromRGB(158, 178, 196),
+		FogColor = Color3.fromRGB(6, 8, 12), AtmosphereDensity = 0.44, AtmosphereHaze = 2.8, CloudCover = 0,
+	},
 } :: { [string]: ZoneLightingProfile }
+
+ObitoLayout.ZoneLightingProfiles = ObitoLayout.LightingPresets
+-- Sin Terrain para Obito (dimensión de prismas sobre el vacío negro)
+ObitoLayout.TerrainBounds = nil
+
+function ObitoLayout.GetActiveDoorBayIndices(doorCount: number, rng: Random?): { number }
+	return Core.GetActiveDoorBayIndices(doorCount, rng)
+end
+
+function ObitoLayout.RollDoorCount(stepNumber: number, rng: Random?): number
+	return Core.RollDoorCount(stepNumber, ObitoLayout.TOTAL_ANTECHAMBERS, rng)
+end
+
+function ObitoLayout.PickTemplateId(category: ChamberCategory, visited: { [string]: boolean }?, rng: Random?, excludeId: string?): string
+	return Core.PickTemplateId(category, ObitoLayout.CombatTemplateIds, ObitoLayout.EventTemplateIds, ObitoLayout.BOSS_TEMPLATE_ID, visited, rng, excludeId)
+end
+
+function ObitoLayout.PickInitialTemplateId(rng: Random?): string
+	return ObitoLayout.PickTemplateId("Combat", nil, rng, nil)
+end
 
 function ObitoLayout.ToWorld(origin: Vector3, x: number, y: number, f: number): Vector3
 	return origin + Vector3.new(x, y, -f)

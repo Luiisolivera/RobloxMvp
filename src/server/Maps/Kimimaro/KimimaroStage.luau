@@ -1,17 +1,17 @@
 --!strict
--- Orquestador principal para construir el escenario de Kimimaro (Claro de Flores y Bosque de Huesos).
--- 4 cámaras previas de combate + 5.ª cámara (Altar del Helecho — Kimimaro).
--- Detrás de Kimimaro reposa el portal 3D hecho con Hunyuan (01_rift_portal_arch) abrazado por costillas óseas,
--- que permanece sellado mientras el minijefe vive y se activa con vórtice de arena dorada al derrotarlo.
+-- Orquestador dinámico y NO LINEAL del escenario de Kimimaro (100% nativo, sin Hunyuan).
+-- Integra:
+--   * SafetyFloor sólido en todas las cámaras.
+--   * Rayos de sol dorados con Beam + motas flotantes ligeras (Rate = 4) + vegetación con AmbientSway.
+--   * 3 trampas únicas de hueso (KimimaroHazards).
 
-local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
-local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
+local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
+local Types = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Types"))
 local KimimaroLayout = require(script.Parent:WaitForChild("KimimaroLayout"))
 local KimimaroProps = require(script.Parent:WaitForChild("KimimaroProps"))
+local KimimaroHazards = require(script.Parent:WaitForChild("KimimaroHazards"))
 
 local Palette = KimimaroLayout.Palette
 
@@ -19,162 +19,53 @@ export type BuildOptions = {
 	Origin: Vector3?,
 	ApplyLighting: boolean?,
 	CreateSpawnLocation: boolean?,
-	UseHunyuanMeshes: boolean?,
+	InitialTemplateId: string?,
 }
+export type CandidateSlot = Core.CandidateSlot
+export type DoorTriggerHandle = Core.DoorTriggerHandle
 
 local KimimaroStage = {}
+KimimaroStage.ROUND_ZONES = KimimaroLayout.RoundZones
+KimimaroStage.TOTAL_ANTECHAMBERS = KimimaroLayout.TOTAL_ANTECHAMBERS
+KimimaroStage.TOTAL_CHAMBERS = KimimaroLayout.TOTAL_CHAMBERS
 
-KimimaroStage.ROUND_ZONES = KimimaroLayout.ChamberOrder
-
-local gateAnimTokens: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
-
-local function makePart(size: Vector3, cframe: CFrame, props: { [string]: any }?): Part
-	local part = Instance.new("Part")
-	part.Anchored = true
-	part.Size = size
-	part.CFrame = cframe
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
-	if props then
-		for key, value in pairs(props) do
-			(part :: any)[key] = value
-		end
-	end
-	return part
-end
-
-local function makeBoundWall(centerWorld: Vector3, size: Vector3, yawDeg: number?, name: string): Part
-	local cf = CFrame.new(centerWorld)
-	if yawDeg and yawDeg ~= 0 then
-		cf = cf * CFrame.Angles(0, math.rad(yawDeg), 0)
-	end
-	return makePart(size, cf, {
-		Name = name,
-		Transparency = 1,
-		CanCollide = true,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	})
-end
-
-local function makeZoneGate(origin: Vector3, x: number, f: number, width: number, zoneId: string, role: string): Part
-	local cf = KimimaroLayout.ToCFrame(origin, x, KimimaroLayout.GROUND_Y + 10, f, 0)
-	local gate = makePart(Vector3.new(width, 20, 2.2), cf, {
-		Name = "ZoneGate_" .. role,
-		Material = Enum.Material.ForceField,
-		Color = Palette.SealSealed,
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	})
-	gate:SetAttribute("ZoneId", zoneId)
-	gate:SetAttribute("GateRole", role)
-	CollectionService:AddTag(gate, "KimimaroZoneGate")
-	return gate
-end
-
-local function makeExitTrigger(origin: Vector3, z: KimimaroLayout.ZoneDef): Part
-	local nextChamber = (z.ChamberNumber or 1) + 1
-	local trigger = makePart(
-		Vector3.new((z.ExitWidth or 24) - 1, 14, 7),
-		KimimaroLayout.ToCFrame(origin, 0, KimimaroLayout.GROUND_Y + 7, z.MaxF + 4.5, 0),
-		{
-			Name = "GateExitTrigger",
-			Transparency = 1,
-			CanCollide = false,
-			CanQuery = false,
-			CanTouch = true,
-			CastShadow = false,
-		}
-	)
-	trigger:SetAttribute("ZoneId", z.Id)
-	trigger:SetAttribute("NextChamberNumber", nextChamber)
-	CollectionService:AddTag(trigger, "KimimaroGateTrigger")
-	return trigger
-end
-
-local function makeMarker(origin: Vector3, name: string, x: number, y: number, f: number, zoneId: string, tagName: string?): Part
-	local marker = makePart(Vector3.new(2, 0.5, 2), KimimaroLayout.ToCFrame(origin, x, y + 0.25, f, 0), {
-		Name = name,
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-	})
-	marker:SetAttribute("ZoneId", zoneId)
-	if tagName then
-		CollectionService:AddTag(marker, tagName)
-	end
-	return marker
-end
-
-local function fillTerrainBlock(origin: Vector3, xMin: number, xMax: number, yMin: number, yMax: number, fMin: number, fMax: number, mat: Enum.Material)
-	local cx = (xMin + xMax) * 0.5
-	local cy = (yMin + yMax) * 0.5
-	local cf = (fMin + fMax) * 0.5
-	local size = Vector3.new(math.abs(xMax - xMin), math.abs(yMax - yMin), math.abs(fMax - fMin))
-	workspace.Terrain:FillBlock(CFrame.new(KimimaroLayout.ToWorld(origin, cx, cy, cf)), size, mat)
-end
-
--- Limpia el modelo KimimaroStage previo, sus efectos de iluminación y el Terrain por bloques
 function KimimaroStage.Clear(origin: Vector3?)
-	local orig = origin or KimimaroLayout.DEFAULT_ORIGIN
-	local existing = workspace:FindFirstChild("KimimaroStage")
-	if existing then
-		existing:Destroy()
-	end
-
-	for _, effectName in ipairs({ "KimimaroColorCorrection", "KimimaroBloom", "KimimaroSunRays" }) do
-		local eff = Lighting:FindFirstChild(effectName)
-		if eff then
-			eff:Destroy()
-		end
-	end
-
-	local existingClouds = workspace.Terrain:FindFirstChild("KimimaroClouds")
-	if existingClouds then
-		existingClouds:Destroy()
-	end
-
-	local tb = KimimaroLayout.TerrainBounds
-	local chunkSize = 360
-	for fStart = tb.MinF, tb.MaxF, chunkSize do
-		local fEnd = math.min(tb.MaxF, fStart + chunkSize)
-		fillTerrainBlock(orig, tb.MinX, tb.MaxX, tb.MinY, tb.MaxY, fStart, fEnd, Enum.Material.Air)
-		task.wait()
-	end
+	Core.ClearStageBase(
+		"KimimaroStage",
+		{ "KimimaroColorCorrection", "KimimaroBloom", "KimimaroSunRays" },
+		"KimimaroClouds",
+		KimimaroLayout.TerrainBounds,
+		origin or KimimaroLayout.DEFAULT_ORIGIN,
+		KimimaroLayout.ToWorld,
+		KimimaroHazards.StopAll
+	)
 end
 
--- Aplica iluminación soleada de bosque limpio (KIMIMARO1–3.jpg)
 function KimimaroStage.ApplyLighting()
 	pcall(function()
 		(Lighting :: any).LightingStyle = Enum.LightingStyle.Soft
 	end)
-
-	Lighting.ClockTime = 12.2
+	Lighting.ClockTime = 11.8
 	Lighting.GeographicLatitude = 28
-	Lighting.Brightness = 2.55
-	Lighting.Ambient = Color3.fromRGB(114, 132, 106)
-	Lighting.OutdoorAmbient = Color3.fromRGB(150, 172, 142)
+	Lighting.Brightness = 2.5
+	Lighting.Ambient = Color3.fromRGB(116, 134, 108)
+	Lighting.OutdoorAmbient = Color3.fromRGB(154, 174, 144)
 	Lighting.ExposureCompensation = 0.08
 	Lighting.EnvironmentDiffuseScale = 0.65
 	Lighting.EnvironmentSpecularScale = 0.28
+	Lighting.ShadowSoftness = 0.20
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if not atmosphere then
 		atmosphere = Instance.new("Atmosphere")
 		atmosphere.Parent = Lighting
 	end
-	atmosphere.Density = 0.26
+	atmosphere.Density = 0.22
 	atmosphere.Offset = 0.12
-	atmosphere.Color = Color3.fromRGB(196, 222, 236)
-	atmosphere.Decay = Color3.fromRGB(156, 188, 172)
-	atmosphere.Glare = 0.22
-	atmosphere.Haze = 1.35
+	atmosphere.Color = Color3.fromRGB(200, 224, 240)
+	atmosphere.Decay = Color3.fromRGB(158, 188, 174)
+	atmosphere.Glare = 0.18
+	atmosphere.Haze = 1.0
 
 	local cc = Lighting:FindFirstChild("KimimaroColorCorrection") :: ColorCorrectionEffect?
 	if not cc then
@@ -182,9 +73,9 @@ function KimimaroStage.ApplyLighting()
 		cc.Name = "KimimaroColorCorrection"
 		cc.Parent = Lighting
 	end
-	cc.Saturation = 0.10
-	cc.Contrast = 0.05
-	cc.TintColor = Color3.fromRGB(246, 255, 244)
+	cc.Saturation = 0.08
+	cc.Contrast = 0.07
+	cc.TintColor = Color3.fromRGB(248, 255, 246)
 
 	local bloom = Lighting:FindFirstChild("KimimaroBloom") :: BloomEffect?
 	if not bloom then
@@ -192,23 +83,34 @@ function KimimaroStage.ApplyLighting()
 		bloom.Name = "KimimaroBloom"
 		bloom.Parent = Lighting
 	end
-	bloom.Intensity = 0.45
-	bloom.Size = 22
+	bloom.Intensity = 0.30
+	bloom.Size = 18
 	bloom.Threshold = 1.35
+
+	local sunRays = Lighting:FindFirstChild("KimimaroSunRays") :: SunRaysEffect?
+	if not sunRays then
+		sunRays = Instance.new("SunRaysEffect")
+		sunRays.Name = "KimimaroSunRays"
+		sunRays.Parent = Lighting
+	end
+	sunRays.Intensity = 0.08
+	sunRays.Spread = 0.55
 
 	local clouds = workspace.Terrain:FindFirstChild("KimimaroClouds") :: Clouds?
 	if not clouds then
 		clouds = Instance.new("Clouds")
 		clouds.Name = "KimimaroClouds"
 	end
-	clouds.Cover = 0.36
-	clouds.Density = 0.28
+	clouds.Cover = 0.34
+	clouds.Density = 0.26
 	clouds.Color = Color3.fromRGB(252, 252, 248)
 	clouds.Parent = workspace.Terrain
 end
 
-function KimimaroStage.ApplyZoneLighting(zoneId: string)
-	local profile = KimimaroLayout.ZoneLightingProfiles[zoneId]
+function KimimaroStage.ApplyZoneLighting(templateIdOrPreset: string)
+	local z = KimimaroLayout.Templates[templateIdOrPreset]
+	local presetKey = if z then z.LightingPreset else templateIdOrPreset
+	local profile = KimimaroLayout.LightingPresets[presetKey] or KimimaroLayout.LightingPresets.SunlitMeadow
 	if not profile then
 		return
 	end
@@ -223,157 +125,168 @@ function KimimaroStage.ApplyZoneLighting(zoneId: string)
 		atmosphere.Color = profile.FogColor
 		atmosphere.Haze = profile.AtmosphereHaze
 	end
-
 	local clouds = workspace.Terrain:FindFirstChild("KimimaroClouds")
 	if clouds and clouds:IsA("Clouds") then
 		clouds.Cover = profile.CloudCover
 	end
 end
 
--- Construye el suelo de pradera verde y los barrancos de tierra que flanquean el claro (KIMIMARO1.jpg)
 function KimimaroStage.BuildTerrain(origin: Vector3?)
 	local orig = origin or KimimaroLayout.DEFAULT_ORIGIN
 	local terrain = workspace.Terrain
-
 	terrain:SetMaterialColor(Enum.Material.Grass, Palette.MeadowGreen)
 	terrain:SetMaterialColor(Enum.Material.Ground, Palette.DirtPath)
 	terrain:SetMaterialColor(Enum.Material.Rock, Palette.CliffEarth)
 
-	-- Base continua de pradera a lo largo de las 5 cámaras
-	local chunk = 320
-	for fStart = -160, 940, chunk do
-		local fEnd = math.min(940, fStart + chunk)
-		fillTerrainBlock(orig, -260, 260, -20, 0, fStart, fEnd, Enum.Material.Grass)
+	local chunk = 360
+	for fStart = -160, 360, chunk do
+		local fEnd = math.min(360, fStart + chunk)
+		Core.FillTerrainBlock(orig, -320, 320, -20, 0, fStart, fEnd, Enum.Material.Grass, KimimaroLayout.ToWorld)
 		task.wait()
 	end
-
-	-- Taludes de tierra y pasto a los costados de cada cámara (enmarcando el claro como en KIMIMARO1.jpg)
-	for _, zoneId in ipairs(KimimaroLayout.ChamberOrder) do
-		local z = KimimaroLayout.Zones[zoneId]
-		local halfW = (z.MaxX - z.MinX) * 0.5
-		if z.Shape == "Rect" then
-			fillTerrainBlock(orig, -halfW - 42, -halfW - 4, 0, 10, z.MinF, z.MaxF, Enum.Material.Rock)
-			fillTerrainBlock(orig, -halfW - 44, -halfW - 6, 8, 12, z.MinF, z.MaxF, Enum.Material.Grass)
-			fillTerrainBlock(orig, halfW + 4, halfW + 42, 0, 10, z.MinF, z.MaxF, Enum.Material.Rock)
-			fillTerrainBlock(orig, halfW + 6, halfW + 44, 8, 12, z.MinF, z.MaxF, Enum.Material.Grass)
-		end
-	end
+	Core.FillTerrainBlock(orig, -320, -185, 0, 22, -120, 320, Enum.Material.Rock, KimimaroLayout.ToWorld)
+	Core.FillTerrainBlock(orig, -320, -188, 20, 26, -120, 320, Enum.Material.Grass, KimimaroLayout.ToWorld)
+	Core.FillTerrainBlock(orig, 185, 320, 0, 22, -120, 320, Enum.Material.Rock, KimimaroLayout.ToWorld)
+	Core.FillTerrainBlock(orig, 188, 320, 20, 26, -120, 320, Enum.Material.Grass, KimimaroLayout.ToWorld)
+	Core.FillTerrainBlock(orig, -220, 220, 0, 20, 250, 350, Enum.Material.Rock, KimimaroLayout.ToWorld)
+	Core.FillTerrainBlock(orig, -220, 220, 18, 24, 250, 350, Enum.Material.Grass, KimimaroLayout.ToWorld)
 	task.wait()
 end
 
-local function buildZoneBounds(orig: Vector3, z: KimimaroLayout.ZoneDef, boundsFolder: Folder)
+local function buildForestBackdrop(orig: Vector3): Folder
+	local folder = Instance.new("Folder")
+	folder.Name = "ForestBackdrop"
 	local groundY = KimimaroLayout.GROUND_Y
-	local wallH = 58
-	local wallY = groundY + 26
-	local thick = 4
+	local rng = Random.new(KimimaroLayout.SEED + 501)
 
-	if z.Shape == "Circle" and z.Radius then
-		local r = z.Radius + thick * 0.5
-		local segs = 24
-		local stepAng = (math.pi * 2) / segs
-		local segWidth = 2 * r * math.tan(stepAng * 0.5) + 1.5
-		local entryHalf = (z.EntryWidth or 26) * 0.5
+	for _, fPt in ipairs({
+		{ -145, 195, 76 }, { 145, 200, 74 },
+		{ -162, 62, 66 }, { 165, 74, 68 },
+		{ -55, 228, 72 }, { 62, 224, 70 },
+	}) do
+		KimimaroProps.GiantFemurPillar(
+			KimimaroLayout.ToCFrame(orig, fPt[1], groundY, fPt[2], rng:NextNumber(-18, 18)),
+			fPt[3],
+			false
+		).Parent = folder
+	end
 
-		for i = 1, segs do
-			local ang = (i - 0.5) * stepAng
-			local lx = math.sin(ang) * r
-			local lf = z.CenterF - math.cos(ang) * r
-			if not (lf < z.CenterF and math.abs(lx) < entryHalf) then
-				local worldPos = KimimaroLayout.ToWorld(orig, lx, wallY, lf)
-				makeBoundWall(worldPos, Vector3.new(segWidth, wallH, thick), math.deg(ang), "CircleBound_" .. tostring(i)).Parent = boundsFolder
+	for i, tPt in ipairs({
+		{ -165, 10, 1.5 }, { -168, 120, 1.6 }, { -142, 220, 1.55 },
+		{ 165, 14, 1.55 }, { 168, 128, 1.6 }, { 142, 218, 1.5 },
+		{ -96, 232, 1.45 }, { 96, 232, 1.45 },
+	}) do
+		local tree = if i % 3 == 0
+			then KimimaroProps.PineTree(KimimaroLayout.ToCFrame(orig, tPt[1], groundY, tPt[2], rng:NextNumber(0, 360)), tPt[3], rng, false)
+			else KimimaroProps.ForestTree(KimimaroLayout.ToCFrame(orig, tPt[1], groundY, tPt[2], rng:NextNumber(0, 360)), tPt[3], rng, false)
+		tree.Parent = folder
+	end
+
+	return folder
+end
+
+local function addRectPerimeterFraming(
+	orig: Vector3,
+	z: KimimaroLayout.ZoneDef,
+	structuresFolder: Folder,
+	addBerms: boolean,
+	addVines: boolean,
+	damagedFences: boolean
+)
+	local groundY = KimimaroLayout.GROUND_Y
+	local leftBays: { Core.DoorBayDef } = {}
+	local frontBays: { Core.DoorBayDef } = {}
+	local rightBays: { Core.DoorBayDef } = {}
+	for _, bay in ipairs(z.DoorBays) do
+		local side = Core.GetBaySide(bay)
+		if side == "Left" then
+			table.insert(leftBays, bay)
+		elseif side == "Right" then
+			table.insert(rightBays, bay)
+		else
+			table.insert(frontBays, bay)
+		end
+	end
+
+	local function buildSideAlongF(xFence: number, xBerm: number, yawBerm: number, bays: { Core.DoorBayDef })
+		local sorted = table.clone(bays)
+		table.sort(sorted, function(a, b) return a.F < b.F end)
+		local cursorF = z.MinF + 1
+		for _, bay in ipairs(sorted) do
+			local gapLen = (bay.F - bay.Width * 0.5 - 1.5) - cursorF
+			if gapLen > 4 then
+				local midF = cursorF + gapLen * 0.5
+				KimimaroProps.BoneFenceRailing(KimimaroLayout.ToCFrame(orig, xFence, groundY, midF, 0), gapLen, damagedFences, false).Parent = structuresFolder
+				if addBerms then
+					KimimaroProps.CliffBermWall(KimimaroLayout.ToCFrame(orig, xBerm, groundY, midF, yawBerm), gapLen, 9.5, addVines).Parent = structuresFolder
+				end
+			end
+			cursorF = bay.F + bay.Width * 0.5 + 1.5
+		end
+		local endLen = (z.MaxF - 1) - cursorF
+		if endLen > 4 then
+			local midF = cursorF + endLen * 0.5
+			KimimaroProps.BoneFenceRailing(KimimaroLayout.ToCFrame(orig, xFence, groundY, midF, 0), endLen, damagedFences, false).Parent = structuresFolder
+			if addBerms then
+				KimimaroProps.CliffBermWall(KimimaroLayout.ToCFrame(orig, xBerm, groundY, midF, yawBerm), endLen, 9.5, addVines).Parent = structuresFolder
 			end
 		end
+	end
 
-		for _, side in ipairs({ -1, 1 }) do
-			makeBoundWall(
-				KimimaroLayout.ToWorld(orig, side * 20, wallY, z.CenterF - z.Radius + 1),
-				Vector3.new(14, wallH, thick),
-				0,
-				if side == -1 then "EntryFlankLeft" else "EntryFlankRight"
-			).Parent = boundsFolder
+	local width = z.MaxX - z.MinX
+	KimimaroProps.BoneFenceRailing(KimimaroLayout.ToCFrame(orig, 0, groundY, z.MinF - 0.8, 90), math.max(4, width - 4.4), false, true).Parent = structuresFolder
+	buildSideAlongF(z.MinX - 0.8, z.MinX - 8.2, 0, leftBays)
+	buildSideAlongF(z.MaxX + 0.8, z.MaxX + 8.2, 180, rightBays)
+
+	local sortedFront = table.clone(frontBays)
+	table.sort(sortedFront, function(a, b) return a.X < b.X end)
+	local cursorX = z.MinX + 2.2
+	for _, bay in ipairs(sortedFront) do
+		local gapW = (bay.X - bay.Width * 0.5 - 1.5) - cursorX
+		if gapW > 4 then
+			KimimaroProps.BoneFenceRailing(KimimaroLayout.ToCFrame(orig, cursorX + gapW * 0.5, groundY, z.MaxF + 0.8, 90), gapW, false, true).Parent = structuresFolder
 		end
-
-		makeZoneGate(orig, 0, z.CenterF - (z.Radius - 2), z.EntryWidth or 26, z.Id, "Entry").Parent = boundsFolder
-		return
+		cursorX = bay.X + bay.Width * 0.5 + 1.5
 	end
-
-	if z.ZoneType == "Corridor" then
-		local len = (z.MaxF - z.MinF) + 6
-		local midF = (z.MinF + z.MaxF) * 0.5
-		makeBoundWall(KimimaroLayout.ToWorld(orig, z.MinX - thick * 0.5, wallY, midF), Vector3.new(thick, wallH, len), 0, "CorridorLeft").Parent = boundsFolder
-		makeBoundWall(KimimaroLayout.ToWorld(orig, z.MaxX + thick * 0.5, wallY, midF), Vector3.new(thick, wallH, len), 0, "CorridorRight").Parent = boundsFolder
-		return
-	end
-
-	local depth = (z.MaxF - z.MinF) + 8
-	local midF = (z.MinF + z.MaxF) * 0.5
-	makeBoundWall(KimimaroLayout.ToWorld(orig, z.MinX - thick * 0.5, wallY, midF), Vector3.new(thick, wallH, depth), 0, "LeftBound").Parent = boundsFolder
-	makeBoundWall(KimimaroLayout.ToWorld(orig, z.MaxX + thick * 0.5, wallY, midF), Vector3.new(thick, wallH, depth), 0, "RightBound").Parent = boundsFolder
-
-	if z.EntryWidth then
-		local halfOpen = z.EntryWidth * 0.5
-		local segW = (z.MaxX - halfOpen) + thick
-		makeBoundWall(KimimaroLayout.ToWorld(orig, -halfOpen - segW * 0.5, wallY, z.MinF - thick * 0.5), Vector3.new(segW, wallH, thick), 0, "BackBoundLeft").Parent = boundsFolder
-		makeBoundWall(KimimaroLayout.ToWorld(orig, halfOpen + segW * 0.5, wallY, z.MinF - thick * 0.5), Vector3.new(segW, wallH, thick), 0, "BackBoundRight").Parent = boundsFolder
-		makeZoneGate(orig, 0, z.MinF + 1, z.EntryWidth, z.Id, "Entry").Parent = boundsFolder
-	else
-		local fullW = (z.MaxX - z.MinX) + thick * 2
-		makeBoundWall(KimimaroLayout.ToWorld(orig, 0, wallY, z.MinF - thick * 0.5), Vector3.new(fullW, wallH, thick), 0, "BackBoundFull").Parent = boundsFolder
-	end
-
-	if z.ExitWidth then
-		local halfOpen = z.ExitWidth * 0.5
-		local segW = (z.MaxX - halfOpen) + thick
-		makeBoundWall(KimimaroLayout.ToWorld(orig, -halfOpen - segW * 0.5, wallY, z.MaxF + thick * 0.5), Vector3.new(segW, wallH, thick), 0, "FrontBoundLeft").Parent = boundsFolder
-		makeBoundWall(KimimaroLayout.ToWorld(orig, halfOpen + segW * 0.5, wallY, z.MaxF + thick * 0.5), Vector3.new(segW, wallH, thick), 0, "FrontBoundRight").Parent = boundsFolder
-		makeZoneGate(orig, 0, z.MaxF - 0.5, z.ExitWidth, z.Id, "Exit").Parent = boundsFolder
-		makeExitTrigger(orig, z).Parent = boundsFolder
+	local rightGap = (z.MaxX - 2.2) - cursorX
+	if rightGap > 4 then
+		KimimaroProps.BoneFenceRailing(KimimaroLayout.ToCFrame(orig, cursorX + rightGap * 0.5, groundY, z.MaxF + 0.8, 90), rightGap, false, true).Parent = structuresFolder
 	end
 end
 
-local function buildZoneMarkers(orig: Vector3, z: KimimaroLayout.ZoneDef, markersFolder: Folder)
+local function addCirclePerimeterFraming(orig: Vector3, z: KimimaroLayout.ZoneDef, structuresFolder: Folder)
+	local r = (z.Radius or 64) + 0.8
 	local groundY = KimimaroLayout.GROUND_Y
-	makeMarker(orig, "ZoneCenter", z.CenterX, groundY, z.CenterF, z.Id, nil).Parent = markersFolder
+	local segs = 16
+	local segLen = (2 * math.pi * r) / segs
 
-	if z.ZoneType == "Corridor" then
-		return
-	end
-
-	if z.ChamberNumber == 1 then
-		for i, offX in ipairs({ -6, -2, 2, 6 }) do
-			makeMarker(orig, "PlayerSpawn_" .. tostring(i), offX, groundY, 16, z.Id, "KimimaroPlayerSpawn").Parent = markersFolder
+	for i = 1, segs do
+		local ang = ((i - 0.5) / segs) * math.pi * 2
+		local lx = math.sin(ang) * r
+		local lf = z.CenterF - math.cos(ang) * r
+		if not Core.IsNearDoorBay(z.DoorBays, lx, lf) then
+			KimimaroProps.BoneFenceRailing(
+				KimimaroLayout.ToCFrame(orig, lx, groundY, lf, math.deg(ang) + 90),
+				math.max(4, segLen - 2.4),
+				false,
+				true
+			).Parent = structuresFolder
+		end
+		local cornerAng = (i / segs) * math.pi * 2
+		local cx = math.sin(cornerAng) * r
+		local cf = z.CenterF - math.cos(cornerAng) * r
+		if not Core.IsNearDoorBay(z.DoorBays, cx, cf) then
+			Core.MakePart(Vector3.new(2.6, 4.7, 2.6), KimimaroLayout.ToCFrame(orig, cx, groundY + 2.35, cf, math.deg(cornerAng)), {
+				Name = "CircleFencePost_" .. tostring(i),
+				Material = Enum.Material.SmoothPlastic,
+				Color = Palette.BoneIvory,
+				CanCollide = true,
+				CanTouch = false,
+				CanQuery = false,
+				CastShadow = false,
+			}).Parent = structuresFolder
 		end
 	end
-
-	if z.ZoneType == "Boss" then
-		local r = (z.Radius or 76) - 18
-		for i = 1, 4 do
-			local ang = (i - 1) * (math.pi * 2 / 4) + 0.78
-			local sx = z.CenterX + math.cos(ang) * (r * 0.72)
-			local sf = z.CenterF + math.sin(ang) * (r * 0.72)
-			makeMarker(orig, "EnemySpawn_" .. tostring(i), sx, groundY, sf, z.Id, "KimimaroEnemySpawn").Parent = markersFolder
-		end
-		local b = KimimaroLayout.BOSS_SPAWN_LOCAL
-		makeMarker(orig, "BossSpawn", b.X, groundY + KimimaroLayout.BOSS_MOUND_HEIGHT, b.F, z.Id, "KimimaroBossSpawn").Parent = markersFolder
-		return
-	end
-
-	local rx = (z.MaxX - z.MinX) * 0.5 - 14
-	local rf = (z.MaxF - z.MinF) * 0.5 - 16
-	for i = 1, 8 do
-		local ang = (i - 1) * (math.pi * 2 / 8)
-		local sx = z.CenterX + math.cos(ang) * rx
-		local sf = z.CenterF + math.sin(ang) * rf
-		makeMarker(orig, "EnemySpawn_" .. tostring(i), sx, groundY, sf, z.Id, "KimimaroEnemySpawn").Parent = markersFolder
-	end
-end
-
-local function getExitGateLabel(z: KimimaroLayout.ZoneDef): string
-	local nextNum = (z.ChamberNumber or 1) + 1
-	if nextNum >= KimimaroLayout.TOTAL_CHAMBERS then
-		return "ALTAR DEL HELECHO · KIMIMARO"
-	end
-	return string.format("CÁMARA %d · BOSQUE", nextNum)
 end
 
 local function populateZoneGeometry(
@@ -383,299 +296,287 @@ local function populateZoneGeometry(
 	propsFolder: Folder,
 	createSpawnLocation: boolean?
 )
-	local rng = Random.new(KimimaroLayout.SEED + (z.ChamberNumber or 0) * 37 + #z.Id * 13)
+	local rng = Random.new(KimimaroLayout.SEED + #z.Id * 29)
 	local groundY = KimimaroLayout.GROUND_Y
 	local midF = z.CenterF
 	local width = z.MaxX - z.MinX
 	local length = z.MaxF - z.MinF
 	local preset = z.VisualPreset
 
-	-- Sendero central de tierra orgánica + lajas pisadas
 	if z.Shape == "Rect" then
-		KimimaroProps.DirtTrailStrip(KimimaroLayout.ToCFrame(orig, 0, groundY, midF, 0), 16, length - 4).Parent = propsFolder
-		KimimaroProps.SteppingStones(KimimaroLayout.ToCFrame(orig, 0, groundY, midF, 0), length - 10, if z.ZoneType == "Corridor" then 5 else 8, rng).Parent = propsFolder
-	end
+		KimimaroProps.DirtTrailStrip(KimimaroLayout.ToCFrame(orig, 0, groundY, midF, 0), 14, length - 6).Parent = propsFolder
+		local avoidZ: number? = if z.EventSpot then -(z.EventSpot.F - midF) else nil
+		KimimaroProps.SteppingStones(KimimaroLayout.ToCFrame(orig, 0, groundY, midF, 0), length - 14, 6, rng, avoidZ, 11).Parent = propsFolder
+		local isCombat = (z.Category == "Combat")
+		local useBerms = isCombat and preset ~= "Combat_ArboledaBambu"
+		addRectPerimeterFraming(orig, z, structuresFolder, useBerms, preset == "Combat_ClaroFlores" or preset == "Combat_BarrancoQuebrado", preset == "Combat_BarrancoQuebrado")
 
-	-- Pasillos C1–C4
-	if z.ZoneType == "Corridor" then
-		if z.Id == "Kimimaro_C4" then
-			-- Avenida icónica de costillas óseas curvas fiel a KIMIMARO2.jpg
-			for _, lf in ipairs({ z.MinF + 10, midF, z.MaxF - 10 }) do
-				KimimaroProps.RibcageArchPair(KimimaroLayout.ToCFrame(orig, 0, groundY, lf, 0), z.MaxX + 2, 34).Parent = structuresFolder
-				KimimaroProps.GrassTuft(KimimaroLayout.ToCFrame(orig, -z.MaxX - 1, groundY, lf + 2, 0), 1.3, rng).Parent = propsFolder
-				KimimaroProps.GrassTuft(KimimaroLayout.ToCFrame(orig, z.MaxX + 1, groundY, lf - 2, 0), 1.3, rng).Parent = propsFolder
-			end
-			KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, -9, groundY, midF - 12, 0), 6.0, 9, rng).Parent = propsFolder
-			KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, 9, groundY, midF + 12, 0), 6.0, 9, rng).Parent = propsFolder
-			KimimaroProps.BrokenBoneShards(KimimaroLayout.ToCFrame(orig, -11, groundY, midF + 8, 0), 4, rng).Parent = propsFolder
-			KimimaroProps.BrokenBoneShards(KimimaroLayout.ToCFrame(orig, 11, groundY, midF - 8, 0), 4, rng).Parent = propsFolder
-			-- Árboles enmarcando el corredor (doble hilera para dar profundidad)
-			for _, side in ipairs({ -1, 1 }) do
-				KimimaroProps.ForestTree(KimimaroLayout.ToCFrame(orig, side * (z.MaxX + 18), groundY, midF - 12, rng:NextNumber(0, 360)), 1.25, rng).Parent = propsFolder
-				KimimaroProps.ForestTree(KimimaroLayout.ToCFrame(orig, side * (z.MaxX + 22), groundY, midF + 14, rng:NextNumber(0, 360)), 1.35, rng).Parent = propsFolder
-			end
-			KimimaroProps.ForestPollenVolume(KimimaroLayout.ToCFrame(orig, 0, groundY + 9, midF, 0), Vector3.new(38, 12, length + 8), 14).Parent = propsFolder
-		else
-			for _, side in ipairs({ -1, 1 }) do
-				KimimaroProps.ForestTree(KimimaroLayout.ToCFrame(orig, side * (z.MaxX + 16), groundY, midF - 6, rng:NextNumber(0, 360)), 1.15, rng).Parent = propsFolder
-				KimimaroProps.BoneSpire(KimimaroLayout.ToCFrame(orig, side * (z.MaxX + 2), groundY, midF, 0), 15, side * -18, 2.6).Parent = propsFolder
-				KimimaroProps.GrassTuft(KimimaroLayout.ToCFrame(orig, side * (z.MaxX - 1.5), groundY, midF - 8, 0), 1.15, rng).Parent = propsFolder
-				KimimaroProps.GrassTuft(KimimaroLayout.ToCFrame(orig, side * (z.MaxX - 1.5), groundY, midF + 10, 0), 1.05, rng).Parent = propsFolder
-				KimimaroProps.MossyBoulderCluster(KimimaroLayout.ToCFrame(orig, side * (z.MaxX + 2), groundY, midF + 12, rng:NextNumber(0, 360)), 0.85, rng).Parent = propsFolder
-				local bush = KimimaroProps.PropMesh("22_stylized_bush", KimimaroLayout.ToCFrame(orig, side * (z.MaxX + 3), groundY, midF - 12, rng:NextNumber(0, 360)), 4.6)
-				if bush then bush.Parent = propsFolder end
-				if z.Id == "Kimimaro_C2" then
-					local bamboo = KimimaroProps.PropMesh("51_bamboo_cluster", KimimaroLayout.ToCFrame(orig, side * (z.MaxX + 4), groundY, midF + 10, 0), 18)
-					if bamboo then bamboo.Parent = propsFolder end
-				end
-			end
-			KimimaroProps.ForestPollenVolume(KimimaroLayout.ToCFrame(orig, 0, groundY + 7, midF, 0), Vector3.new(32, 10, length), 9).Parent = propsFolder
-		end
-		return
-	end
-
-	-- Puerta corrediza de piedra musgosa y hueso en cámaras 1–4
-	if z.ExitWidth then
-		local style: KimimaroLayout.GateStyle = z.ExitGateStyle or "Combat"
-		local exitGate = KimimaroProps.ChamberSealGate(KimimaroLayout.ToCFrame(orig, 0, groundY, z.MaxF, 0), {
-			OpeningWidth = z.ExitWidth,
-			WallLength = width + 6,
-			Style = style,
-			Label = getExitGateLabel(z),
-			SubLabel = "SELLADA — Derrota a los enemigos",
-			Locked = true,
-		})
-		exitGate.Name = "ExitSealGate"
-		exitGate.Parent = structuresFolder
-	end
-
-	-- Riqueza viva compartida en todas las cámaras rectangulares (bosque doble, arbustos, hierba, enredaderas y polen)
-	if z.Shape == "Rect" then
-		for _, lf in ipairs({ z.MinF + 18, midF, z.MaxF - 18 }) do
-			for _, side in ipairs({ -1, 1 }) do
-				-- Hilera interior de árboles sobre el talud
-				KimimaroProps.ForestTree(
-					KimimaroLayout.ToCFrame(orig, side * (width * 0.5 + 16), groundY + 10, lf + rng:NextNumber(-5, 5), rng:NextNumber(0, 360)),
-					rng:NextNumber(1.15, 1.45),
-					rng
-				).Parent = propsFolder
-				-- Segunda hilera exterior para dar profundidad de bosque espeso
-				KimimaroProps.ForestTree(
-					KimimaroLayout.ToCFrame(orig, side * (width * 0.5 + 34), groundY + 10, lf + rng:NextNumber(-10, 10), rng:NextNumber(0, 360)),
-					rng:NextNumber(1.3, 1.65),
-					rng
-				).Parent = propsFolder
-				-- Enredaderas colgantes sobre los taludes laterales de tierra
-				KimimaroProps.HangingVines(
-					KimimaroLayout.ToCFrame(orig, side * (width * 0.5 + 4), groundY + 10, lf, if side == -1 then 90 else -90),
-					16,
-					8.5,
-					rng
-				).Parent = propsFolder
-				-- Arbustos y rocas musgosas al pie de los taludes
-				local edgeBush = KimimaroProps.PropMesh("22_stylized_bush", KimimaroLayout.ToCFrame(orig, side * (width * 0.5 - 4), groundY, lf + rng:NextNumber(-8, 8), rng:NextNumber(0, 360)), rng:NextNumber(4.4, 5.8))
-				if edgeBush then edgeBush.Parent = propsFolder end
-				KimimaroProps.MossyBoulderCluster(
-					KimimaroLayout.ToCFrame(orig, side * (width * 0.5 - 5), groundY, lf + rng:NextNumber(-6, 6), rng:NextNumber(0, 360)),
-					rng:NextNumber(0.85, 1.2),
-					rng
-				).Parent = propsFolder
+		for _, side in ipairs({ -1, 1 }) do
+			for idx, tf in ipairs({ z.MinF + 14, z.MaxF - 14 }) do
+				local treeCf = KimimaroLayout.ToCFrame(orig, side * (width * 0.5 + 16), groundY + (if useBerms then 8 else 0), tf, rng:NextNumber(0, 360))
+				local tree = if idx == 2 and side == 1
+					then KimimaroProps.PineTree(treeCf, rng:NextNumber(1.15, 1.35), rng, false)
+					else KimimaroProps.ForestTree(treeCf, rng:NextNumber(1.15, 1.38), rng, false)
+				tree.Parent = propsFolder
 			end
 		end
-
-		-- Matas de hierba, flores y astillas óseas repartidas por los flancos (dejando el carril central limpio)
-		for i = 1, 14 do
-			local side = if i % 2 == 0 then 1 else -1
-			local gx = side * rng:NextNumber(12, width * 0.5 - 7)
-			local gf = rng:NextNumber(z.MinF + 14, z.MaxF - 14)
-			KimimaroProps.GrassTuft(KimimaroLayout.ToCFrame(orig, gx, groundY, gf, rng:NextNumber(0, 360)), rng:NextNumber(0.95, 1.45), rng).Parent = propsFolder
-		end
-		for i = 1, 4 do
-			local side = if i % 2 == 0 then 1 else -1
-			local mx = side * rng:NextNumber(width * 0.5 - 16, width * 0.5 - 8)
-			local mf = rng:NextNumber(z.MinF + 18, z.MaxF - 18)
-			KimimaroProps.MushroomCluster(KimimaroLayout.ToCFrame(orig, mx, groundY, mf, rng:NextNumber(0, 360)), rng:NextNumber(0.85, 1.2), rng).Parent = propsFolder
-		end
-
-		-- Polen flotante y hojas verdes suaves para dar vida y movimiento a cada cámara
-		KimimaroProps.ForestPollenVolume(KimimaroLayout.ToCFrame(orig, 0, groundY + 10, midF, 0), Vector3.new(width - 8, 14, length - 12), 18).Parent = propsFolder
+	else
+		addCirclePerimeterFraming(orig, z, structuresFolder)
 	end
 
-	if preset == "K1_Meadow" then
-		-- Claro florido de entrada con colmillos de hueso en ambos lados (KIMIMARO1.jpg)
-		if createSpawnLocation then
-			local spawnLoc = Instance.new("SpawnLocation")
-			spawnLoc.Name = "KimimaroSpawn"
-			spawnLoc.Anchored = true
-			spawnLoc.Neutral = true
-			spawnLoc.Size = Vector3.new(12, 1, 12)
-			spawnLoc.CFrame = KimimaroLayout.ToCFrame(orig, 0, groundY + 0.5, 16, 0)
-			spawnLoc.Material = Enum.Material.Ground
-			spawnLoc.Color = Palette.DirtPath
-			spawnLoc.Parent = structuresFolder
-		end
+	-- Vida ambiental ligera: rayos de sol dorados con Beam + 1 emisor de motas (Rate = 4)
+	if z.Category ~= "Event" then
+		Core.CreateLightShaftBeam(
+			propsFolder,
+			KimimaroLayout.ToWorld(orig, -26, groundY + 52, midF - 12),
+			KimimaroLayout.ToWorld(orig, -12, groundY + 0.6, midF + 10),
+			10, 22, Palette.SunbeamColor, 0.84, 0
+		)
+		Core.CreateLightShaftBeam(
+			propsFolder,
+			KimimaroLayout.ToWorld(orig, 18, groundY + 54, midF + 8),
+			KimimaroLayout.ToWorld(orig, 28, groundY + 0.6, midF + 24),
+			8, 18, Palette.SunbeamColor, 0.86, 1.8
+		)
+		Core.CreateAmbientEmitter(
+			KimimaroLayout.ToCFrame(orig, 0, groundY + 10, midF, 0),
+			Vector3.new(width * 0.72, 12, length * 0.72),
+			Palette.SunbeamColor,
+			Palette.FlowerWhite,
+			4, 0.42, 0.5, 1.6, 4.0, 6.5, 0.65
+		).Parent = propsFolder
+	end
 
-		for _, pt in ipairs({
-			{ -46, 22, 1.15 }, { 46, 24, 1.10 },
-			{ -48, 60, 1.20 }, { 48, 62, 1.25 },
-			{ -42, 92, 0.95 }, { 42, 90, 1.00 },
-		}) do
+	if createSpawnLocation then
+		local spawnLoc = Instance.new("SpawnLocation")
+		spawnLoc.Name = "KimimaroSpawn"
+		spawnLoc.Anchored = true
+		spawnLoc.Neutral = true
+		spawnLoc.Size = Vector3.new(10, 1, 10)
+		spawnLoc.CFrame = KimimaroLayout.ToCFrame(orig, 0, groundY + 0.5, z.EntryF, 0)
+		spawnLoc.Material = Enum.Material.Ground
+		spawnLoc.Color = Palette.DirtPath
+		spawnLoc.CanQuery = false
+		spawnLoc.CastShadow = false
+		spawnLoc.Parent = structuresFolder
+	end
+
+	if preset == "Combat_ClaroFlores" then
+		for _, pt in ipairs({ { -44, 24, 1.12 }, { 44, 24, 1.08 }, { -44, 80, 1.18 }, { 44, 80, 1.15 } }) do
 			KimimaroProps.BoneCluster(KimimaroLayout.ToCFrame(orig, pt[1], groundY, pt[2], rng:NextNumber(-20, 20)), pt[3], rng).Parent = propsFolder
-			KimimaroProps.BrokenBoneShards(KimimaroLayout.ToCFrame(orig, pt[1] * 0.85, groundY, pt[2], 0), 3, rng).Parent = propsFolder
+		end
+		-- Flores siempre fuera de |X| <= 14 para no atravesar DirtTrailStrip
+		for _, fp in ipairs({ { -24, 26 }, { 24, 30 }, { -26, 74 }, { 26, 78 } }) do
+			KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, fp[1], groundY, fp[2], 0), 6.2, 6, rng).Parent = propsFolder
+		end
+		for _, gp in ipairs({ { -36, 40 }, { 36, 42 }, { -34, 68 }, { 34, 66 }, { -20, 90 }, { 20, 90 } }) do
+			KimimaroProps.GrassTuft(KimimaroLayout.ToCFrame(orig, gp[1], groundY, gp[2], rng:NextNumber(0, 360)), 1.15, rng).Parent = propsFolder
+		end
+		KimimaroProps.FallenMossLog(KimimaroLayout.ToCFrame(orig, -34, groundY, 72, 26), 13, rng).Parent = propsFolder
+		KimimaroProps.BambooCluster(KimimaroLayout.ToCFrame(orig, 38, groundY, 36, -16), 16, rng).Parent = propsFolder
+		KimimaroProps.FernFrondCluster(KimimaroLayout.ToCFrame(orig, -30, groundY, 34, 20), 1.25, rng).Parent = propsFolder
+		KimimaroProps.FernFrondCluster(KimimaroLayout.ToCFrame(orig, 32, groundY, 82, -30), 1.3, rng).Parent = propsFolder
+		KimimaroProps.ShinobiSignpost(KimimaroLayout.ToCFrame(orig, -18, groundY, 20, 14)).Parent = propsFolder
+		KimimaroProps.FireflyCluster(KimimaroLayout.ToCFrame(orig, 26, groundY, 54, 0), 4, 101).Parent = propsFolder
+
+	elseif preset == "Combat_AvenidaCostillas" then
+		for _, pf in ipairs({ 30, 69, 108 }) do
+			KimimaroProps.RibcageArchPair(KimimaroLayout.ToCFrame(orig, 0, groundY, pf, 0), z.MaxX - 1.0, 34).Parent = structuresFolder
+		end
+		for _, fp in ipairs({ { -22, 42 }, { 22, 96 }, { -22, 118 }, { 22, 36 } }) do
+			KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, fp[1], groundY, fp[2], 0), 5.2, 5, rng).Parent = propsFolder
+		end
+		for _, bp in ipairs({ { -28, 48 }, { 28, 86 } }) do
+			KimimaroProps.BrokenBoneShards(KimimaroLayout.ToCFrame(orig, bp[1], groundY, bp[2], 0), 3, rng).Parent = propsFolder
+		end
+		for _, lf in ipairs({ 32, 106 }) do
+			KimimaroProps.StoneLanternToro(KimimaroLayout.ToCFrame(orig, z.MinX + 6, groundY, lf, 0), false).Parent = propsFolder
+			KimimaroProps.StoneLanternToro(KimimaroLayout.ToCFrame(orig, z.MaxX - 6, groundY, lf, 0), false).Parent = propsFolder
 		end
 
-		for _, fp in ipairs({
-			{ -22, 24 }, { 20, 32 }, { -18, 66 }, { 26, 74 }, { -26, 88 }, { 16, 94 }, { -32, 48 }, { 32, 52 },
-		}) do
-			KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, fp[1], groundY, fp[2], 0), 7.5, 10, rng).Parent = propsFolder
+	elseif preset == "Combat_SantuarioHuesos" then
+		KimimaroProps.GiantFemurPillar(KimimaroLayout.ToCFrame(orig, -z.MaxX - 12, groundY + 8, midF + 18, 12), 54, true).Parent = structuresFolder
+		KimimaroProps.GiantFemurPillar(KimimaroLayout.ToCFrame(orig, z.MaxX + 12, groundY + 8, midF - 14, -12), 50, true).Parent = structuresFolder
+		KimimaroProps.MossyShrineStele(KimimaroLayout.ToCFrame(orig, -46, groundY, midF + 26, 90), 1.05).Parent = propsFolder
+		KimimaroProps.FallenMossLog(KimimaroLayout.ToCFrame(orig, 42, groundY, 34, -30), 14, rng).Parent = propsFolder
+		KimimaroProps.TreeStump(KimimaroLayout.ToCFrame(orig, -32, groundY, 36, 0), 1.1).Parent = propsFolder
+		KimimaroProps.BoneCluster(KimimaroLayout.ToCFrame(orig, 44, groundY, 92, -18), 1.2, rng).Parent = propsFolder
+		KimimaroProps.BoneCluster(KimimaroLayout.ToCFrame(orig, -44, groundY, 30, 18), 1.15, rng).Parent = propsFolder
+		for _, fp in ipairs({ { -24, 48 }, { 26, 68 }, { -22, 92 } }) do
+			KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, fp[1], groundY, fp[2], 0), 6.2, 6, rng).Parent = propsFolder
+		end
+		KimimaroProps.MushroomCluster(KimimaroLayout.ToCFrame(orig, -36, groundY, 42, 15), 1.0, rng).Parent = propsFolder
+		KimimaroProps.AncientStoneToriiSmall(KimimaroLayout.ToCFrame(orig, 46, groundY, midF + 10, -90), 0.92).Parent = propsFolder
+		KimimaroProps.FernFrondCluster(KimimaroLayout.ToCFrame(orig, -40, groundY, 84, 10), 1.2, rng).Parent = propsFolder
+		KimimaroProps.FireflyCluster(KimimaroLayout.ToCFrame(orig, -34, groundY, 56, 0), 4, 102).Parent = propsFolder
+
+	elseif preset == "Combat_RotondaColmillos" then
+		local r = (z.Radius or 64) - 9
+		for i = 1, 6 do
+			local ang = math.rad(42 + (i - 1) * 56)
+			local px = math.cos(ang) * r
+			local pf = midF + math.sin(ang) * r
+			if pf < 104 and not Core.IsNearDoorBay(z.DoorBays, px, pf) then
+				KimimaroProps.BoneSpire(
+					KimimaroLayout.ToCFrame(orig, px, groundY, pf, math.deg(ang) + 90),
+					26 + (i % 2) * 5,
+					-18,
+					3.8,
+					true
+				).Parent = structuresFolder
+			end
+		end
+		for _, pos in ipairs({ { -40, 36, 15 }, { 40, 36, -25 }, { -36, 94, 40 }, { 36, 94, -40 } }) do
+			KimimaroProps.MossyBoulderCluster(KimimaroLayout.ToCFrame(orig, pos[1], groundY, pos[2], pos[3]), 1.05, rng).Parent = propsFolder
+		end
+		for _, fp in ipairs({ { -24, 52 }, { 24, 76 }, { 0, 64 } }) do
+			KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, fp[1], groundY, fp[2], 0), 6.5, 6, rng).Parent = propsFolder
 		end
 
-		local log1 = KimimaroProps.PropMesh("24_fallen_log", KimimaroLayout.ToCFrame(orig, -32, groundY, 76, 28), 4.0, nil, true)
-		if log1 then log1.Parent = propsFolder end
-		local bambooR = KimimaroProps.PropMesh("51_bamboo_cluster", KimimaroLayout.ToCFrame(orig, 40, groundY, 78, -18), 16)
-		if bambooR then bambooR.Parent = propsFolder end
-		local bushL = KimimaroProps.PropMesh("22_stylized_bush", KimimaroLayout.ToCFrame(orig, -34, groundY, 36, 0), 5.0)
-		if bushL then bushL.Parent = propsFolder end
-		local bushR = KimimaroProps.PropMesh("22_stylized_bush", KimimaroLayout.ToCFrame(orig, 34, groundY, 44, 120), 5.0)
-		if bushR then bushR.Parent = propsFolder end
-
-	elseif preset == "K2_Fangs" then
-		for _, pt in ipairs({
-			{ -48, midF - 28, 1.2 }, { 48, midF - 24, 1.15 },
-			{ -34, midF + 18, 1.05 }, { 36, midF + 22, 1.3 },
-		}) do
-			KimimaroProps.BoneCluster(KimimaroLayout.ToCFrame(orig, pt[1], groundY, pt[2], rng:NextNumber(0, 360)), pt[3], rng).Parent = propsFolder
+	elseif preset == "Combat_BarrancoQuebrado" then
+		KimimaroProps.TiltedRockSlab(KimimaroLayout.ToCFrame(orig, -32, groundY, 56, -22), 1.1).Parent = propsFolder
+		KimimaroProps.MossyBoulderCluster(KimimaroLayout.ToCFrame(orig, 34, groundY, 64, 18), 1.25, rng).Parent = propsFolder
+		KimimaroProps.FallenMossLog(KimimaroLayout.ToCFrame(orig, 26, groundY, 24, -28), 12, rng).Parent = propsFolder
+		for _, bp in ipairs({ { -38, 30, 1.15 }, { 38, 92, 1.25 }, { -34, 96, 1.1 } }) do
+			KimimaroProps.BoneCluster(KimimaroLayout.ToCFrame(orig, bp[1], groundY, bp[2], rng:NextNumber(-24, 24)), bp[3], rng).Parent = propsFolder
 		end
-		local log = KimimaroProps.PropMesh("24_fallen_log", KimimaroLayout.ToCFrame(orig, -26, groundY, midF - 14, 34), 4.5, nil, true)
-		if log then log.Parent = propsFolder end
-		local stump = KimimaroProps.PropMesh("50_tree_stump", KimimaroLayout.ToCFrame(orig, 26, groundY, midF - 10, 0), 3.8, nil, true)
-		if stump then stump.Parent = propsFolder end
-		KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, 0, groundY, midF, 0), 10, 10, rng).Parent = propsFolder
+		for _, gp in ipairs({ { -24, 42 }, { 22, 82 }, { -22, 74 } }) do
+			KimimaroProps.GrassTuft(KimimaroLayout.ToCFrame(orig, gp[1], groundY, gp[2], rng:NextNumber(0, 360)), 1.2, rng).Parent = propsFolder
+		end
+		KimimaroProps.BrokenBoneShards(KimimaroLayout.ToCFrame(orig, -20, groundY, 44, 0), 4, rng).Parent = propsFolder
+		KimimaroProps.BrokenBoneShards(KimimaroLayout.ToCFrame(orig, 20, groundY, 84, 0), 4, rng).Parent = propsFolder
+		KimimaroProps.MushroomCluster(KimimaroLayout.ToCFrame(orig, 32, groundY, 74, 20), 1.0, rng).Parent = propsFolder
 
-	elseif preset == "K3_Sanctuary" then
-		local shrine = KimimaroProps.PropMesh("40_stone_shrine_statue", KimimaroLayout.ToCFrame(orig, -40, groundY, midF, 90), 11.5, nil, true)
-		if shrine then shrine.Parent = propsFolder end
-		local lanternR = KimimaroProps.PropMesh("43_stone_lantern_toro", KimimaroLayout.ToCFrame(orig, 38, groundY, midF - 18, 0), 8.2)
-		if lanternR then lanternR.Parent = propsFolder end
-		local uprooted = KimimaroProps.PropMesh("23_fallen_uprooted_tree", KimimaroLayout.ToCFrame(orig, 34, groundY, midF + 26, -32), 7.5)
-		if uprooted then uprooted.Parent = propsFolder end
-		KimimaroProps.GiantFemurPillar(KimimaroLayout.ToCFrame(orig, -76, groundY + 8, midF + 24, 15), 54).Parent = propsFolder
-		KimimaroProps.GiantFemurPillar(KimimaroLayout.ToCFrame(orig, 76, groundY + 8, midF + 28, -15), 50).Parent = propsFolder
-		KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, -18, groundY, midF - 24, 0), 8, 9, rng).Parent = propsFolder
-		KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, 18, groundY, midF + 18, 0), 8, 9, rng).Parent = propsFolder
+	elseif preset == "Combat_ArboledaBambu" then
+		for _, segF in ipairs({ 26, 104 }) do
+			KimimaroProps.RaisedMossTerrace(KimimaroLayout.ToCFrame(orig, z.MinX - 4.8, groundY, segF, 0), 38, -1).Parent = structuresFolder
+			KimimaroProps.RaisedMossTerrace(KimimaroLayout.ToCFrame(orig, z.MaxX + 4.8, groundY, segF, 0), 38, 1).Parent = structuresFolder
+		end
+		for _, bp in ipairs({ { -36, 36 }, { 36, 38 }, { -36, 94 }, { 36, 92 } }) do
+			KimimaroProps.BambooCluster(KimimaroLayout.ToCFrame(orig, bp[1], groundY, bp[2], rng:NextNumber(0, 360)), 18, rng).Parent = propsFolder
+		end
+		for _, lf in ipairs({ 42, 88 }) do
+			KimimaroProps.StoneLanternToro(KimimaroLayout.ToCFrame(orig, -26, groundY, lf, 0), false).Parent = propsFolder
+			KimimaroProps.StoneLanternToro(KimimaroLayout.ToCFrame(orig, 26, groundY, lf, 0), false).Parent = propsFolder
+		end
+		KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, -20, groundY, 65, 0), 5.5, 5, rng).Parent = propsFolder
+		KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, 20, groundY, 65, 0), 5.5, 5, rng).Parent = propsFolder
+		KimimaroProps.AncientStoneToriiSmall(KimimaroLayout.ToCFrame(orig, -44, groundY, 65, 90), 0.88).Parent = propsFolder
+		KimimaroProps.ShinobiSignpost(KimimaroLayout.ToCFrame(orig, 18, groundY, 22, -16)).Parent = propsFolder
+		KimimaroProps.FireflyCluster(KimimaroLayout.ToCFrame(orig, -28, groundY, 48, 0), 4, 103).Parent = propsFolder
+		KimimaroProps.FireflyCluster(KimimaroLayout.ToCFrame(orig, 28, groundY, 78, 0), 4, 104).Parent = propsFolder
 
-	elseif preset == "K4_Ossuary" then
-		-- Costillas gigantes preparando la vista hacia la avenida C4 y Kimimaro (KIMIMARO2.jpg)
-		KimimaroProps.RibcageArchPair(KimimaroLayout.ToCFrame(orig, 0, groundY, z.MinF + 26, 0), width * 0.44, 34).Parent = structuresFolder
-		KimimaroProps.RibcageArchPair(KimimaroLayout.ToCFrame(orig, 0, groundY, z.MaxF - 26, 0), width * 0.44, 36).Parent = structuresFolder
-		KimimaroProps.GiantFemurPillar(KimimaroLayout.ToCFrame(orig, -68, groundY + 8, midF, 8), 58).Parent = propsFolder
-		KimimaroProps.GiantFemurPillar(KimimaroLayout.ToCFrame(orig, 68, groundY + 8, midF, -8), 58).Parent = propsFolder
-		KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, -22, groundY, midF, 0), 8.5, 8, rng).Parent = propsFolder
-		KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, 22, groundY, midF, 0), 8.5, 8, rng).Parent = propsFolder
+	elseif preset == "Event_Mercader" then
+		KimimaroProps.MerchantStallCluster(KimimaroLayout.ToCFrame(orig, z.MinX + 12, groundY, 34, 90)).Parent = propsFolder
+		KimimaroProps.SupplyCluster(KimimaroLayout.ToCFrame(orig, z.MaxX - 12, groundY, 54, -18)).Parent = propsFolder
+		KimimaroProps.TimberBundle(KimimaroLayout.ToCFrame(orig, z.MaxX - 12, groundY, 24, 86)).Parent = propsFolder
+		KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, 20, groundY, 28, 0), 5.0, 5, rng).Parent = propsFolder
+		if z.EventSpot then
+			KimimaroProps.EventPlaceholderPad(KimimaroLayout.ToCFrame(orig, z.EventSpot.X, groundY, z.EventSpot.F, 0), "Merchant", "CÁMARA VACÍA · MERCADER", "Espacio reservado para tienda / Mercader").Parent = structuresFolder
+		end
 
-	elseif preset == "K5_KimimaroBoss" then
+	elseif preset == "Event_RefugioAliado" then
+		KimimaroProps.CampfireCoveCluster(KimimaroLayout.ToCFrame(orig, -16, groundY, 44, 0)).Parent = propsFolder
+		KimimaroProps.BambooCluster(KimimaroLayout.ToCFrame(orig, -26, groundY, 24, 0), 14, rng).Parent = propsFolder
+		KimimaroProps.MossyBoulderCluster(KimimaroLayout.ToCFrame(orig, 22, groundY, 36, -24), 1.0, rng).Parent = propsFolder
+		KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, 20, groundY, 58, 0), 5.5, 5, rng).Parent = propsFolder
+		KimimaroProps.ForestTree(KimimaroLayout.ToCFrame(orig, -28, groundY, 64, 30), 1.15, rng, false).Parent = propsFolder
+		if z.EventSpot then
+			KimimaroProps.EventPlaceholderPad(KimimaroLayout.ToCFrame(orig, z.EventSpot.X, groundY, z.EventSpot.F, 0), "HelperNPC", "CÁMARA VACÍA · ALIADO", "Espacio reservado para personaje que ayude").Parent = structuresFolder
+		end
+
+	elseif preset == "Event_SantuarioHelecho" then
+		KimimaroProps.RibcageArchPair(KimimaroLayout.ToCFrame(orig, 0, groundY, 62, 0), 20, 28).Parent = structuresFolder
+		KimimaroProps.MossyShrineStele(KimimaroLayout.ToCFrame(orig, -24, groundY, 62, 90), 0.95).Parent = propsFolder
+		KimimaroProps.StoneLanternToro(KimimaroLayout.ToCFrame(orig, 24, groundY, 62, -90), false).Parent = propsFolder
+		KimimaroProps.ForestLanternPost(KimimaroLayout.ToCFrame(orig, -20, groundY, 26, 40), Palette.SealOpen, true).Parent = propsFolder
+		KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, 20, groundY, 30, 0), 5.0, 5, rng).Parent = propsFolder
+		if z.EventSpot then
+			KimimaroProps.EventPlaceholderPad(KimimaroLayout.ToCFrame(orig, z.EventSpot.X, groundY, z.EventSpot.F, 0), "Shrine", "CÁMARA VACÍA · SANTUARIO", "Espacio reservado para bendición o evento").Parent = structuresFolder
+		end
+
+	elseif preset == "Event_ClaroReliquias" then
+		KimimaroProps.SupplyCluster(KimimaroLayout.ToCFrame(orig, z.MaxX - 13, groundY, 58, -18)).Parent = propsFolder
+		KimimaroProps.TimberBundle(KimimaroLayout.ToCFrame(orig, z.MinX + 14, groundY, 22, 88)).Parent = propsFolder
+		KimimaroProps.TreeStump(KimimaroLayout.ToCFrame(orig, z.MinX + 13, groundY, 58, 0), 1.1).Parent = propsFolder
+		KimimaroProps.ForestLanternPost(KimimaroLayout.ToCFrame(orig, z.MaxX - 8, groundY, 24, -120), Palette.LanternWarm, true).Parent = propsFolder
+		KimimaroProps.GrassTuft(KimimaroLayout.ToCFrame(orig, -24, groundY, 36, 10), 1.1, rng).Parent = propsFolder
+		if z.EventSpot then
+			KimimaroProps.EventPlaceholderPad(KimimaroLayout.ToCFrame(orig, z.EventSpot.X, groundY, z.EventSpot.F, 0), "CustomEvent", "CÁMARA VACÍA · EVENTO", "Espacio reservado para futuro evento / NPC").Parent = structuresFolder
+		end
+
+	elseif preset == "Boss_KimimaroAltar" then
 		local r = z.Radius or 76
-		-- Montículo elevado musgoso donde aparece Kimimaro (KIMIMARO2.jpg)
+		KimimaroProps.DirtTrailStrip(KimimaroLayout.ToCFrame(orig, 0, groundY, -4, 0), 16, 48).Parent = propsFolder
+		for _, pf in ipairs({ -16, 4, 24 }) do
+			KimimaroProps.RibcageArchPair(KimimaroLayout.ToCFrame(orig, 0, groundY, pf, 0), 18, 32).Parent = structuresFolder
+		end
+
 		local b = KimimaroLayout.BOSS_SPAWN_LOCAL
-		KimimaroProps.MossyEarthMound(
-			KimimaroLayout.ToCFrame(orig, b.X, groundY, b.F, 0),
-			15.5,
-			KimimaroLayout.BOSS_MOUND_HEIGHT
-		).Parent = structuresFolder
-
-		-- Anillo de árboles (doble hilera densa) y fémures gigantes sobre el horizonte circular (KIMIMARO2.jpg)
-		local treeCount = 16
-		for i = 1, treeCount do
-			local ang = ((i - 0.5) / treeCount) * math.pi * 2
-			local tx = math.sin(ang) * (r + 14)
-			local tf = midF - math.cos(ang) * (r + 14)
-			if not (tf < midF and math.abs(tx) < 20) then
-				KimimaroProps.ForestTree(
-					KimimaroLayout.ToCFrame(orig, tx, groundY, tf, math.deg(ang)),
-					rng:NextNumber(1.2, 1.55),
-					rng
-				).Parent = propsFolder
-				-- Segunda corona de arbustos y rocas musgosas en la base de los árboles
-				local bx = math.sin(ang) * (r + 4)
-				local bf = midF - math.cos(ang) * (r + 4)
-				local rimBush = KimimaroProps.PropMesh("22_stylized_bush", KimimaroLayout.ToCFrame(orig, bx, groundY, bf, math.deg(ang)), rng:NextNumber(4.8, 6.2))
-				if rimBush then rimBush.Parent = propsFolder end
-			end
-		end
-
-		-- Anillo vivo de matas de hierba, rocas, flores y astillas alrededor del montículo de Kimimaro
-		for i = 1, 20 do
-			local ang = (i / 20) * math.pi * 2
-			local dist = rng:NextNumber(24, r - 8)
-			local gx = math.sin(ang) * dist
-			local gf = midF - math.cos(ang) * dist
-			-- Mantener despejado el corredor frontal que lleva al montículo de Kimimaro
-			local onFrontPath = (gf < midF and math.abs(gx) < 13)
-			if not onFrontPath then
-				KimimaroProps.GrassTuft(KimimaroLayout.ToCFrame(orig, gx, groundY, gf, rng:NextNumber(0, 360)), rng:NextNumber(1.0, 1.55), rng).Parent = propsFolder
-				if i % 3 == 0 then
-					KimimaroProps.BrokenBoneShards(KimimaroLayout.ToCFrame(orig, gx, groundY, gf, 0), 3, rng).Parent = propsFolder
-				end
-				if i % 4 == 0 then
-					KimimaroProps.MossyBoulderCluster(KimimaroLayout.ToCFrame(orig, gx, groundY, gf, rng:NextNumber(0, 360)), rng:NextNumber(0.85, 1.15), rng).Parent = propsFolder
-				end
-			end
-		end
-		for i = 1, 4 do
-			local ang = (i / 4) * math.pi * 2 + 0.4
-			local mx = math.sin(ang) * 28
-			local mf = midF - math.cos(ang) * 28
-			KimimaroProps.MushroomCluster(KimimaroLayout.ToCFrame(orig, mx, groundY, mf, 0), 1.1, rng).Parent = propsFolder
-		end
-		KimimaroProps.SteppingStones(KimimaroLayout.ToCFrame(orig, 0, groundY, midF - 38, 0), 36, 7, rng).Parent = propsFolder
-		KimimaroProps.ForestPollenVolume(KimimaroLayout.ToCFrame(orig, 0, groundY + 12, midF, 0), Vector3.new(r * 1.6, 18, r * 1.6), 28).Parent = propsFolder
+		KimimaroProps.MossyEarthMound(KimimaroLayout.ToCFrame(orig, b.X, groundY, b.F, 0), 15.5, KimimaroLayout.BOSS_MOUND_HEIGHT).Parent = structuresFolder
 
 		for _, fPt in ipairs({
 			{ -54, midF + 44, 62 }, { 54, midF + 44, 62 },
 			{ -68, midF - 8, 54 }, { 68, midF - 8, 54 },
 		}) do
-			KimimaroProps.GiantFemurPillar(KimimaroLayout.ToCFrame(orig, fPt[1], groundY, fPt[2], rng:NextNumber(-18, 18)), fPt[3]).Parent = propsFolder
+			KimimaroProps.GiantFemurPillar(KimimaroLayout.ToCFrame(orig, fPt[1], groundY, fPt[2], rng:NextNumber(-16, 16)), fPt[3], true).Parent = propsFolder
 		end
 
-		-- Racimos de huesos laterales y flores multicolores por la pradera
+		local treeCount = 10
+		for i = 1, treeCount do
+			local ang = ((i - 0.5) / treeCount) * math.pi * 2
+			local tx = math.sin(ang) * (r + 14)
+			local tf = midF - math.cos(ang) * (r + 14)
+			if not (tf < midF and math.abs(tx) < 22) then
+				local tree = if i % 3 == 0
+					then KimimaroProps.PineTree(KimimaroLayout.ToCFrame(orig, tx, groundY, tf, math.deg(ang)), rng:NextNumber(1.22, 1.48), rng, false)
+					else KimimaroProps.ForestTree(KimimaroLayout.ToCFrame(orig, tx, groundY, tf, math.deg(ang)), rng:NextNumber(1.22, 1.48), rng, false)
+				tree.Parent = propsFolder
+			end
+		end
+
 		for _, side in ipairs({ -1, 1 }) do
-			KimimaroProps.BoneCluster(KimimaroLayout.ToCFrame(orig, side * 46, groundY, midF - 14, side * 24), 1.25, rng).Parent = propsFolder
-			KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, side * 26, groundY, midF - 24, 0), 9.5, 12, rng).Parent = propsFolder
-			KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, side * 28, groundY, midF + 18, 0), 9.0, 11, rng).Parent = propsFolder
-			local bamboo = KimimaroProps.PropMesh("51_bamboo_cluster", KimimaroLayout.ToCFrame(orig, side * 58, groundY, midF + 26, side * -20), 20)
-			if bamboo then bamboo.Parent = propsFolder end
+			KimimaroProps.BoneCluster(KimimaroLayout.ToCFrame(orig, side * 46, groundY, midF - 14, side * 24), 1.22, rng).Parent = propsFolder
+			KimimaroProps.FlowerPatch(KimimaroLayout.ToCFrame(orig, side * 28, groundY, midF - 24, 0), 7.5, 6, rng).Parent = propsFolder
+			KimimaroProps.GrassTuft(KimimaroLayout.ToCFrame(orig, side * 32, groundY, midF + 18, rng:NextNumber(0, 360)), 1.25, rng).Parent = propsFolder
+			KimimaroProps.BambooCluster(KimimaroLayout.ToCFrame(orig, side * 56, groundY, midF + 26, side * -20), 19, rng).Parent = propsFolder
+			KimimaroProps.FernFrondCluster(KimimaroLayout.ToCFrame(orig, side * 42, groundY, midF + 38, side * 15), 1.35, rng).Parent = propsFolder
+			KimimaroProps.FireflyCluster(KimimaroLayout.ToCFrame(orig, side * 36, groundY, midF + 4, 0), 4, 200 + side).Parent = propsFolder
 		end
+		KimimaroProps.MossyArchBridgeTrim(KimimaroLayout.ToCFrame(orig, 0, groundY, 12, 0), 18).Parent = propsFolder
 
-		-- Portal 3D de Hunyuan (01_rift_portal_arch) envuelto en costillas óseas DETRÁS de Kimimaro (KIMIMARO3.jpg)
-		-- Inicia SELLADO/APAGADO hasta que Kimimaro sea derrotado.
 		local p = KimimaroLayout.EXIT_PORTAL_LOCAL
-		local exitPortal = KimimaroProps.GaaraExitPortal(
+		KimimaroProps.GaaraExitPortal(
 			KimimaroLayout.ToCFrame(orig, p.X, groundY, p.F, 0),
-			{
-				Active = false,
-				ArchHeight = 32,
-				TargetLabel = "ARENA DE GAARA",
-				SubLabel = "SELLADO — Derrota a Kimimaro",
-			}
-		)
-		exitPortal.Parent = structuresFolder
+			{ Active = false, ArchHeight = 32, TargetLabel = "ARENA DE GAARA", SubLabel = "SELLADO — Derrota a Kimimaro" }
+		).Parent = structuresFolder
 	end
 end
 
-function KimimaroStage.BuildZone(stage: Model, zoneId: string, origin: Vector3?, createSpawnLocation: boolean?): Model
-	local orig = origin or KimimaroLayout.DEFAULT_ORIGIN
-	local z = KimimaroLayout.Zones[zoneId]
-	assert(z ~= nil, "Zona desconocida en KimimaroLayout: " .. tostring(zoneId))
+function KimimaroStage.PickBranchOffers(
+	roundNum: number,
+	visitedTemplates: { [string]: boolean }?,
+	candidateSlots: { CandidateSlot }?,
+	isBeforeBoss: boolean?,
+	rng: Random?
+): { KimimaroLayout.DoorOffer }
+	return Core.PickBranchOffers(KimimaroLayout, roundNum, visitedTemplates, candidateSlots, isBeforeBoss, rng)
+end
 
-	local zoneModel = Instance.new("Model")
-	zoneModel.Name = z.Id
-	zoneModel:SetAttribute("ZoneId", z.Id)
-	zoneModel:SetAttribute("ZoneType", z.ZoneType)
-	zoneModel:SetAttribute("ChamberNumber", z.ChamberNumber or 0)
-	zoneModel:SetAttribute("BoundsCenter", KimimaroLayout.ToWorld(orig, z.CenterX, KimimaroLayout.GROUND_Y, z.CenterF))
-	zoneModel:SetAttribute("BoundsSize", Vector3.new(z.MaxX - z.MinX, 60, z.MaxF - z.MinF))
-	zoneModel.WorldPivot = KimimaroLayout.ToCFrame(orig, z.CenterX, KimimaroLayout.GROUND_Y, z.CenterF, 0)
-	zoneModel.Parent = stage
+local function buildChamberModel(orig: Vector3, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
+	local z = KimimaroLayout.Templates[templateId]
+	assert(z ~= nil, "Plantilla desconocida en KimimaroLayout: " .. tostring(templateId))
+
+	local chamberModel = Instance.new("Model")
+	chamberModel.Name = "ActiveChamber"
+	chamberModel:SetAttribute("TemplateId", z.Id)
+	chamberModel:SetAttribute("DisplayName", z.DisplayName)
+	chamberModel:SetAttribute("Category", z.Category)
+	chamberModel:SetAttribute("EventKind", z.EventKind or "")
+	chamberModel:SetAttribute("ChamberNumber", roundNum)
+	chamberModel:SetAttribute("BoundsCenter", KimimaroLayout.ToWorld(orig, z.CenterX, KimimaroLayout.GROUND_Y, z.CenterF))
+	chamberModel:SetAttribute("BoundsSize", Vector3.new(z.MaxX - z.MinX, 60, z.MaxF - z.MinF))
+	chamberModel.WorldPivot = KimimaroLayout.ToCFrame(orig, z.CenterX, KimimaroLayout.GROUND_Y, z.CenterF, 0)
 
 	local structuresFolder = Instance.new("Folder")
 	structuresFolder.Name = "Structures"
@@ -685,31 +586,144 @@ function KimimaroStage.BuildZone(stage: Model, zoneId: string, origin: Vector3?,
 	boundsFolder.Name = "Bounds"
 	local markersFolder = Instance.new("Folder")
 	markersFolder.Name = "Markers"
+	local doorsFolder = Instance.new("Folder")
+	doorsFolder.Name = "Doors"
 
 	populateZoneGeometry(orig, z, structuresFolder, propsFolder, createSpawnLocation)
-	buildZoneBounds(orig, z, boundsFolder)
-	buildZoneMarkers(orig, z, markersFolder)
+	Core.BuildSafetyBounds(orig, KimimaroLayout.GROUND_Y, z, boundsFolder, KimimaroLayout.ToWorld, KimimaroLayout.ToCFrame)
+	Core.BuildZoneMarkers(orig, KimimaroLayout.GROUND_Y, z, markersFolder, KimimaroLayout.ToCFrame, "Kimimaro", KimimaroLayout.BOSS_SPAWN_LOCAL, KimimaroLayout.BOSS_MOUND_HEIGHT)
 
-	structuresFolder.Parent = zoneModel
-	task.wait()
-	propsFolder.Parent = zoneModel
-	task.wait()
-	boundsFolder.Parent = zoneModel
-	markersFolder.Parent = zoneModel
-	task.wait()
+	structuresFolder.Parent = chamberModel
+	propsFolder.Parent = chamberModel
+	boundsFolder.Parent = chamberModel
+	markersFolder.Parent = chamberModel
+	doorsFolder.Parent = chamberModel
+	return chamberModel
+end
 
-	return zoneModel
+function KimimaroStage.LoadChamber(stage: Model, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
+	local orig = stage:GetPivot().Position
+	local newChamber = buildChamberModel(orig, templateId, roundNum, createSpawnLocation)
+	local old = stage:FindFirstChild("ActiveChamber")
+	if old then
+		old:Destroy()
+	end
+	Core.SetStageDoorOffers(stage, {})
+
+	newChamber.Parent = stage
+	stage:SetAttribute("ActiveTemplateId", templateId)
+	stage:SetAttribute("ActiveRound", roundNum)
+	KimimaroStage.ApplyZoneLighting(templateId)
+
+	local zoneDef = KimimaroLayout.Templates[templateId]
+	if zoneDef then
+		KimimaroHazards.StartForChamber(stage, newChamber, zoneDef)
+	end
+	return newChamber
+end
+
+function KimimaroStage.SetupBranchDoors(stage: Model, doorOffers: { KimimaroLayout.DoorOffer }, locked: boolean, instant: boolean?)
+	local chamber = stage:FindFirstChild("ActiveChamber")
+	if not chamber then
+		return
+	end
+	local templateId = chamber:GetAttribute("TemplateId") :: string?
+	local z = if templateId then KimimaroLayout.Templates[templateId] else nil
+	if not z or #z.DoorBays == 0 then
+		return
+	end
+
+	local orig = stage:GetPivot().Position
+	local groundY = KimimaroLayout.GROUND_Y
+	local doorsFolder = chamber:FindFirstChild("Doors") :: Folder?
+	if not doorsFolder then
+		doorsFolder = Instance.new("Folder")
+		doorsFolder.Name = "Doors"
+		doorsFolder.Parent = chamber
+	end
+	doorsFolder:ClearAllChildren()
+
+	local boundsFolder = chamber:FindFirstChild("Bounds") :: Folder?
+	if boundsFolder then
+		for _, child in ipairs(boundsFolder:GetChildren()) do
+			if string.sub(child.Name, 1, 14) == "ZoneGate_Exit_" then
+				child:Destroy()
+			end
+		end
+	end
+
+	local offerByBay: { [number]: KimimaroLayout.DoorOffer } = {}
+	for _, offer in ipairs(doorOffers) do
+		offerByBay[offer.DoorIndex] = offer
+	end
+	Core.SetStageDoorOffers(stage, doorOffers)
+	chamber:SetAttribute("DoorCount", #doorOffers)
+
+	for _, bay in ipairs(z.DoorBays) do
+		local bayY = groundY + (bay.ElevatedY or 0)
+		local bayCf = KimimaroLayout.ToCFrame(orig, bay.X, bayY, bay.F, bay.YawDeg)
+		local offer = offerByBay[bay.Index]
+		if offer then
+			if bay.ElevatedY and bay.ElevatedY > 0 then
+				Core.MakePart(
+					Vector3.new(bay.Width + 6, bay.ElevatedY, 7),
+					KimimaroLayout.ToCFrame(orig, bay.X, groundY + bay.ElevatedY * 0.5, bay.F + 1.2, bay.YawDeg),
+					{
+						Name = "DoorStepPlinth_" .. tostring(bay.Index),
+						Material = Enum.Material.Cobblestone,
+						Color = Palette.MossStoneDark,
+						CanCollide = true, CanTouch = false, CanQuery = false, CastShadow = false,
+					}
+				).Parent = doorsFolder
+			end
+			local gateStyle: KimimaroLayout.GateStyle = if offer.TargetCategory == "Boss"
+				then "BossKimimaro"
+				elseif offer.TargetCategory == "Event" then "Event"
+				else "Combat"
+			KimimaroProps.AbilityDoorGate(bayCf, {
+				DoorIndex = bay.Index,
+				OpeningWidth = bay.Width,
+				Style = gateStyle,
+				UpgradeSlot = offer.Slot,
+				Title = offer.Title,
+				SubTitle = offer.SubTitle,
+				DestinationLabel = offer.TargetDisplayName,
+				AccentColor = offer.AccentColor,
+				Locked = locked,
+			}).Parent = doorsFolder
+
+			local pathSpan = KimimaroProps.ConnectingForestPath(bayCf, bay.Width + 4, 62, offer.AccentColor)
+			pathSpan.Name = "DoorPath_" .. tostring(bay.Index)
+			pathSpan.Parent = doorsFolder
+
+			if boundsFolder then
+				local gateBlocker = Core.MakePart(Vector3.new(bay.Width + 1, 20, 2.2), bayCf * CFrame.new(0, 10, 0), {
+					Name = "ZoneGate_Exit_" .. tostring(bay.Index),
+					Transparency = 1, CanCollide = locked, CanQuery = false, CanTouch = false, CastShadow = false,
+				})
+				gateBlocker:SetAttribute("DoorIndex", bay.Index)
+				gateBlocker.Parent = boundsFolder
+			end
+		else
+			KimimaroProps.ClosedBayWall(bayCf, bay.Width).Parent = doorsFolder
+		end
+	end
+
+	Core.SetBranchDoorsLocked(stage, locked, if instant ~= nil then instant else true)
+end
+
+function KimimaroStage.SetBranchDoorsLocked(stage: Model, locked: boolean, instant: boolean?)
+	Core.SetBranchDoorsLocked(stage, locked, instant)
+end
+
+function KimimaroStage.GetDoorTriggers(stage: Model): { DoorTriggerHandle }
+	return Core.GetDoorTriggers(stage)
 end
 
 function KimimaroStage.Build(options: BuildOptions?): Model
 	local orig = (options and options.Origin) or KimimaroLayout.DEFAULT_ORIGIN
 	local shouldApplyLighting = if options and options.ApplyLighting ~= nil then options.ApplyLighting else true
 	local createSpawnLocation = (options ~= nil and options.CreateSpawnLocation == true)
-	if options and options.UseHunyuanMeshes ~= nil then
-		KimimaroLayout.USE_HUNYUAN_MESHES = options.UseHunyuanMeshes
-	else
-		KimimaroLayout.USE_HUNYUAN_MESHES = true
-	end
 
 	KimimaroStage.Clear(orig)
 	if shouldApplyLighting then
@@ -722,49 +736,66 @@ function KimimaroStage.Build(options: BuildOptions?): Model
 	stage.WorldPivot = CFrame.new(orig)
 	stage.Parent = workspace
 
-	for _, zoneId in ipairs(KimimaroLayout.ZoneOrder) do
-		KimimaroStage.BuildZone(stage, zoneId, orig, createSpawnLocation)
-	end
+	buildForestBackdrop(orig).Parent = stage
 
+	local initialTemplateId = (options and options.InitialTemplateId) or KimimaroLayout.PickInitialTemplateId()
+	if not KimimaroLayout.Templates[initialTemplateId] then
+		initialTemplateId = KimimaroLayout.PickInitialTemplateId()
+	end
+	KimimaroStage.LoadChamber(stage, initialTemplateId, 1, createSpawnLocation)
 	return stage
 end
 
-function KimimaroStage.GetZoneIdForRound(roundNum: number): string
-	local idx = math.clamp(roundNum, 1, #KimimaroStage.ROUND_ZONES)
-	return KimimaroStage.ROUND_ZONES[idx]
-end
-
-function KimimaroStage.GetZoneDef(zoneId: string): KimimaroLayout.ZoneDef?
-	return KimimaroLayout.Zones[zoneId]
-end
-
-function KimimaroStage.GetZoneEntryPosition(zoneId: string, origin: Vector3?): Vector3
-	local orig = origin or KimimaroLayout.DEFAULT_ORIGIN
-	local z = KimimaroLayout.Zones[zoneId]
-	local entryF = if z then z.MinF + 16 else 16
-	return KimimaroLayout.ToWorld(orig, 0, KimimaroLayout.GROUND_Y + 3, entryF)
-end
-
-function KimimaroStage.GetZoneExitPosition(zoneId: string, origin: Vector3?): Vector3?
-	local orig = origin or KimimaroLayout.DEFAULT_ORIGIN
-	local z = KimimaroLayout.Zones[zoneId]
-	if not z then
-		return nil
+function KimimaroStage.GetActiveTemplateId(stage: Model): string
+	local id = stage:GetAttribute("ActiveTemplateId")
+	if typeof(id) == "string" and KimimaroLayout.Templates[id] then
+		return id
 	end
-	if z.ZoneType == "Boss" then
-		local p = KimimaroLayout.EXIT_PORTAL_LOCAL
-		return KimimaroLayout.ToWorld(orig, p.X, KimimaroLayout.GROUND_Y + 5, p.F)
-	end
-	if not z.ExitWidth then
-		return nil
-	end
-	return KimimaroLayout.ToWorld(orig, 0, KimimaroLayout.GROUND_Y + 4, z.MaxF - 2)
+	return KimimaroLayout.DEFAULT_START_TEMPLATE_ID
 end
 
-function KimimaroStage.GetZoneBounds(zoneId: string, origin: Vector3?, includeExit: boolean?): Types.ActiveZoneInfo
-	local orig = origin or KimimaroLayout.DEFAULT_ORIGIN
-	local z = KimimaroLayout.Zones[zoneId]
-	assert(z ~= nil, "Zona desconocida en KimimaroLayout: " .. tostring(zoneId))
+function KimimaroStage.GetActiveZoneDef(stage: Model): KimimaroLayout.ZoneDef
+	return KimimaroLayout.Templates[KimimaroStage.GetActiveTemplateId(stage)]
+end
+
+function KimimaroStage.IsActiveEventChamber(stage: Model): boolean
+	return KimimaroStage.GetActiveZoneDef(stage).Category == "Event"
+end
+
+function KimimaroStage.GetActiveEventLabel(stage: Model): string?
+	local z = KimimaroStage.GetActiveZoneDef(stage)
+	return if z.Category == "Event" then (z.EventDescription or z.DisplayName) else nil
+end
+
+function KimimaroStage.GetActiveEntryPosition(stage: Model): Vector3
+	local orig = stage:GetPivot().Position
+	local z = KimimaroStage.GetActiveZoneDef(stage)
+	return KimimaroLayout.ToWorld(orig, 0, KimimaroLayout.GROUND_Y + 3, z.EntryF)
+end
+
+function KimimaroStage.GetActiveZoneBounds(stage: Model, includeExit: boolean?): Types.ActiveZoneInfo
+	local orig = stage:GetPivot().Position
+	local z = KimimaroStage.GetActiveZoneDef(stage)
+	local exitPos: Vector3? = nil
+	if includeExit then
+		if z.Category == "Boss" then
+			local p = KimimaroLayout.EXIT_PORTAL_LOCAL
+			exitPos = KimimaroLayout.ToWorld(orig, p.X, KimimaroLayout.GROUND_Y + 5, p.F)
+		elseif #z.DoorBays > 0 then
+			local offers = Core.GetStageDoorOffers(stage)
+			local targetBay: Core.DoorBayDef? = nil
+			if #offers > 0 then
+				for _, b in ipairs(z.DoorBays) do
+					if b.Index == offers[1].DoorIndex then
+						targetBay = b
+						break
+					end
+				end
+			end
+			local bay = targetBay or z.DoorBays[2] or z.DoorBays[1]
+			exitPos = (KimimaroLayout.ToCFrame(orig, bay.X, KimimaroLayout.GROUND_Y + 4, bay.F, bay.YawDeg) * CFrame.new(0, 0, 2)).Position
+		end
+	end
 	return {
 		Id = z.Id,
 		Name = z.DisplayName,
@@ -773,14 +804,48 @@ function KimimaroStage.GetZoneBounds(zoneId: string, origin: Vector3?, includeEx
 		Radius = z.Radius,
 		HalfSizeX = (z.MaxX - z.MinX) * 0.5,
 		HalfSizeZ = (z.MaxF - z.MinF) * 0.5,
-		ExitPos = if includeExit then KimimaroStage.GetZoneExitPosition(zoneId, orig) else nil,
+		ExitPos = exitPos,
 	}
 end
 
-function KimimaroStage.GetZoneEnemySpawns(stage: Model, zoneId: string): { Vector3 }
+function KimimaroStage.GetZoneIdForRound(roundNum: number): string
+	return KimimaroStage.ROUND_ZONES[math.clamp(roundNum, 1, #KimimaroStage.ROUND_ZONES)]
+end
+
+function KimimaroStage.GetZoneDef(zoneId: string): KimimaroLayout.ZoneDef?
+	return KimimaroLayout.Templates[zoneId] or KimimaroLayout.Templates[KimimaroLayout.DEFAULT_START_TEMPLATE_ID]
+end
+
+function KimimaroStage.GetZoneEntryPosition(zoneId: string, origin: Vector3?): Vector3
+	local orig = origin or KimimaroLayout.DEFAULT_ORIGIN
+	local z = KimimaroLayout.Templates[zoneId]
+	return KimimaroLayout.ToWorld(orig, 0, KimimaroLayout.GROUND_Y + 3, if z then z.EntryF else 16)
+end
+
+function KimimaroStage.GetZoneBounds(zoneId: string, origin: Vector3?, includeExit: boolean?): Types.ActiveZoneInfo
+	local orig = origin or KimimaroLayout.DEFAULT_ORIGIN
+	local z = KimimaroLayout.Templates[zoneId] or KimimaroLayout.Templates[KimimaroLayout.DEFAULT_START_TEMPLATE_ID]
+	local exitPos: Vector3? = nil
+	if includeExit and z.Category == "Boss" then
+		local p = KimimaroLayout.EXIT_PORTAL_LOCAL
+		exitPos = KimimaroLayout.ToWorld(orig, p.X, KimimaroLayout.GROUND_Y + 5, p.F)
+	end
+	return {
+		Id = z.Id,
+		Name = z.DisplayName,
+		Shape = z.Shape,
+		Center = KimimaroLayout.ToWorld(orig, z.CenterX, KimimaroLayout.GROUND_Y + 3, z.CenterF),
+		Radius = z.Radius,
+		HalfSizeX = (z.MaxX - z.MinX) * 0.5,
+		HalfSizeZ = (z.MaxF - z.MinF) * 0.5,
+		ExitPos = exitPos,
+	}
+end
+
+function KimimaroStage.GetZoneEnemySpawns(stage: Model, _zoneId: string): { Vector3 }
 	local spawns: { Vector3 } = {}
-	local zoneModel = stage:FindFirstChild(zoneId)
-	local markers = if zoneModel then zoneModel:FindFirstChild("Markers") else nil
+	local chamber = stage:FindFirstChild("ActiveChamber")
+	local markers = if chamber then chamber:FindFirstChild("Markers") else nil
 	if markers then
 		for _, child in ipairs(markers:GetChildren()) do
 			if child:IsA("BasePart") and string.sub(child.Name, 1, 11) == "EnemySpawn_" then
@@ -789,14 +854,14 @@ function KimimaroStage.GetZoneEnemySpawns(stage: Model, zoneId: string): { Vecto
 		end
 	end
 	if #spawns == 0 then
-		table.insert(spawns, KimimaroStage.GetZoneBounds(zoneId).Center)
+		table.insert(spawns, KimimaroStage.GetActiveZoneBounds(stage, false).Center)
 	end
 	return spawns
 end
 
 function KimimaroStage.GetBossSpawn(stage: Model, origin: Vector3?): Vector3
-	local zoneModel = stage:FindFirstChild("Kimimaro_Z5")
-	local markers = if zoneModel then zoneModel:FindFirstChild("Markers") else nil
+	local chamber = stage:FindFirstChild("ActiveChamber")
+	local markers = if chamber then chamber:FindFirstChild("Markers") else nil
 	local bossMarker = if markers then markers:FindFirstChild("BossSpawn") else nil
 	if bossMarker and bossMarker:IsA("BasePart") then
 		return bossMarker.Position + Vector3.new(0, 1, 0)
@@ -806,237 +871,46 @@ function KimimaroStage.GetBossSpawn(stage: Model, origin: Vector3?): Vector3
 	return KimimaroLayout.ToWorld(orig, b.X, KimimaroLayout.GROUND_Y + KimimaroLayout.BOSS_MOUND_HEIGHT + 1, b.F)
 end
 
-function KimimaroStage.GetZoneExitTrigger(stage: Model, zoneId: string): BasePart?
-	local zoneModel = stage:FindFirstChild(zoneId)
-	local bounds = if zoneModel then zoneModel:FindFirstChild("Bounds") else nil
-	local trig = if bounds then bounds:FindFirstChild("GateExitTrigger") else nil
-	if trig and trig:IsA("BasePart") then
-		return trig
-	end
-	return nil
+function KimimaroStage.GetZoneExitTrigger(stage: Model, _zoneId: string): BasePart?
+	local handles = KimimaroStage.GetDoorTriggers(stage)
+	return if #handles > 0 then handles[1].Trigger else nil
+end
+
+function KimimaroStage.SetZoneGatesLocked(stage: Model, _zoneId: string, _lockEntry: boolean, lockExit: boolean, instant: boolean?)
+	KimimaroStage.SetBranchDoorsLocked(stage, lockExit, instant)
+end
+
+function KimimaroStage.IsEventChamber(zoneId: string): boolean
+	local z = KimimaroLayout.Templates[zoneId]
+	return z ~= nil and z.Category == "Event"
 end
 
 function KimimaroStage.GetExitPortal(stage: Model): Model?
-	local zoneModel = stage:FindFirstChild("Kimimaro_Z5")
-	local structures = if zoneModel then zoneModel:FindFirstChild("Structures") else nil
+	local chamber = stage:FindFirstChild("ActiveChamber")
+	local structures = if chamber then chamber:FindFirstChild("Structures") else nil
 	local portal = if structures then structures:FindFirstChild("GaaraExitPortal") else nil
-	if portal and portal:IsA("Model") then
-		return portal
-	end
-	return nil
+	return if portal and portal:IsA("Model") then portal else nil
 end
 
 function KimimaroStage.GetExitPortalTrigger(stage: Model): BasePart?
 	local portal = KimimaroStage.GetExitPortal(stage)
 	local trig = if portal then portal:FindFirstChild("GaaraPortalTrigger") else nil
-	if trig and trig:IsA("BasePart") then
-		return trig
-	end
-	return nil
+	return if trig and trig:IsA("BasePart") then trig else nil
 end
 
-local function applySealGateState(gateModel: Model, locked: boolean, instant: boolean?)
-	local alreadyLocked = gateModel:GetAttribute("Locked")
-	gateModel:SetAttribute("Locked", locked)
-
-	local style = (gateModel:GetAttribute("GateStyle") :: string?) or "Combat"
-	local activeColor = if locked then Palette.SealSealed else (if style == "BossKimimaro" then Palette.PortalGold else Palette.SealOpen)
-
-	local barrier = gateModel:FindFirstChild("SealBarrier")
-	if barrier and barrier:IsA("BasePart") then
-		barrier.CanCollide = locked
-		barrier.Transparency = if locked then 0.45 else 1
-	end
-
-	for _, child in ipairs(gateModel:GetChildren()) do
-		if child:IsA("BasePart") and child.Name == "SealLantern" then
-			child.Color = activeColor
-			local light = child:FindFirstChildOfClass("PointLight")
-			if light then
-				light.Color = activeColor
-			end
-		elseif child:IsA("BasePart") and child.Name == "GateCrestOrb" then
-			local gui = child:FindFirstChild("GateSignGui")
-			local statusLbl = if gui then gui:FindFirstChild("Status") else nil
-			if statusLbl and statusLbl:IsA("TextLabel") then
-				statusLbl.Text = if locked then "SELLADA — Derrota a los enemigos" else "ABIERTA — Avanza"
-				statusLbl.TextColor3 = if locked then Color3.fromRGB(255, 146, 118) else Color3.fromRGB(160, 248, 178)
-			end
-		end
-	end
-
-	local token = (gateAnimTokens[gateModel] or 0) + 1
-	gateAnimTokens[gateModel] = token
-
-	for _, leafName in ipairs({ "LeftDoorLeaf", "RightDoorLeaf" }) do
-		local leafModel = gateModel:FindFirstChild(leafName)
-		if leafModel and leafModel:IsA("Model") then
-			local closedCf = leafModel:GetAttribute("ClosedCFrame") :: CFrame?
-			local openCf = leafModel:GetAttribute("OpenCFrame") :: CFrame?
-			local panel = leafModel:FindFirstChild("LeafPanel")
-			if panel and panel:IsA("BasePart") then
-				panel.CanCollide = locked
-			end
-			if closedCf and openCf then
-				local targetCf = if locked then closedCf else openCf
-				if instant or alreadyLocked == locked then
-					leafModel:PivotTo(targetCf)
-				else
-					local startCf = leafModel:GetPivot()
-					local alphaVal = Instance.new("NumberValue")
-					alphaVal.Value = 0
-					local conn = alphaVal:GetPropertyChangedSignal("Value"):Connect(function()
-						if gateAnimTokens[gateModel] ~= token or not leafModel.Parent then
-							return
-						end
-						leafModel:PivotTo(startCf:Lerp(targetCf, alphaVal.Value))
-					end)
-					local tween = TweenService:Create(
-						alphaVal,
-						TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-						{ Value = 1 }
-					)
-					tween.Completed:Once(function()
-						conn:Disconnect()
-						alphaVal:Destroy()
-						if gateAnimTokens[gateModel] == token and leafModel.Parent then
-							leafModel:PivotTo(targetCf)
-						end
-					end)
-					tween:Play()
-				end
-			end
-		end
-	end
-end
-
-function KimimaroStage.SetZoneGatesLocked(stage: Model, zoneId: string, lockEntry: boolean, lockExit: boolean, instant: boolean?)
-	local zoneModel = stage:FindFirstChild(zoneId)
-	if not zoneModel then
-		return
-	end
-
-	local bounds = zoneModel:FindFirstChild("Bounds")
-	if bounds then
-		local entryGate = bounds:FindFirstChild("ZoneGate_Entry")
-		if entryGate and entryGate:IsA("BasePart") then
-			entryGate.CanCollide = lockEntry
-			entryGate.Transparency = if lockEntry then 0.55 else 1
-		end
-		local exitGate = bounds:FindFirstChild("ZoneGate_Exit")
-		if exitGate and exitGate:IsA("BasePart") then
-			exitGate.CanCollide = lockExit
-			exitGate.Transparency = 1
-		end
-	end
-
-	local structures = zoneModel:FindFirstChild("Structures")
-	local sealGate = if structures then structures:FindFirstChild("ExitSealGate") else nil
-	if sealGate and sealGate:IsA("Model") then
-		applySealGateState(sealGate, lockExit, instant)
-	end
-end
-
--- Activa o desactiva el portal 3D hacia la Arena de Gaara detrás de Kimimaro.
 function KimimaroStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?)
-	local portal = KimimaroStage.GetExitPortal(stage)
-	if not portal then
-		return
-	end
-	portal:SetAttribute("Active", active)
-
-	local core = portal:FindFirstChild("PortalCore")
-	if core and core:IsA("BasePart") then
-		local targetColor = if active then Palette.PortalGold else Palette.PortalDormant
-		local targetTransparency = if active then 0.18 else 0.86
-		if instant then
-			core.Color = targetColor
-			core.Transparency = targetTransparency
-		else
-			TweenService:Create(
-				core,
-				TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Color = targetColor, Transparency = targetTransparency }
-			):Play()
-		end
-
-		local light = core:FindFirstChild("PortalLight")
-		if light and light:IsA("PointLight") then
-			light.Enabled = active
-			light.Brightness = if active then 4.8 else 0
-		end
-
-		local particles = core:FindFirstChild("PortalVortexParticles")
-		if particles and particles:IsA("ParticleEmitter") then
-			particles.Rate = if active then 48 else 0
-			if active then
-				particles:Emit(30)
-			end
-		end
-
-		local prompt = core:FindFirstChild("GaaraPortalPrompt")
-		if prompt and prompt:IsA("ProximityPrompt") then
-			prompt.Enabled = active
-		end
-	end
-
-	local ring = portal:FindFirstChild("PortalEnergyRing")
-	if ring and ring:IsA("BasePart") then
-		local targetT = if active then 0.52 else 1
-		if instant then
-			ring.Transparency = targetT
-		else
-			TweenService:Create(
-				ring,
-				TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Transparency = targetT }
-			):Play()
-		end
-	end
-
-	local trigger = portal:FindFirstChild("GaaraPortalTrigger")
-	if trigger and trigger:IsA("BasePart") then
-		trigger.CanTouch = active
-	end
-
-	local signAnchor = portal:FindFirstChild("PortalSignAnchor")
-	local gui = if signAnchor then signAnchor:FindFirstChild("PortalSignGui") else nil
-	if gui then
-		local titleLbl = gui:FindFirstChild("Title")
-		local statusLbl = gui:FindFirstChild("Status")
-		if titleLbl and titleLbl:IsA("TextLabel") then
-			titleLbl.TextColor3 = if active then Palette.PortalCoreLight else Color3.fromRGB(204, 206, 198)
-		end
-		if statusLbl and statusLbl:IsA("TextLabel") then
-			statusLbl.Text = if active then "PORTAL ACTIVO — Entra para avanzar" else "SELLADO — Derrota a Kimimaro"
-			statusLbl.TextColor3 = if active then Palette.PortalGold else Color3.fromRGB(255, 146, 118)
-		end
-	end
+	Core.SetExitPortalActive(KimimaroStage.GetExitPortal(stage), active, instant)
 end
 
--- Enlaza automáticamente la derrota del modelo de Kimimaro con la activación del portal 3D hacia Gaara.
 function KimimaroStage.BindPortalToBoss(stage: Model, bossModel: Model, onEnterPortal: ((player: Player) -> ())?)
-	KimimaroStage.SetExitPortalActive(stage, false, true)
-
-	local hum = bossModel:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum.Died:Once(function()
-			KimimaroStage.SetExitPortalActive(stage, true, false)
-		end)
-	end
-
-	if onEnterPortal then
-		local portal = KimimaroStage.GetExitPortal(stage)
-		local core = if portal then portal:FindFirstChild("PortalCore") else nil
-		local prompt = if core then core:FindFirstChild("GaaraPortalPrompt") else nil
-		if prompt and prompt:IsA("ProximityPrompt") then
-			prompt.Triggered:Connect(function(player: Player)
-				if portal and portal:GetAttribute("Active") == true then
-					onEnterPortal(player)
-				end
-			end)
-		end
-	end
+	Core.BindPortalToBoss(
+		KimimaroStage.GetExitPortal(stage),
+		bossModel,
+		function(active: boolean, instant: boolean?)
+			KimimaroStage.SetExitPortalActive(stage, active, instant)
+		end,
+		onEnterPortal
+	)
 end
 
 return KimimaroStage
