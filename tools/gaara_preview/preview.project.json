@@ -4,30 +4,40 @@
     "$className": "DataModel",
     "Workspace": {
       "$className": "Workspace",
-      "$properties": { "StreamingEnabled": false }
+      "$properties": {
+        "StreamingEnabled": false
+      }
     },
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "Shared": {
         "$className": "Folder",
-        "Types": { "$path": "../../src/shared/Types.luau" }
+        "Types": {
+          "$path": "../../src/shared/Types.luau"
+        }
       },
       "Assets": {
         "$className": "Folder",
-        "NarutoPropMeshes": { "$path": "../../art/Naruto/NarutoPropMeshes.rbxmx" }
+        "NarutoPropMeshes": {
+          "$path": "../../art/Naruto/NarutoPropMeshes.rbxmx"
+        }
       },
-      "GaaraPreviewAction": { "$className": "RemoteEvent" }
+      "GaaraPreviewAction": {
+        "$className": "RemoteEvent"
+      }
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",
-      "Preview": { "$path": "Preview.server.luau" },
+      "Preview": {
+        "$path": "Preview.server.luau"
+      },
       "Maps": {
         "$className": "Folder",
         "Gaara": {
-          "$className": "Folder",
-          "GaaraLayout": { "$path": "../../src/server/Maps/Gaara/GaaraLayout.luau" },
-          "GaaraProps": { "$path": "../../src/server/Maps/Gaara/GaaraProps.luau" },
-          "GaaraStage": { "$path": "../../src/server/Maps/Gaara/GaaraStage.luau" }
+          "$path": "../../src/server/Maps/Gaara"
+        },
+        "Shared": {
+          "$path": "../../src/server/Maps/Shared"
         }
       }
     },
@@ -35,7 +45,21 @@
       "$className": "StarterPlayer",
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
-        "GaaraPreviewClient": { "$path": "Preview.client.luau" }
+        "GaaraPreviewClient": {
+          "$path": "Preview.client.luau"
+        },
+        "MapAmbientController": {
+          "$path": "../../src/client/Controllers/MapAmbientController.luau"
+        },
+        "ArcSight": {
+          "$path": "../../src/client/Controllers/ArcSight.luau"
+        },
+        "ZabuzaAtmosphereController": {
+          "$path": "../../src/client/Controllers/ZabuzaAtmosphereController.luau"
+        },
+        "ArcEnvironment": {
+          "$path": "../ArcEnvironment.client.luau"
+        }
       }
     }
   }

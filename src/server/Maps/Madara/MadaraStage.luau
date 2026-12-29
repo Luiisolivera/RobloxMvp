@@ -4,6 +4,8 @@
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Encounter = require(script.Parent.Parent.Shared.ArcEncounter)
+local Scenery = require(script.Parent.Parent.Shared.ArcScenery)
 local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local MadaraLayout = require(script.Parent:WaitForChild("MadaraLayout"))
@@ -37,22 +39,21 @@ function MadaraStage.ApplyLighting()
 	Lighting.Brightness = 1.95
 	Lighting.Ambient = Color3.fromRGB(112, 72, 64)
 	Lighting.OutdoorAmbient = Color3.fromRGB(148, 88, 76)
-	Lighting.ExposureCompensation = 0.14
+	Lighting.ExposureCompensation = 0.47
 	Lighting.EnvironmentDiffuseScale = 0.56
 	Lighting.EnvironmentSpecularScale = 0.28
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if not atmosphere then atmosphere = Instance.new("Atmosphere"); atmosphere.Parent = Lighting end
-	atmosphere.Density = 0.34
 	atmosphere.Offset = 0.20
 	atmosphere.Color = Color3.fromRGB(154, 78, 66)
-	atmosphere.Decay = Color3.fromRGB(112, 34, 34)
+	atmosphere.Decay = Color3.fromRGB(111, 83, 104)
 	atmosphere.Glare = 0.25
 	atmosphere.Haze = 2.2
 
 	local cc = Lighting:FindFirstChild("MadaraColorCorrection") :: ColorCorrectionEffect?
 	if not cc then cc = Instance.new("ColorCorrectionEffect"); cc.Name = "MadaraColorCorrection"; cc.Parent = Lighting end
-	cc.Saturation = 0.14; cc.Contrast = 0.12; cc.TintColor = Color3.fromRGB(255, 224, 212)
+	cc.Saturation = -0.04; cc.Contrast = 0.035; cc.TintColor = Color3.fromRGB(255, 241, 237)
 
 	local bloom = Lighting:FindFirstChild("MadaraBloom") :: BloomEffect?
 	if not bloom then bloom = Instance.new("BloomEffect"); bloom.Name = "MadaraBloom"; bloom.Parent = Lighting end
@@ -70,12 +71,11 @@ function MadaraStage.ApplyZoneLighting(templateIdOrPreset: string)
 	if not profile then return end
 	Lighting.ClockTime = profile.ClockTime
 	Lighting.Brightness = profile.Brightness
-	Lighting.Ambient = profile.Ambient
-	Lighting.OutdoorAmbient = profile.OutdoorAmbient
+	Lighting.Ambient = profile.Ambient:Lerp(Color3.fromRGB(165, 147, 158), 0.57)
+	Lighting.OutdoorAmbient = profile.OutdoorAmbient:Lerp(Color3.fromRGB(165, 147, 158), 0.57)
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
-		atmosphere.Density = profile.AtmosphereDensity
-		atmosphere.Color = profile.FogColor
+		atmosphere.Color = profile.FogColor:Lerp(Color3.fromRGB(177, 159, 170), 0.43)
 		atmosphere.Haze = profile.AtmosphereHaze
 	end
 	local clouds = workspace.Terrain:FindFirstChild("MadaraClouds")
@@ -102,7 +102,6 @@ local function buildWarBackdrop(orig: Vector3): Folder
 	folder.Name = "MadaraBackdrop"
 	local g = MadaraLayout.GROUND_Y
 	-- Luna de sangre con halo giratorio y meteoros suspendidos SIN PointLight
-	MadaraProps.BloodMoonSphere(MadaraLayout.ToCFrame(orig, 0, g + 160, 390, 0), 42).Parent = folder
 	for i, m in ipairs({ { -135, 130, 145, 22 }, { 140, 140, 175, 26 }, { -72, 128, 290, 20 }, { 80, 136, 300, 24 } }) do
 		MadaraProps.SuspendedMeteor(MadaraLayout.ToCFrame(orig, m[1], g + m[2], m[3], 0), m[4], i * 1.1).Parent = folder
 	end
@@ -295,14 +294,19 @@ end
 function MadaraStage.LoadChamber(stage: Model, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
 	local orig = stage:GetPivot().Position
 	local newChamber = buildChamberModel(orig, templateId, roundNum, createSpawnLocation)
+	Encounter.Reset(stage)
 	local old = stage:FindFirstChild("ActiveChamber"); if old then old:Destroy() end
 	Core.SetStageDoorOffers(stage, {})
+	Scenery.Build(stage, newChamber, MadaraLayout, "Madara", roundNum)
 	newChamber.Parent = stage
 	stage:SetAttribute("ActiveTemplateId", templateId)
 	stage:SetAttribute("ActiveRound", roundNum)
 	MadaraStage.ApplyZoneLighting(templateId)
 	local def = MadaraLayout.Templates[templateId]
 	if def then MadaraHazards.StartForChamber(stage, newChamber, def) end
+	if stage:GetAttribute("IsBossRoom") then
+		Encounter.Start(stage, newChamber, MadaraStage.GetExitPortal(stage), "Madara")
+	end
 	return newChamber
 end
 
@@ -335,8 +339,9 @@ function MadaraStage.SetupBranchDoors(stage: Model, doorOffers: { MadaraLayout.D
 				Title = offer.Title, SubTitle = offer.SubTitle, DestinationLabel = offer.TargetDisplayName,
 				AccentColor = offer.AccentColor, Locked = locked,
 			}).Parent = doorsFolder
-			local pathSpan = MadaraProps.ConnectingWarPath(bayCf, bay.Width + 4, 56, offer.AccentColor)
+			local pathSpan = MadaraProps.ConnectingWarPath(bayCf, bay.Width + 4, 21, offer.AccentColor)
 			pathSpan.Name = "DoorPath_" .. tostring(bay.Index); pathSpan.Parent = doorsFolder
+			Scenery.Corridor(doorsFolder, bayCf, bay, offer, "Madara")
 			if boundsFolder then
 				local blk = Core.MakePart(Vector3.new(bay.Width + 1, 20, 2.2), bayCf * CFrame.new(0, 10, 0), {
 					Name = "ZoneGate_Exit_" .. tostring(bay.Index), Transparency = 1, CanCollide = locked, CanQuery = false, CanTouch = false, CastShadow = false,
@@ -429,9 +434,16 @@ function MadaraStage.GetExitPortal(stage: Model): Model?
 	return if p and p:IsA("Model") then p else nil
 end
 function MadaraStage.GetExitPortalTrigger(stage: Model): BasePart? local p = MadaraStage.GetExitPortal(stage); local t = if p then p:FindFirstChild("FinalArcPortalTrigger") else nil; return if t and t:IsA("BasePart") then t else nil end
-function MadaraStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?) Core.SetExitPortalActive(MadaraStage.GetExitPortal(stage), active, instant) end
-function MadaraStage.BindPortalToBoss(stage: Model, bossModel: Model, onEnterPortal: ((player: Player) -> ())?)
-	Core.BindPortalToBoss(MadaraStage.GetExitPortal(stage), bossModel, function(a: boolean, inst: boolean?) MadaraStage.SetExitPortalActive(stage, a, inst) end, onEnterPortal)
+function MadaraStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?)
+	if active and stage:GetAttribute("IsBossRoom") then
+		Encounter.Phase(stage, "Victory", instant)
+	else
+		Core.SetExitPortalActive(MadaraStage.GetExitPortal(stage), active, instant)
+	end
 end
+
+MadaraStage.ResetBossEncounter = Encounter.Reset
+MadaraStage.SetBossFightPhase = Encounter.Phase
+MadaraStage.BindPortalToBoss = Encounter.Bind
 
 return MadaraStage

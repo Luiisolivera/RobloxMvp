@@ -7,6 +7,8 @@
 
 local Lighting = game:GetService("Lighting")
 
+local Encounter = require(script.Parent.Parent.Shared.ArcEncounter)
+local Scenery = require(script.Parent.Parent.Shared.ArcScenery)
 local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
 local Types = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Types"))
 local KimimaroLayout = require(script.Parent:WaitForChild("KimimaroLayout"))
@@ -60,7 +62,6 @@ function KimimaroStage.ApplyLighting()
 		atmosphere = Instance.new("Atmosphere")
 		atmosphere.Parent = Lighting
 	end
-	atmosphere.Density = 0.22
 	atmosphere.Offset = 0.12
 	atmosphere.Color = Color3.fromRGB(200, 224, 240)
 	atmosphere.Decay = Color3.fromRGB(158, 188, 174)
@@ -121,7 +122,6 @@ function KimimaroStage.ApplyZoneLighting(templateIdOrPreset: string)
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
-		atmosphere.Density = profile.AtmosphereDensity
 		atmosphere.Color = profile.FogColor
 		atmosphere.Haze = profile.AtmosphereHaze
 	end
@@ -604,12 +604,14 @@ end
 function KimimaroStage.LoadChamber(stage: Model, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
 	local orig = stage:GetPivot().Position
 	local newChamber = buildChamberModel(orig, templateId, roundNum, createSpawnLocation)
+	Encounter.Reset(stage)
 	local old = stage:FindFirstChild("ActiveChamber")
 	if old then
 		old:Destroy()
 	end
 	Core.SetStageDoorOffers(stage, {})
 
+	Scenery.Build(stage, newChamber, KimimaroLayout, "Kimimaro", roundNum)
 	newChamber.Parent = stage
 	stage:SetAttribute("ActiveTemplateId", templateId)
 	stage:SetAttribute("ActiveRound", roundNum)
@@ -618,6 +620,9 @@ function KimimaroStage.LoadChamber(stage: Model, templateId: string, roundNum: n
 	local zoneDef = KimimaroLayout.Templates[templateId]
 	if zoneDef then
 		KimimaroHazards.StartForChamber(stage, newChamber, zoneDef)
+	end
+	if stage:GetAttribute("IsBossRoom") then
+		Encounter.Start(stage, newChamber, KimimaroStage.GetExitPortal(stage), "Kimimaro")
 	end
 	return newChamber
 end
@@ -692,9 +697,10 @@ function KimimaroStage.SetupBranchDoors(stage: Model, doorOffers: { KimimaroLayo
 				Locked = locked,
 			}).Parent = doorsFolder
 
-			local pathSpan = KimimaroProps.ConnectingForestPath(bayCf, bay.Width + 4, 62, offer.AccentColor)
+			local pathSpan = KimimaroProps.ConnectingForestPath(bayCf, bay.Width + 4, 21, offer.AccentColor)
 			pathSpan.Name = "DoorPath_" .. tostring(bay.Index)
 			pathSpan.Parent = doorsFolder
+			Scenery.Corridor(doorsFolder, bayCf, bay, offer, "Kimimaro")
 
 			if boundsFolder then
 				local gateBlocker = Core.MakePart(Vector3.new(bay.Width + 1, 20, 2.2), bayCf * CFrame.new(0, 10, 0), {
@@ -899,18 +905,15 @@ function KimimaroStage.GetExitPortalTrigger(stage: Model): BasePart?
 end
 
 function KimimaroStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?)
-	Core.SetExitPortalActive(KimimaroStage.GetExitPortal(stage), active, instant)
+	if active and stage:GetAttribute("IsBossRoom") then
+		Encounter.Phase(stage, "Victory", instant)
+	else
+		Core.SetExitPortalActive(KimimaroStage.GetExitPortal(stage), active, instant)
+	end
 end
 
-function KimimaroStage.BindPortalToBoss(stage: Model, bossModel: Model, onEnterPortal: ((player: Player) -> ())?)
-	Core.BindPortalToBoss(
-		KimimaroStage.GetExitPortal(stage),
-		bossModel,
-		function(active: boolean, instant: boolean?)
-			KimimaroStage.SetExitPortalActive(stage, active, instant)
-		end,
-		onEnterPortal
-	)
-end
+KimimaroStage.ResetBossEncounter = Encounter.Reset
+KimimaroStage.SetBossFightPhase = Encounter.Phase
+KimimaroStage.BindPortalToBoss = Encounter.Bind
 
 return KimimaroStage

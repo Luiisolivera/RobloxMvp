@@ -15,9 +15,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
+local NonLinearMapCore = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
 local ZabuzaLayout = require(script.Parent:WaitForChild("ZabuzaLayout"))
 local ZabuzaProps = require(script.Parent:WaitForChild("ZabuzaProps"))
 local ZabuzaHazards = require(script.Parent:WaitForChild("ZabuzaHazards"))
+local ZabuzaSharedEnv = require(script.Parent:WaitForChild("ZabuzaSharedEnv"))
+local ZabuzaObjects = require(script.Parent:WaitForChild("ZabuzaObjects"))
+local ZabuzaBiomeProps = require(script.Parent:WaitForChild("ZabuzaBiomeProps"))
 
 local Palette = ZabuzaLayout.Palette
 
@@ -51,6 +55,29 @@ ZabuzaStage.TOTAL_CHAMBERS = ZabuzaLayout.TOTAL_CHAMBERS
 
 local gateAnimTokens: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local stageDoorOffers: { [Model]: { ZabuzaLayout.DoorOffer } } = setmetatable({}, { __mode = "k" }) :: any
+local bossSequenceTokens: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local bossWatchConns: { [Model]: { RBXScriptConnection } } = setmetatable({}, { __mode = "k" }) :: any
+local bossWatchedModels: { [Model]: { [Model]: boolean } } = setmetatable({}, { __mode = "k" }) :: any
+
+local function clearBossWatchers(stage: Model)
+	bossSequenceTokens[stage] = (bossSequenceTokens[stage] or 0) + 1
+	local conns = bossWatchConns[stage]
+	if conns then
+		for _, c in ipairs(conns) do
+			c:Disconnect()
+		end
+		bossWatchConns[stage] = nil
+	end
+	bossWatchedModels[stage] = nil
+end
+
+local SWAMP_TREE_PALETTE: NonLinearMapCore.ForestTreePalette = {
+	Trunk = Color3.fromRGB(72, 62, 48),
+	TrunkDark = Color3.fromRGB(52, 46, 36),
+	CanopyDark = Color3.fromRGB(48, 66, 46),
+	CanopyMid = Color3.fromRGB(62, 84, 56),
+	CanopyLight = Color3.fromRGB(78, 102, 68),
+}
 
 local function makePart(size: Vector3, cframe: CFrame, props: { [string]: any }?): Part
 	local part = Instance.new("Part")
@@ -106,6 +133,36 @@ local function fillTerrainBlock(origin: Vector3, xMin: number, xMax: number, yMi
 	workspace.Terrain:FillBlock(CFrame.new(ZabuzaLayout.ToWorld(origin, cx, cy, cf)), size, mat)
 end
 
+-- Delega la limpieza de Terrain por cámara al módulo compartido ZabuzaSharedEnv
+local function clearChamberTerrain(stage: Model, orig: Vector3)
+	ZabuzaSharedEnv.ClearChamberTerrain(stage, orig)
+end
+
+-- Genera bancos suaves de barro, roca y musgo solo para las salas que usan Terrain.
+-- Sala 1 (Combat_MuelleBastion) ahora usa paredes grandes de bloques y agua solo bajo el muelle.
+local function buildChamberSwampTerrain(stage: Model, orig: Vector3, z: ZabuzaLayout.ZoneDef)
+	-- Extensiones de agua con límites múltiplos de 4 studs y limpieza exacta a Air al salir.
+	local preset = z.VisualPreset
+	if preset == "Combat_AndamiosAlameda" then
+		ZabuzaSharedEnv.FillChamberWater(stage, orig, -72, 72, 136, 180, 12, true)
+	elseif preset == "Combat_PatioCarga" then
+		ZabuzaSharedEnv.FillChamberWater(stage, orig, -108, -88, -28, 136, 12, true)
+		ZabuzaSharedEnv.FillChamberWater(stage, orig, 88, 108, -28, 136, 12, true)
+		ZabuzaSharedEnv.FillChamberWater(stage, orig, -108, 108, 136, 156, 12, true)
+	elseif preset == "Combat_RotondaPilares" then
+		ZabuzaSharedEnv.FillChamberWater(stage, orig, -88, 88, 136, 168, 12, true)
+	elseif preset == "Combat_RuinaQuebrada" then
+		ZabuzaSharedEnv.FillChamberWater(stage, orig, -88, 88, 136, 160, 12, true)
+	elseif preset == "Combat_EsclusaTorii" then
+		ZabuzaSharedEnv.FillChamberWater(stage, orig, -88, 88, 136, 172, 12, true)
+	elseif preset == "Boss_ZabuzaAltar" then
+		ZabuzaSharedEnv.FillChamberWater(stage, orig, -124, -88, -28, 136, 12, true)
+		ZabuzaSharedEnv.FillChamberWater(stage, orig, 88, 124, -28, 136, 12, true)
+		ZabuzaSharedEnv.FillChamberWater(stage, orig, -124, 124, 136, 204, 12, true)
+		ZabuzaSharedEnv.FillChamberWater(stage, orig, -88, 88, -56, -28, 12, true)
+	end
+end
+
 -- Limpia el modelo ZabuzaStage previo, efectos de iluminación y Terrain por bloques
 function ZabuzaStage.Clear(origin: Vector3?)
 	local orig = origin or ZabuzaLayout.DEFAULT_ORIGIN
@@ -113,6 +170,7 @@ function ZabuzaStage.Clear(origin: Vector3?)
 	if existing then
 		if existing:IsA("Model") then
 			ZabuzaHazards.StopAll(existing)
+			clearChamberTerrain(existing, orig)
 		end
 		existing:Destroy()
 	end
@@ -138,33 +196,33 @@ function ZabuzaStage.Clear(origin: Vector3?)
 	end
 end
 
--- Aplica iluminación costera cinematográfica y clara para la Tierra de las Olas
+-- Aplica iluminación de atardecer nublado (ClockTime 17.6) con niebla gris azulada
 function ZabuzaStage.ApplyLighting()
 	pcall(function()
 		(Lighting :: any).LightingStyle = Enum.LightingStyle.Soft
 	end)
 
-	Lighting.ClockTime = 16.3
+	Lighting.ClockTime = 17.6
 	Lighting.GeographicLatitude = 34
-	Lighting.Brightness = 2.35
-	Lighting.Ambient = Color3.fromRGB(108, 118, 134)
-	Lighting.OutdoorAmbient = Color3.fromRGB(154, 168, 184)
-	Lighting.ExposureCompensation = 0.12
+	Lighting.Brightness = 1.65
+	Lighting.Ambient = Color3.fromRGB(78, 88, 102)
+	Lighting.OutdoorAmbient = Color3.fromRGB(116, 122, 134)
+	Lighting.ExposureCompensation = 0.04
 	Lighting.EnvironmentDiffuseScale = 0.78
 	Lighting.EnvironmentSpecularScale = 0.45
-	Lighting.ShadowSoftness = 0.22
+	Lighting.ShadowSoftness = 0.28
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if not atmosphere then
 		atmosphere = Instance.new("Atmosphere")
 		atmosphere.Parent = Lighting
 	end
-	atmosphere.Density = 0.26
+	-- IMPORTANTE: Atmosphere.Density la controla exclusivamente el cliente (ZabuzaAtmosphereController).
 	atmosphere.Offset = 0.08
-	atmosphere.Color = Color3.fromRGB(196, 218, 232)
-	atmosphere.Decay = Color3.fromRGB(142, 164, 184)
-	atmosphere.Glare = 0.30
-	atmosphere.Haze = 1.25
+	atmosphere.Color = Color3.fromRGB(134, 152, 170)
+	atmosphere.Decay = Color3.fromRGB(108, 102, 114)
+	atmosphere.Glare = 0.22
+	atmosphere.Haze = 2.1
 
 	local cc = Lighting:FindFirstChild("ZabuzaColorCorrection") :: ColorCorrectionEffect?
 	if not cc then
@@ -172,9 +230,9 @@ function ZabuzaStage.ApplyLighting()
 		cc.Name = "ZabuzaColorCorrection"
 		cc.Parent = Lighting
 	end
-	cc.Saturation = 0.06
-	cc.Contrast = 0.11
-	cc.TintColor = Color3.fromRGB(246, 248, 255)
+	cc.Saturation = -0.06
+	cc.Contrast = 0.14
+	cc.TintColor = Color3.fromRGB(238, 240, 248)
 
 	local bloom = Lighting:FindFirstChild("ZabuzaBloom") :: BloomEffect?
 	if not bloom then
@@ -182,9 +240,9 @@ function ZabuzaStage.ApplyLighting()
 		bloom.Name = "ZabuzaBloom"
 		bloom.Parent = Lighting
 	end
-	bloom.Intensity = 0.38
-	bloom.Size = 20
-	bloom.Threshold = 1.15
+	bloom.Intensity = 0.24
+	bloom.Size = 22
+	bloom.Threshold = 1.25
 
 	local sunRays = Lighting:FindFirstChild("ZabuzaSunRays") :: SunRaysEffect?
 	if not sunRays then
@@ -192,17 +250,17 @@ function ZabuzaStage.ApplyLighting()
 		sunRays.Name = "ZabuzaSunRays"
 		sunRays.Parent = Lighting
 	end
-	sunRays.Intensity = 0.12
-	sunRays.Spread = 0.65
+	sunRays.Intensity = 0.08
+	sunRays.Spread = 0.7
 
 	local clouds = workspace.Terrain:FindFirstChild("ZabuzaClouds") :: Clouds?
 	if not clouds then
 		clouds = Instance.new("Clouds")
 		clouds.Name = "ZabuzaClouds"
 	end
-	clouds.Cover = 0.56
-	clouds.Density = 0.38
-	clouds.Color = Color3.fromRGB(236, 242, 248)
+	clouds.Cover = 0.78
+	clouds.Density = 0.52
+	clouds.Color = Color3.fromRGB(178, 184, 198)
 	clouds.Parent = workspace.Terrain
 end
 
@@ -221,7 +279,7 @@ function ZabuzaStage.ApplyZoneLighting(templateIdOrPreset: string)
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
-		atmosphere.Density = profile.AtmosphereDensity
+		-- Atmosphere.Density NO se escribe en el servidor para no sobrescribir el cliente.
 		atmosphere.Color = profile.FogColor
 		atmosphere.Haze = profile.AtmosphereHaze
 	end
@@ -232,46 +290,26 @@ function ZabuzaStage.ApplyZoneLighting(templateIdOrPreset: string)
 	end
 end
 
--- Construye el mar continuo y acantilados lejanos UNA sola vez alrededor de Origin
+-- Construye el agua oscura SOLO bajo el muelle y su canal estrecho hasta las paredes
 function ZabuzaStage.BuildTerrain(origin: Vector3?)
 	local orig = origin or ZabuzaLayout.DEFAULT_ORIGIN
 	local terrain = workspace.Terrain
 	local waterY = ZabuzaLayout.WATER_Y
 
-	terrain.WaterColor = Palette.SeaWater
-	terrain.WaterReflectance = 0.65
-	terrain.WaterTransparency = 0.42
-	terrain.WaterWaveSize = 0.14
-	terrain.WaterWaveSpeed = 8
+	terrain.WaterColor = Palette.SwampWater
+	terrain.WaterReflectance = 0.30
+	terrain.WaterTransparency = 0.34
+	terrain.WaterWaveSize = 0.08
+	terrain.WaterWaveSpeed = 5
 
-	terrain:SetMaterialColor(Enum.Material.Grass, Palette.CoastGrass)
-	terrain:SetMaterialColor(Enum.Material.Rock, Palette.CoastCliff)
+	terrain:SetMaterialColor(Enum.Material.Mud, Palette.SwampMud)
+	terrain:SetMaterialColor(Enum.Material.Rock, Palette.SwampRock)
+	terrain:SetMaterialColor(Enum.Material.LeafyGrass, Palette.SwampMoss)
+	terrain:SetMaterialColor(Enum.Material.Grass, Palette.SwampMoss)
+	terrain:SetMaterialColor(Enum.Material.Ground, Palette.SwampWoodDark)
 
-	local chunk = 360
-	for fStart = -220, 420, chunk do
-		local fEnd = math.min(420, fStart + chunk)
-		fillTerrainBlock(orig, -440, 440, waterY - 12, waterY, fStart, fEnd, Enum.Material.Water)
-		task.wait()
-	end
-
-	-- Acantilados costeros lejanos a la izquierda (-X) fieles a ZABUZA1.jpg
-	fillTerrainBlock(orig, -420, -210, waterY - 6, waterY + 26, -60, 320, Enum.Material.Rock)
-	fillTerrainBlock(orig, -420, -225, waterY + 26, waterY + 34, -40, 290, Enum.Material.Grass)
+	fillTerrainBlock(orig, -88, 88, waterY - 12, waterY, -28, 136, Enum.Material.Water)
 	task.wait()
-end
-
--- Fondo lejano persistente sobre el horizonte (puentes rotos y niebla lejana)
-local function buildSeaBackdrop(orig: Vector3): Folder
-	local folder = Instance.new("Folder")
-	folder.Name = "SeaBackdrop"
-	local deckY = ZabuzaLayout.DECK_Y
-
-	ZabuzaProps.DistantBridgeSpan(ZabuzaLayout.ToCFrame(orig, -165, deckY + 2, 235, 22), 145).Parent = folder
-	ZabuzaProps.DistantBridgeSpan(ZabuzaLayout.ToCFrame(orig, 185, deckY - 1, 250, -18), 130).Parent = folder
-	ZabuzaProps.DistantBridgeSpan(ZabuzaLayout.ToCFrame(orig, -175, deckY - 2, -95, -15), 110).Parent = folder
-	ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, -125, deckY + 6, 175, 0), Vector3.new(120, 14, 150), 8).Parent = folder
-	ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 125, deckY + 6, 175, 0), Vector3.new(120, 14, 150), 8).Parent = folder
-	return folder
 end
 
 -- Determina si un ángulo perimetral de una sala circular cae dentro de una bahía de puerta
@@ -422,7 +460,8 @@ local function addRectWallRailings(
 	z: ZabuzaLayout.ZoneDef,
 	structuresFolder: Folder,
 	damageLeft: boolean,
-	damageRight: boolean
+	damageRight: boolean,
+	useWoodenRope: boolean?
 )
 	local deckY = ZabuzaLayout.DECK_Y
 	local leftBays: { ZabuzaLayout.DoorBayDef } = {}
@@ -439,6 +478,13 @@ local function addRectWallRailings(
 		end
 	end
 
+	local function makeRail(cf: CFrame, len: number, damaged: boolean): Model
+		if useWoodenRope then
+			return ZabuzaProps.WoodenRopeRailing(cf, len, damaged)
+		end
+		return ZabuzaProps.StoneBalusterRailing(cf, len, damaged)
+	end
+
 	local function buildSideRailings(xPos: number, bays: { ZabuzaLayout.DoorBayDef }, damaged: boolean)
 		local sorted = table.clone(bays)
 		table.sort(sorted, function(a, b)
@@ -449,21 +495,13 @@ local function addRectWallRailings(
 			local bayStart = bay.F - bay.Width * 0.5 - 1.2
 			local gapLen = bayStart - cursorF
 			if gapLen > 3 then
-				ZabuzaProps.StoneBalusterRailing(
-					ZabuzaLayout.ToCFrame(orig, xPos, deckY, cursorF + gapLen * 0.5, 0),
-					gapLen,
-					damaged
-				).Parent = structuresFolder
+				makeRail(ZabuzaLayout.ToCFrame(orig, xPos, deckY, cursorF + gapLen * 0.5, 0), gapLen, damaged).Parent = structuresFolder
 			end
 			cursorF = bay.F + bay.Width * 0.5 + 1.2
 		end
 		local endLen = (z.MaxF - 1) - cursorF
 		if endLen > 3 then
-			ZabuzaProps.StoneBalusterRailing(
-				ZabuzaLayout.ToCFrame(orig, xPos, deckY, cursorF + endLen * 0.5, 0),
-				endLen,
-				damaged
-			).Parent = structuresFolder
+			makeRail(ZabuzaLayout.ToCFrame(orig, xPos, deckY, cursorF + endLen * 0.5, 0), endLen, damaged).Parent = structuresFolder
 		end
 	end
 
@@ -479,21 +517,13 @@ local function addRectWallRailings(
 		local bayLeft = bay.X - bay.Width * 0.5 - 1.2
 		local gapW = bayLeft - cursorX
 		if gapW > 3 then
-			ZabuzaProps.StoneBalusterRailing(
-				ZabuzaLayout.ToCFrame(orig, cursorX + gapW * 0.5, deckY, z.MaxF + 0.6, 90),
-				gapW,
-				false
-			).Parent = structuresFolder
+			makeRail(ZabuzaLayout.ToCFrame(orig, cursorX + gapW * 0.5, deckY, z.MaxF + 0.6, 90), gapW, false).Parent = structuresFolder
 		end
 		cursorX = bay.X + bay.Width * 0.5 + 1.2
 	end
 	local rightGap = z.MaxX - cursorX
 	if rightGap > 3 then
-		ZabuzaProps.StoneBalusterRailing(
-			ZabuzaLayout.ToCFrame(orig, cursorX + rightGap * 0.5, deckY, z.MaxF + 0.6, 90),
-			rightGap,
-			false
-		).Parent = structuresFolder
+		makeRail(ZabuzaLayout.ToCFrame(orig, cursorX + rightGap * 0.5, deckY, z.MaxF + 0.6, 90), rightGap, false).Parent = structuresFolder
 	end
 end
 
@@ -522,27 +552,84 @@ local function populateZoneGeometry(
 				RadiusMargin = bay.Width * 0.5 + 4,
 			})
 		end
+		local circleTheme: ZabuzaProps.CircularDeckTheme? = nil
+		if preset == "Combat_RotondaPilares" then
+			circleTheme = {
+				DeckMaterial = Enum.Material.Slate,
+				DeckColor = Palette.DeadwoodDeck,
+				OuterRingColor = Palette.DeadwoodRing,
+				InnerRingColor = Color3.fromRGB(94, 108, 120),
+				UseWoodenRope = true,
+			}
+		elseif preset == "Event_RefugioAliado" then
+			circleTheme = {
+				DeckMaterial = Enum.Material.WoodPlanks,
+				DeckColor = Palette.CabinWoodDeck,
+				OuterRingColor = Palette.VillagePlankDark,
+				InnerRingColor = Palette.VillagePlankMid,
+				UseWoodenRope = true,
+			}
+		elseif preset == "Boss_ZabuzaAltar" then
+			circleTheme = {
+				DeckMaterial = Enum.Material.Slate,
+				DeckColor = Palette.BossWetStone,
+				OuterRingColor = Palette.BossWetStoneDark,
+				InnerRingColor = Palette.BossWetStoneInner,
+				SkipRailings = true,
+			}
+		end
 		ZabuzaProps.CircularBridgeDeck(
 			ZabuzaLayout.ToCFrame(orig, 0, deckY, midF, 0),
 			z.Radius,
 			dropToWater,
 			(z.EntryWidth or 22) * 0.5,
 			skipArcs,
-			true
+			true,
+			circleTheme
 		).Parent = structuresFolder
 	else
+		local isSwampDock = (preset ~= "Boss_ZabuzaAltar")
+		local plankOverride: { Color3 }? = nil
+		local matOverride: Enum.Material? = nil
+		if preset == "Combat_AndamiosAlameda" then
+			plankOverride = { Palette.BambooPlankLight, Palette.BambooPlankMid, Palette.BambooPlankDark }
+		elseif preset == "Combat_PatioCarga" then
+			plankOverride = { Palette.VillagePlankLight, Palette.VillagePlankMid, Palette.VillagePlankDark }
+		elseif preset == "Combat_RuinaQuebrada" then
+			plankOverride = { Palette.RuinSlabLight, Palette.RuinSlabMid, Palette.RuinSlabDark }
+			matOverride = Enum.Material.Cobblestone
+		elseif preset == "Combat_EsclusaTorii" then
+			plankOverride = { Palette.SluiceSlabLight, Palette.SluiceSlabMid, Palette.SluiceSlabDark }
+			matOverride = Enum.Material.Slate
+		elseif preset == "Event_SantuarioNiebla" then
+			plankOverride = { Palette.ShrineStoneLight, Palette.ShrineStoneMid, Palette.ShrineStoneDark }
+			matOverride = Enum.Material.Cobblestone
+		elseif preset == "Event_Mercader" then
+			plankOverride = { Palette.MerchantWoodLight, Palette.MerchantWoodMid, Palette.MerchantWoodDark }
+		elseif preset == "Event_AlmacenReliquias" then
+			plankOverride = { Palette.VaultStoneLight, Palette.VaultStoneMid, Palette.VaultStoneDark }
+			matOverride = Enum.Material.Slate
+		end
 		ZabuzaProps.BridgeDeckWithHoles(
 			ZabuzaLayout.ToCFrame(orig, 0, deckY, midF, 0),
 			width + 4,
 			length + 2,
 			ZabuzaHazards.GetLocalDeckHoles(z),
-			true
+			true,
+			isSwampDock,
+			if isSwampDock then z.DoorBays else nil,
+			plankOverride,
+			matOverride
 		).Parent = structuresFolder
 		ZabuzaProps.BridgeArchPier(ZabuzaLayout.ToCFrame(orig, 0, deckY, midF, 0), width + 4, dropToWater).Parent = structuresFolder
 
 		local damagedSides = (preset == "Combat_MuelleBastion" or preset == "Combat_RuinaQuebrada")
-		ZabuzaProps.StoneBalusterRailing(ZabuzaLayout.ToCFrame(orig, 0, deckY, z.MinF - 0.6, 90), width - 2, false).Parent = structuresFolder
-		addRectWallRailings(orig, z, structuresFolder, damagedSides, preset == "Combat_RuinaQuebrada")
+		if isSwampDock then
+			ZabuzaProps.WoodenRopeRailing(ZabuzaLayout.ToCFrame(orig, 0, deckY, z.MinF - 0.6, 90), width - 2, false).Parent = structuresFolder
+		else
+			ZabuzaProps.StoneBalusterRailing(ZabuzaLayout.ToCFrame(orig, 0, deckY, z.MinF - 0.6, 90), width - 2, false).Parent = structuresFolder
+		end
+		addRectWallRailings(orig, z, structuresFolder, damagedSides, preset == "Combat_RuinaQuebrada", isSwampDock)
 	end
 
 	-- SpawnLocation opcional solo para previews aislados en Studio
@@ -560,226 +647,838 @@ local function populateZoneGeometry(
 
 	-- 2. Identidad arquitectónica, escala y props de cada escenario
 	if preset == "Combat_MuelleBastion" then
-		-- Bastión amplio de obra (ZABUZA1.jpg)
-		ZabuzaProps.ScaffoldingTower(ZabuzaLayout.ToCFrame(orig, z.MinX - 6.5, deckY - 3, midF - 14, 0), 19, 2).Parent = propsFolder
-		ZabuzaProps.ScaffoldingTower(ZabuzaLayout.ToCFrame(orig, z.MaxX + 6.5, deckY - 3, midF - 12, 0), 19, 2).Parent = propsFolder
-		ZabuzaProps.WoodenCrane(ZabuzaLayout.ToCFrame(orig, z.MaxX - 10, deckY, midF + 16, -145), 1.05).Parent = propsFolder
-		ZabuzaProps.WoodenCrane(ZabuzaLayout.ToCFrame(orig, z.MinX + 10, deckY, midF + 22, -35), 0.94).Parent = propsFolder
-		ZabuzaProps.TimberPlankBarrier(ZabuzaLayout.ToCFrame(orig, z.MinX + 11, deckY, midF - 24, 18), 11).Parent = propsFolder
-		ZabuzaProps.TimberPlankBarrier(ZabuzaLayout.ToCFrame(orig, z.MaxX - 11, deckY, midF - 18, -16), 10).Parent = propsFolder
-		ZabuzaProps.SupplyCluster(ZabuzaLayout.ToCFrame(orig, z.MinX + 16, deckY, midF + 24, 12), true).Parent = propsFolder
-		ZabuzaProps.SupplyCluster(ZabuzaLayout.ToCFrame(orig, z.MaxX - 15, deckY, midF - 26, -22), true).Parent = propsFolder
-		ZabuzaProps.StackedStoneBlocks(ZabuzaLayout.ToCFrame(orig, z.MaxX - 14, deckY, midF - 4, 8), 1.15).Parent = propsFolder
-		ZabuzaProps.TimberBundle(ZabuzaLayout.ToCFrame(orig, z.MinX + 16, deckY, midF + 28, 86)).Parent = propsFolder
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, -70, deckY + 5, midF, 0), Vector3.new(36, 12, length + 20), 7).Parent = propsFolder
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 70, deckY + 5, midF, 0), Vector3.new(36, 12, length + 20), 7).Parent = propsFolder
+		-- Sala 1 (Fase 1): PAREDES de bloques grandes (almacenes viejos y roca musgosa),
+		-- PISO de tablones WoodPlanks en 3 tonos grisáceos con charcos, musgo, sogas y bordes irregulares.
+		-- Centro despejado para combate y avisos de grúa.
+		local waterY = ZabuzaLayout.WATER_Y
+
+		-- ── PAREDES GRANDES vía módulo compartido ZabuzaSharedEnv (altas 32–35 al fondo, bajas 8–10 en entrada) ──
+		ZabuzaSharedEnv.BuildPerimeterWalls(orig, z, structuresFolder, {
+			Segments = {
+				-- Fondo / Norte (innerFace F=120 -> centerF=129, hueco limpio puerta 2 en X ∈ [-20, 20], brecha barco en [-46, -20])
+				-- 2 ventanas encendidas en el almacén de fondo-derecha + 1 en izquierda-norte = 3 en total
+				{ X = 47, F = 129, YawDeg = 0, Width = 54, Height = 35, Depth = 18, Kind = "Warehouse", IsRuined = false, LitWindows = 2 },
+				{ X = -60, F = 129, YawDeg = 0, Width = 32, Height = 32, Depth = 18, Kind = "Warehouse", IsRuined = true, LitWindows = 0 },
+				-- Izquierda / Oeste (innerFace X=-75 -> centerX=-84, hueco limpio puerta 1 en F ∈ [44, 72])
+				{ X = -84, F = 96, YawDeg = 90, Width = 48, Height = 33, Depth = 18, Kind = "Warehouse", IsRuined = true, LitWindows = 1 },
+				{ X = -84, F = 29, YawDeg = 90, Width = 30, Height = 22, Depth = 18, Kind = "Cliff", Seed = 2 },
+				{ X = -84, F = 1, YawDeg = 90, Width = 30, Height = 12, Depth = 18, Kind = "Warehouse", IsRuined = true },
+				-- Derecha / Este (lado cámara, innerFace X=+75 -> centerX=+84, hueco limpio puerta 3 en F ∈ [42, 70])
+				{ X = 84, F = 108, YawDeg = -90, Width = 24, Height = 31, Depth = 18, Kind = "Warehouse", IsRuined = false },
+				{ X = 84, F = 85, YawDeg = -90, Width = 26, Height = 20, Depth = 18, Kind = "Cliff", Seed = 3 },
+				{ X = 84, F = 28, YawDeg = -90, Width = 28, Height = 12, Depth = 18, Kind = "Cliff", Seed = 4 },
+				{ X = 84, F = 0, YawDeg = -90, Width = 28, Height = 10, Depth = 18, Kind = "Warehouse", IsRuined = true },
+				-- Entrada / Sur (frente a cámara, innerFace F=-16 -> centerF=-25; bajas 8.5–10 studs)
+				{ X = -46, F = -25, YawDeg = 180, Width = 46, Height = 10, Depth = 18, Kind = "Cliff", Seed = 5 },
+				{ X = 0, F = -25, YawDeg = 180, Width = 44, Height = 8.5, Depth = 18, Kind = "Warehouse", IsRuined = true },
+				{ X = 46, F = -25, YawDeg = 180, Width = 46, Height = 9.5, Depth = 18, Kind = "Cliff", Seed = 6 },
+				-- Esquinas
+				{ X = -84, F = 129, YawDeg = 0, Width = 20, Height = 35, Depth = 20, Kind = "Cliff", Seed = 7 },
+				{ X = 84, F = 129, YawDeg = 0, Width = 20, Height = 35, Depth = 20, Kind = "Cliff", Seed = 8 },
+				{ X = -84, F = -25, YawDeg = 0, Width = 20, Height = 10, Depth = 20, Kind = "Cliff", Seed = 9 },
+				{ X = 84, F = -25, YawDeg = 0, Width = 20, Height = 9, Depth = 20, Kind = "Cliff", Seed = 10 },
+			},
+		})
+
+		-- ── PISO: charcos oscuros cerca de bordes, tablas astilladas, manchas, musgo y sogas (sin relieve que atore) ──
+		for _, pd in ipairs({
+			{ -46, 28, 11, 7.5, 18 },
+			{ 47, 26, 10, 6.8, -24 },
+			{ -48, 84, 12, 8.2, 32 },
+			{ 46, 84, 10.5, 7.0, -14 },
+			{ -30, 97, 9.5, 6.2, 12 },
+			{ 28, 12, 9.0, 6.0, -28 },
+		}) do
+			ZabuzaProps.SwampPuddle(ZabuzaLayout.ToCFrame(orig, pd[1], deckY, pd[2], 0), pd[3], pd[4], pd[5]).Parent = propsFolder
+		end
+
+		for _, sp in ipairs({
+			{ -38, 16, 0.95, 22 },
+			{ 36, 18, 0.85, -35 },
+			{ -34, 82, 1.0, 14 },
+			{ 38, 78, 0.9, -18 },
+			{ -14, 92, 0.8, 48 },
+			{ 18, 94, 0.85, -52 },
+		}) do
+			ZabuzaProps.SwampSplinteredPlanks(ZabuzaLayout.ToCFrame(orig, sp[1], deckY, sp[2], sp[4]), sp[3]).Parent = propsFolder
+		end
+
+		for _, st in ipairs({
+			{ -50, 18, 8, 6, "Damp" },
+			{ 50, 22, 7, 6, "Tar" },
+			{ -42, 76, 9, 7, "Algae" },
+			{ 42, 92, 8, 6, "Damp" },
+			{ -22, 88, 7, 5, "Algae" },
+			{ 24, 28, 6, 5, "Tar" },
+		}) do
+			ZabuzaProps.SwampDeckStain(ZabuzaLayout.ToCFrame(orig, st[1], deckY, st[2], 0), st[3], st[4], st[5] :: any).Parent = propsFolder
+		end
+
+		for _, mp in ipairs({
+			{ -52, 12, 8.5, 6.5 },
+			{ 52, 12, 7.5, 6.5 },
+			{ -53, 88, 7.5, 8.0 },
+			{ 52, 86, 8.0, 6.5 },
+			{ -50, 34, 5.2, 4.4 },
+			{ 50, 40, 4.8, 4.6 },
+			{ -18, 98, 6.5, 4.5 },
+		}) do
+			ZabuzaProps.SwampMossPatch(ZabuzaLayout.ToCFrame(orig, mp[1], deckY, mp[2], 0), mp[3], mp[4]).Parent = propsFolder
+		end
+
+		for _, rp in ipairs({
+			{ -44, 10, 1.0, 4.8, 25 },
+			{ 40, 14, 0.9, 4.2, -35 },
+			{ -46, 82, 1.05, 5.0, 110 },
+			{ 42, 82, 0.95, 4.6, -120 },
+			{ -22, 96, 0.85, 3.8, 65 },
+		}) do
+			ZabuzaProps.SwampRopeCoil(ZabuzaLayout.ToCFrame(orig, rp[1], deckY, rp[2], rp[5]), rp[3], rp[4]).Parent = propsFolder
+		end
+
+		-- ── PUNTO FOCAL: Barco enorme encallado rompiendo la pared del fondo (sin invadir puerta 2 ni centro) ──
+		ZabuzaProps.StrandedWreckedShip(ZabuzaLayout.ToCFrame(orig, -42, deckY + 1.5, 124, -28), 1.05).Parent = propsFolder
+
+		-- ── DETALLES AGRUPADOS (esquinas asimétricas; centro despejado para combate y avisos de grúa) ──
+		ZabuzaProps.SwampCargoCluster(ZabuzaLayout.ToCFrame(orig, -46, deckY, 16, 18), 1).Parent = propsFolder
+		ZabuzaProps.BrokenSwampBoat(ZabuzaLayout.ToCFrame(orig, -50, deckY, 24, 34), 0.78, false, true).Parent = propsFolder
+		ZabuzaProps.SwampCargoCluster(ZabuzaLayout.ToCFrame(orig, 46, deckY, 16, -24), 2).Parent = propsFolder
+		ZabuzaProps.SwampCargoCluster(ZabuzaLayout.ToCFrame(orig, 47, deckY, 94, -140), 3).Parent = propsFolder
+
+		-- Botes semihundidos y escombros flotando en el canal de agua oscura (AmbientFloat en cliente)
+		local floatBoatL = ZabuzaProps.BrokenSwampBoat(ZabuzaLayout.ToCFrame(orig, -67, waterY, 36, 14), 0.92, true, false)
+		NonLinearMapCore.TagFloat(floatBoatL, 0.30, 0.95, 0.04, 0.4)
+		floatBoatL.Parent = propsFolder
+
+		local floatBoatR = ZabuzaProps.BrokenSwampBoat(ZabuzaLayout.ToCFrame(orig, 67, waterY, 78, -154), 0.90, true, false)
+		NonLinearMapCore.TagFloat(floatBoatR, 0.32, 1.05, 0.04, 2.1)
+		floatBoatR.Parent = propsFolder
+
+		ZabuzaProps.SwampFloatingDebris(ZabuzaLayout.ToCFrame(orig, -66, waterY + 0.2, 86, 0), 1).Parent = propsFolder
+		ZabuzaProps.SwampFloatingDebris(ZabuzaLayout.ToCFrame(orig, 66, waterY + 0.2, 26, 0), 2).Parent = propsFolder
+		ZabuzaProps.SwampFloatingDebris(ZabuzaLayout.ToCFrame(orig, 34, waterY + 0.2, 112, 0), 3).Parent = propsFolder
+
+		-- ── GRÚAS VISIBLES, POSTES DE PAPELES BOMBA Y PILOTES ──
+		ZabuzaProps.WoodenCrane(ZabuzaLayout.ToCFrame(orig, z.MaxX - 9, deckY, 88, -145), 1.08).Parent = propsFolder
+		ZabuzaProps.WoodenCrane(ZabuzaLayout.ToCFrame(orig, z.MinX + 9, deckY, 86, -35), 0.98).Parent = propsFolder
+
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, -49.5, deckY, 34, 15), "Post").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, 49.5, deckY, 40, -18), "Post").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, -45.8, deckY, 72, 10), "Log").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, 45.8, deckY, 76, -12), "Post").Parent = propsFolder
+
+		for _, pil in ipairs({
+			{ -67, 16, 3, 14 },
+			{ -67, 94, 3, 15 },
+			{ 67, 16, 2, 13 },
+			{ 67, 96, 3, 16 },
+			{ -36, 112, 2, 13 },
+			{ 36, 112, 2, 13 },
+		}) do
+			ZabuzaProps.SwampDockPilingCluster(ZabuzaLayout.ToCFrame(orig, pil[1], waterY + 2, pil[2], 0), pil[3], pil[4]).Parent = propsFolder
+		end
+
+		-- ── FAROLES NARANJAS vía módulo compartido ZabuzaSharedEnv (tope 3 con luz + 3 puertas = 6 <= 8) ──
+		ZabuzaSharedEnv.PlaceRoomLanterns(orig, deckY, propsFolder, {
+			{ X = -24, F = 9, YawDeg = 180, WantLight = true, Style = "Framed" },
+			{ X = 24, F = 9, YawDeg = 180, WantLight = true, Style = "Framed" },
+			{ X = -26, F = 98, YawDeg = -25, WantLight = true, Style = "Framed" },
+			{ X = 49, F = 26, YawDeg = -90, WantLight = false, Style = "Framed" },
+			{ X = -49, F = 80, YawDeg = 90, WantLight = false, Style = "Framed" },
+		}, 3)
+
+		-- ── AMBIENTE: 1 niebla baja/transparente en barco + 2 luciérnagas en bordes (total con 3 pasillos = 6 <= 6) ──
+		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, -40, deckY - 1.5, 112, 0), Vector3.new(34, 5, 22), 4, 0.86, 0.65).Parent = propsFolder
+		ZabuzaProps.SwampFireflyEmitter(ZabuzaLayout.ToCFrame(orig, -48, deckY + 4, midF, 0), Vector3.new(18, 6, 76), 5).Parent = propsFolder
+		ZabuzaProps.SwampFireflyEmitter(ZabuzaLayout.ToCFrame(orig, 48, deckY + 4, midF, 0), Vector3.new(18, 6, 76), 5).Parent = propsFolder
 
 	elseif preset == "Combat_AndamiosAlameda" then
-		-- Pasarela estrecha y larga con 3 pórticos monumentales (ZABUSA2.jpg)
-		for _, pf in ipairs({ 28, 70, 112 }) do
-			ZabuzaProps.GantryArch(ZabuzaLayout.ToCFrame(orig, 0, deckY, pf, 0), z.MaxX - 1.5, 34).Parent = structuresFolder
+		-- Sala 2: Cañaveral de bambú con pasarelas verdosas, torre de andamios torcida y luz verde fría.
+		-- Centro despejado para combate, avisos de grúa y los 2 huecos (-14, 58) / (14, 96).
+		local waterY = ZabuzaLayout.WATER_Y
+
+		-- ── PAREDES COMPARTIDAS (tema jade/bambú; altas 30–35 al fondo, bajas 8.5–12 en entrada/cámara) ──
+		ZabuzaSharedEnv.BuildPerimeterWalls(orig, z, structuresFolder, {
+			Theme = {
+				CliffRock = Palette.BambooCliffRock,
+				CliffDark = Palette.BambooCliffDark,
+				Moss = Palette.SwampMoss,
+				MossLight = Palette.SwampMossLight,
+				WarehouseWall = Color3.fromRGB(70, 80, 68),
+				WarehouseTrim = Color3.fromRGB(52, 58, 48),
+				WarehouseRoof = Color3.fromRGB(54, 68, 64),
+			},
+			Segments = {
+				-- Fondo / Norte (innerFace F=155 -> centerF=164, hueco limpio puerta 2 en X ∈ [-16, 16])
+				{ X = 40, F = 164, YawDeg = 0, Width = 44, Height = 34, Depth = 18, Kind = "Cliff", Seed = 11 },
+				{ X = -40, F = 164, YawDeg = 0, Width = 44, Height = 35, Depth = 18, Kind = "Warehouse", IsRuined = true, LitWindows = 1 },
+				-- Izquierda / Oeste (innerFace X=-56 -> centerX=-65, hueco limpio puerta 1 en F ∈ [78, 106])
+				{ X = -65, F = 132, YawDeg = 90, Width = 50, Height = 33, Depth = 18, Kind = "Cliff", Seed = 12 },
+				{ X = -65, F = 50, YawDeg = 90, Width = 52, Height = 22, Depth = 18, Kind = "Cliff", Seed = 13 },
+				{ X = -65, F = 6, YawDeg = 90, Width = 36, Height = 12, Depth = 18, Kind = "Warehouse", IsRuined = true },
+				-- Derecha / Este (lado cámara, innerFace X=+56 -> centerX=+65, hueco limpio puerta 3 en F ∈ [34, 62])
+				{ X = 65, F = 132, YawDeg = -90, Width = 48, Height = 30, Depth = 18, Kind = "Cliff", Seed = 14 },
+				{ X = 65, F = 86, YawDeg = -90, Width = 46, Height = 18, Depth = 18, Kind = "Cliff", Seed = 15 },
+				{ X = 65, F = 11, YawDeg = -90, Width = 44, Height = 10, Depth = 18, Kind = "Cliff", Seed = 16 },
+				-- Entrada / Sur (lado cámara, innerFace F=-15 -> centerF=-24; bajas 8.5–10 studs)
+				{ X = -34, F = -24, YawDeg = 180, Width = 44, Height = 10, Depth = 18, Kind = "Cliff", Seed = 17 },
+				{ X = 34, F = -24, YawDeg = 180, Width = 44, Height = 9.0, Depth = 18, Kind = "Cliff", Seed = 18 },
+				{ X = 0, F = -24, YawDeg = 180, Width = 28, Height = 8.5, Depth = 18, Kind = "Warehouse", IsRuined = true },
+				-- Esquinas
+				{ X = -65, F = 164, YawDeg = 0, Width = 18, Height = 34, Depth = 18, Kind = "Cliff", Seed = 19 },
+				{ X = 65, F = 164, YawDeg = 0, Width = 18, Height = 32, Depth = 18, Kind = "Cliff", Seed = 20 },
+				{ X = -65, F = -24, YawDeg = 0, Width = 18, Height = 10, Depth = 18, Kind = "Cliff", Seed = 21 },
+				{ X = 65, F = -24, YawDeg = 0, Width = 18, Height = 9.5, Depth = 18, Kind = "Cliff", Seed = 22 },
+			},
+		})
+
+		-- ── PUNTO FOCAL: Torre de andamios torcida en fondo-izquierda (no tapa puerta 2 ni centro) ──
+		ZabuzaProps.CrookedScaffoldingTower(ZabuzaLayout.ToCFrame(orig, -32, deckY, 134, -22), 1.05).Parent = propsFolder
+
+		-- ── GRÚA VISIBLE (triggerCraneDrop activo en esta sala) en esquina fondo-derecha ──
+		ZabuzaProps.WoodenCrane(ZabuzaLayout.ToCFrame(orig, 32, deckY, 126, -145), 0.98).Parent = propsFolder
+
+		-- ── CAÑAVERAL DE BAMBÚ DENSO EN BORDES Y CANALES (altos atrás/izquierda, bajos en lado cámara) ──
+		for _, bg in ipairs({
+			{ -48, 22, 6, 1.15 }, { -50, 44, 7, 1.32 }, { -49, 68, 6, 1.40 },
+			{ -50, 114, 7, 1.55 }, { -48, 146, 6, 1.62 },
+			{ -22, 150, 6, 1.48 }, { 22, 150, 6, 1.44 }, { 48, 146, 6, 1.40 },
+			{ 49, 112, 6, 1.18 }, { 49, 78, 5, 0.96 },
+			{ 49, 24, 5, 0.78 }, { 48, 8, 5, 0.72 },
+		}) do
+			ZabuzaProps.BambooGroveCluster(ZabuzaLayout.ToCFrame(orig, bg[1], waterY + 2.0, bg[2], bg[1] * 2), bg[3], bg[4]).Parent = propsFolder
 		end
-		ZabuzaProps.ScaffoldingTower(ZabuzaLayout.ToCFrame(orig, z.MinX - 8, deckY - 2, 48, 0), 26, 3).Parent = propsFolder
-		ZabuzaProps.ScaffoldingTower(ZabuzaLayout.ToCFrame(orig, z.MaxX + 8, deckY - 2, 92, 0), 26, 3).Parent = propsFolder
-		local stake = ZabuzaProps.PropMesh("37_wooden_stake_barricade", ZabuzaLayout.ToCFrame(orig, 18, deckY, 54, -22), 5.0, nil, true)
-		if stake then stake.Parent = propsFolder end
-		for _, lf in ipairs({ 24, 70, 116 }) do
-			local toroL = ZabuzaProps.PropMesh("43_stone_lantern_toro", ZabuzaLayout.ToCFrame(orig, z.MinX + 4.5, deckY, lf, 0), 7.8)
-			if toroL then toroL.Parent = propsFolder end
-			local toroR = ZabuzaProps.PropMesh("43_stone_lantern_toro", ZabuzaLayout.ToCFrame(orig, z.MaxX - 4.5, deckY, lf, 0), 7.8)
-			if toroR then toroR.Parent = propsFolder end
+
+		-- ── DETALLES DE PISO (sin relieve que atore; lejos de los huecos (-14,58) y (14,96)) ──
+		for _, pd in ipairs({
+			{ -30, 24, 9.5, 6.2, 14 },
+			{ 29, 22, 8.8, 6.0, -22 },
+			{ -30, 112, 10.0, 6.8, 28 },
+			{ 28, 110, 9.0, 6.2, -16 },
+			{ -24, 74, 8.5, 5.5, 10 },
+		}) do
+			ZabuzaProps.SwampPuddle(ZabuzaLayout.ToCFrame(orig, pd[1], deckY, pd[2], 0), pd[3], pd[4], pd[5]).Parent = propsFolder
 		end
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 0, deckY + 6, midF, 0), Vector3.new(width + 36, 12, length), 10).Parent = propsFolder
+		for _, st in ipairs({
+			{ -32, 34, 7, 5, "Algae" }, { 32, 38, 6, 5, "Damp" },
+			{ -28, 104, 7.5, 5.5, "Algae" }, { 26, 76, 6.5, 5, "Damp" },
+			{ 0, 124, 8, 5, "Algae" },
+		}) do
+			ZabuzaProps.SwampDeckStain(ZabuzaLayout.ToCFrame(orig, st[1], deckY, st[2], 0), st[3], st[4], st[5] :: any).Parent = propsFolder
+		end
+		for _, sp in ipairs({
+			{ -26, 16, 0.85, 20 }, { 26, 18, 0.8, -32 },
+			{ -28, 82, 0.9, 12 }, { 28, 84, 0.85, -18 }, { 16, 128, 0.8, 42 },
+		}) do
+			ZabuzaProps.SwampSplinteredPlanks(ZabuzaLayout.ToCFrame(orig, sp[1], deckY, sp[2], sp[4]), sp[3]).Parent = propsFolder
+		end
+		for _, mp in ipairs({
+			{ -36, 14, 6.5, 5.5 }, { 36, 14, 6.0, 5.5 },
+			{ -36, 122, 6.8, 6.0 }, { 36, 122, 6.5, 5.5 },
+			{ -34, 64, 5.0, 4.2 }, { 34, 66, 5.2, 4.4 },
+		}) do
+			ZabuzaProps.SwampMossPatch(ZabuzaLayout.ToCFrame(orig, mp[1], deckY, mp[2], 0), mp[3], mp[4]).Parent = propsFolder
+		end
+		for _, rp in ipairs({
+			{ -26, 12, 0.85, 4.0, 32 }, { 28, 12, 0.9, 4.2, -28 },
+			{ -32, 118, 0.95, 4.4, 96 }, { 26, 120, 0.85, 3.8, -108 },
+		}) do
+			ZabuzaProps.SwampRopeCoil(ZabuzaLayout.ToCFrame(orig, rp[1], deckY, rp[2], rp[5]), rp[3], rp[4]).Parent = propsFolder
+		end
+
+		-- ── POSTES PARA LOS 4 PAPELES BOMBA (-29,52), (29,58), (-25,90), (25,94) en el lado exterior ──
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, -32.2, deckY, 52, 12), "Post").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, 32.2, deckY, 58, -14), "Post").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, -28.2, deckY, 90, 8), "Log").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, 28.2, deckY, 94, -10), "Post").Parent = propsFolder
+
+		-- ── FAROLES VERDE-FRÍO vía módulo compartido (3 con luz + 3 puertas = 6 <= 8) ──
+		ZabuzaSharedEnv.PlaceRoomLanterns(orig, deckY, propsFolder, {
+			{ X = -20, F = 10, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(196, 242, 186), LightColor = Color3.fromRGB(192, 232, 206), Brightness = 0.85, Range = 18 },
+			{ X = 20, F = 10, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(196, 242, 186), LightColor = Color3.fromRGB(192, 232, 206), Brightness = 0.85, Range = 18 },
+			{ X = -22, F = 124, YawDeg = -30, WantLight = true, CoreColor = Color3.fromRGB(196, 242, 186), LightColor = Color3.fromRGB(192, 232, 206), Brightness = 0.85, Range = 18 },
+			{ X = 33, F = 72, YawDeg = -90, WantLight = false, CoreColor = Color3.fromRGB(196, 242, 186) },
+			{ X = -33, F = 32, YawDeg = 90, WantLight = false, CoreColor = Color3.fromRGB(196, 242, 186) },
+		}, 3)
+
+		-- ── HOJAS CAYENDO + 1 NIEBLA BAJA (total con 3 pasillos = 6 <= 6) ──
+		ZabuzaProps.BambooLeafFallEmitter(ZabuzaLayout.ToCFrame(orig, -34, deckY + 18, 70, 0), Vector3.new(20, 6, 110), 5).Parent = propsFolder
+		ZabuzaProps.BambooLeafFallEmitter(ZabuzaLayout.ToCFrame(orig, 34, deckY + 18, 70, 0), Vector3.new(20, 6, 110), 5).Parent = propsFolder
+		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, -32, deckY - 1.5, 130, 0), Vector3.new(28, 5, 20), 4, 0.86, 0.65).Parent = propsFolder
 
 	elseif preset == "Combat_PatioCarga" then
-		-- Gran patio de carga costero (142 x 116, el combate más amplio)
-		ZabuzaProps.WoodenCrane(ZabuzaLayout.ToCFrame(orig, z.MinX + 12, deckY, 26, 40), 1.15).Parent = propsFolder
-		ZabuzaProps.WoodenCrane(ZabuzaLayout.ToCFrame(orig, z.MaxX - 12, deckY, 48, -135), 1.22).Parent = propsFolder
-		ZabuzaProps.WoodenCrane(ZabuzaLayout.ToCFrame(orig, z.MinX + 16, deckY, 88, 120), 1.0).Parent = propsFolder
-		local watch = ZabuzaProps.PropMesh("11_watchtower_base", ZabuzaLayout.ToCFrame(orig, z.MaxX - 14, deckY, 92, -30), 22, 18, true)
-		if watch then watch.Parent = structuresFolder end
-		-- Islas tácticas asimétricas de carga
-		ZabuzaProps.StackedStoneBlocks(ZabuzaLayout.ToCFrame(orig, -32, deckY, 48, -12), 1.3).Parent = propsFolder
-		ZabuzaProps.StackedStoneBlocks(ZabuzaLayout.ToCFrame(orig, 32, deckY, 68, 18), 1.2).Parent = propsFolder
-		ZabuzaProps.TimberBundle(ZabuzaLayout.ToCFrame(orig, -26, deckY, 84, 82)).Parent = propsFolder
-		ZabuzaProps.SupplyCluster(ZabuzaLayout.ToCFrame(orig, 28, deckY, 32, -8), true).Parent = propsFolder
-		ZabuzaProps.SupplyCluster(ZabuzaLayout.ToCFrame(orig, -44, deckY, 66, 22), true).Parent = propsFolder
-		local cart = ZabuzaProps.PropMesh("30_wooden_cart_empty", ZabuzaLayout.ToCFrame(orig, 46, deckY, 52, -45), 6.2, nil, true)
-		if cart then cart.Parent = propsFolder end
-		local sand = ZabuzaProps.PropMesh("36_sandbag_barricade", ZabuzaLayout.ToCFrame(orig, 0, deckY, 60, 0), 3.6, 12, true)
-		if sand then sand.Parent = propsFolder end
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, -82, deckY + 5, midF, 0), Vector3.new(32, 12, length + 20), 8).Parent = propsFolder
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 82, deckY + 5, midF, 0), Vector3.new(32, 12, length + 20), 8).Parent = propsFolder
+		-- Sala 3: Aldea inundada sobre pilotes, campanario inclinado, ropa tendida y luz ámbar.
+		local waterY = ZabuzaLayout.WATER_Y
+		ZabuzaSharedEnv.BuildPerimeterWalls(orig, z, structuresFolder, {
+			DefaultKind = "Warehouse",
+			OffsetFromDeck = 16,
+			Depth = 18,
+			BackHeight = 32,
+			LeftHeight = 24,
+			RightHeight = 11,
+			EntryHeight = 9.5,
+			Theme = {
+				WarehouseWall = Palette.VillagePlankMid,
+				WarehouseTrim = Palette.SwampWoodDark,
+				WarehouseRoof = Palette.VillageRoof,
+				CliffRock = Color3.fromRGB(82, 76, 66),
+				CliffDark = Color3.fromRGB(58, 52, 46),
+				Moss = Palette.SwampMoss,
+			},
+			FocalGaps = {
+				{ Side = "Back", Min = -54, Max = -22 },
+			},
+		})
+
+		-- Punto focal: Campanario inclinado al fondo-izquierda (no tapa puerta 2 ni centro)
+		ZabuzaBiomeProps.TiltedBellTower(ZabuzaLayout.ToCFrame(orig, -46, deckY, 108, -18), 1.02).Parent = propsFolder
+		-- Casas de pescadores sobre pilotes en los bordes
+		ZabuzaBiomeProps.StiltVillageHouse(ZabuzaLayout.ToCFrame(orig, 46, waterY + 5, 128, -145), 1.05, true).Parent = propsFolder
+		ZabuzaBiomeProps.StiltVillageHouse(ZabuzaLayout.ToCFrame(orig, -82, waterY + 5, 28, 78), 0.96, true).Parent = propsFolder
+		ZabuzaBiomeProps.StiltVillageHouse(ZabuzaLayout.ToCFrame(orig, -82, waterY + 5, 96, 108), 1.0, false).Parent = propsFolder
+		ZabuzaBiomeProps.StiltVillageHouse(ZabuzaLayout.ToCFrame(orig, 82, waterY + 5, 24, -75), 0.85, false).Parent = propsFolder
+
+		-- Ropa tendida entre postes en los bordes (sin bloquear centro ni cámara)
+		ZabuzaBiomeProps.HangingClothesline(ZabuzaLayout.ToCFrame(orig, -52, deckY, 14, 18), 18).Parent = propsFolder
+		ZabuzaBiomeProps.HangingClothesline(ZabuzaLayout.ToCFrame(orig, 48, deckY, 98, -22), 20).Parent = propsFolder
+
+		-- Grúa visible (triggerCraneDrop activo en esta sala)
+		ZabuzaProps.WoodenCrane(ZabuzaLayout.ToCFrame(orig, z.MaxX - 10, deckY, 96, -145), 1.05).Parent = propsFolder
+
+		-- Cargas agrupadas y detalles de piso (lejos de huecos (-34,42), (34,42), (0,84))
+		ZabuzaProps.SwampCargoCluster(ZabuzaLayout.ToCFrame(orig, -56, deckY, 22, 16), 1).Parent = propsFolder
+		ZabuzaProps.SwampCargoCluster(ZabuzaLayout.ToCFrame(orig, 56, deckY, 20, -24), 2).Parent = propsFolder
+		for _, pd in ipairs({
+			{ -50, 88, 10, 6.8, 20 }, { 52, 92, 10.5, 6.5, -18 },
+			{ -22, 18, 9.5, 6.2, 12 }, { 24, 18, 9.0, 5.8, -24 },
+		}) do
+			ZabuzaProps.SwampPuddle(ZabuzaLayout.ToCFrame(orig, pd[1], deckY, pd[2], 0), pd[3], pd[4], pd[5]).Parent = propsFolder
+		end
+		for _, mp in ipairs({
+			{ -62, 12, 6.5, 5.5 }, { 62, 12, 6.0, 5.5 },
+			{ -60, 102, 6.5, 5.5 }, { 60, 104, 6.0, 5.5 },
+		}) do
+			ZabuzaProps.SwampMossPatch(ZabuzaLayout.ToCFrame(orig, mp[1], deckY, mp[2], 0), mp[3], mp[4]).Parent = propsFolder
+		end
+		for _, sp in ipairs({
+			{ -48, 100, 0.9, 18 }, { 46, 16, 0.85, -30 }, { -18, 102, 0.85, 42 },
+		}) do
+			ZabuzaProps.SwampSplinteredPlanks(ZabuzaLayout.ToCFrame(orig, sp[1], deckY, sp[2], sp[4]), sp[3]).Parent = propsFolder
+		end
+
+		-- Postes para los 4 papeles bomba (-59,40), (59,46), (-55,78), (55,82) en lado exterior
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, -62.2, deckY, 40, 10), "Post").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, 62.2, deckY, 46, -12), "Post").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, -58.2, deckY, 78, 8), "Log").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, 58.2, deckY, 82, -14), "Post").Parent = propsFolder
+
+		-- Faroles ámbar (3 con luz + 3 puertas = 6 <= 8)
+		ZabuzaSharedEnv.PlaceRoomLanterns(orig, deckY, propsFolder, {
+			{ X = -28, F = 10, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(255, 206, 122), LightColor = Color3.fromRGB(255, 198, 128), Brightness = 0.85, Range = 18 },
+			{ X = 28, F = 10, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(255, 206, 122), LightColor = Color3.fromRGB(255, 198, 128), Brightness = 0.85, Range = 18 },
+			{ X = -32, F = 104, YawDeg = -25, WantLight = true, CoreColor = Color3.fromRGB(255, 206, 122), LightColor = Color3.fromRGB(255, 198, 128), Brightness = 0.85, Range = 18 },
+			{ X = 60, F = 32, YawDeg = -90, WantLight = false, CoreColor = Color3.fromRGB(255, 206, 122) },
+			{ X = -60, F = 94, YawDeg = 90, WantLight = false, CoreColor = Color3.fromRGB(255, 206, 122) },
+		}, 3)
+
+		-- 2 emisores ligeros (total con 3 pasillos = 5 <= 6)
+		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, -46, deckY - 1.5, 108, 0), Vector3.new(34, 5, 24), 4, 0.86, 0.65).Parent = propsFolder
+		ZabuzaProps.SwampFireflyEmitter(ZabuzaLayout.ToCFrame(orig, 54, deckY + 4, midF, 0), Vector3.new(18, 6, 72), 4).Parent = propsFolder
 
 	elseif preset == "Combat_RotondaPilares" then
-		-- Rotonda circular monumental con 6 columnas altas (enteras y quebradas) y braseros cian
-		local r = (z.Radius or 64) - 8
-		for i = 1, 6 do
-			local ang = math.rad(55 + (i - 1) * 50) -- evita tapar entrada sur y abanico norte
-			local px = math.cos(ang) * r
-			local pf = midF + math.sin(ang) * r
-			if pf < 104 then
-				ZabuzaProps.TallColonnadePillar(ZabuzaLayout.ToCFrame(orig, px, deckY, pf, math.deg(ang)), 26, i % 2 == 0).Parent = structuresFolder
-			end
+		-- Sala 4: Bosque de árboles muertos con raíces enormes, esporas y luz azulada.
+		local r = z.Radius or 64
+		ZabuzaSharedEnv.BuildPerimeterWalls(orig, z, structuresFolder, {
+			DefaultKind = "Cliff",
+			OffsetFromDeck = 12,
+			Depth = 16,
+			BackHeight = 32,
+			LeftHeight = 22,
+			RightHeight = 10.5,
+			EntryHeight = 9.0,
+			Theme = {
+				CliffRock = Color3.fromRGB(64, 74, 88),
+				CliffDark = Color3.fromRGB(46, 54, 68),
+				Moss = Color3.fromRGB(58, 86, 84),
+				MossLight = Color3.fromRGB(72, 104, 98),
+			},
+			FocalGaps = {
+				{ Side = "Back", Min = -46, Max = -16 },
+			},
+		})
+
+		-- Punto focal: Árbol gigante muerto al fondo-izquierda (sin tapar puerta 2 ni centro)
+		ZabuzaBiomeProps.GiantDeadSwampTree(ZabuzaLayout.ToCFrame(orig, -34, deckY - 1, 118, -18), 1.04).Parent = propsFolder
+
+		-- Árboles muertos y arcos de raíces en los bordes del claro circular
+		for _, dt in ipairs({
+			{ -58, 92, 1.15, 22 }, { -56, 32, 0.95, -14 },
+			{ 56, 98, 1.08, -28 }, { 42, 114, 1.12, 12 },
+			{ 58, 28, 0.78, 36 },
+		}) do
+			ZabuzaBiomeProps.DeadTreeSilhouette(ZabuzaLayout.ToCFrame(orig, dt[1], deckY - 1, dt[2], dt[4]), dt[3]).Parent = propsFolder
 		end
-		for _, off in ipairs({ { -24, 34 }, { 24, 34 }, { -28, 92 }, { 28, 92 } }) do
-			ZabuzaProps.PortalFlankBrazier(ZabuzaLayout.ToCFrame(orig, off[1], deckY, off[2], 0)).Parent = propsFolder
+		for _, ra in ipairs({
+			{ -48, 42, 0.95, 62 }, { 48, 44, 0.9, -58 },
+			{ -46, 86, 1.05, 118 }, { 46, 88, 1.0, -118 },
+		}) do
+			ZabuzaBiomeProps.GiantRootArch(ZabuzaLayout.ToCFrame(orig, ra[1], deckY, ra[2], ra[4]), ra[3]).Parent = propsFolder
 		end
-		for _, pos in ipairs({ { -42, 64, 15 }, { 42, 58, -28 } }) do
-			local moss = ZabuzaProps.PropMesh("52_mossy_rock", ZabuzaLayout.ToCFrame(orig, pos[1], deckY, pos[2], pos[3]), 4.4)
-			if moss then moss.Parent = propsFolder end
+
+		-- Charcos oscuros y musgo azulado en bordes (centro 100% despejado)
+		for _, pd in ipairs({
+			{ -36, 30, 9.0, 6.0, 14 }, { 36, 30, 8.8, 5.8, -20 },
+			{ -32, 98, 9.5, 6.2, 24 }, { 32, 98, 9.0, 6.0, -16 },
+		}) do
+			ZabuzaProps.SwampPuddle(ZabuzaLayout.ToCFrame(orig, pd[1], deckY, pd[2], 0), pd[3], pd[4], pd[5]).Parent = propsFolder
 		end
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, -54, deckY + 6, midF, 0), Vector3.new(38, 12, 110), 9).Parent = propsFolder
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 54, deckY + 6, midF, 0), Vector3.new(38, 12, 110), 9).Parent = propsFolder
+		for _, mp in ipairs({
+			{ -44, 62, 6.0, 5.0 }, { 44, 62, 6.0, 5.0 },
+			{ 0, 112, 7.0, 4.5 },
+		}) do
+			ZabuzaProps.SwampMossPatch(ZabuzaLayout.ToCFrame(orig, mp[1], deckY, mp[2], 0), mp[3], mp[4]).Parent = propsFolder
+		end
+
+		-- Postes para los 4 papeles bomba circulares (-34,48), (34,48), (-28,86), (28,86)
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, -37.2, deckY, 48, 12), "Log").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, 37.2, deckY, 48, -12), "Log").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, -31.2, deckY, 86, 18), "Log").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, 31.2, deckY, 86, -18), "Log").Parent = propsFolder
+
+		-- Faroles azulados (3 con luz + 3 puertas = 6 <= 8)
+		ZabuzaSharedEnv.PlaceRoomLanterns(orig, deckY, propsFolder, {
+			{ X = -20, F = 18, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(168, 218, 250), LightColor = Color3.fromRGB(152, 202, 240), Brightness = 0.82, Range = 18 },
+			{ X = 20, F = 18, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(168, 218, 250), LightColor = Color3.fromRGB(152, 202, 240), Brightness = 0.82, Range = 18 },
+			{ X = -24, F = 104, YawDeg = -30, WantLight = true, CoreColor = Color3.fromRGB(168, 218, 250), LightColor = Color3.fromRGB(152, 202, 240), Brightness = 0.82, Range = 18 },
+			{ X = r - 18, F = 42, YawDeg = -90, WantLight = false, CoreColor = Color3.fromRGB(168, 218, 250) },
+			{ X = -(r - 18), F = 82, YawDeg = 90, WantLight = false, CoreColor = Color3.fromRGB(168, 218, 250) },
+		}, 3)
+
+		-- 2 esporas + 1 niebla baja (total con 3 pasillos = 6 <= 6)
+		ZabuzaBiomeProps.SporeDriftEmitter(ZabuzaLayout.ToCFrame(orig, -32, deckY + 8, midF, 0), Vector3.new(24, 10, 68), 4).Parent = propsFolder
+		ZabuzaBiomeProps.SporeDriftEmitter(ZabuzaLayout.ToCFrame(orig, 32, deckY + 8, midF, 0), Vector3.new(24, 10, 68), 4).Parent = propsFolder
+		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, -34, deckY - 1.5, 114, 0), Vector3.new(34, 5, 22), 4, 0.86, 0.65).Parent = propsFolder
 
 	elseif preset == "Combat_RuinaQuebrada" then
-		-- Tramo fracturado con espolones colapsados hacia el mar y arcos rotos
-		ZabuzaProps.BrokenBridgeSpur(ZabuzaLayout.ToCFrame(orig, z.MaxX + 20, deckY, 62, 90), 22, 38).Parent = structuresFolder
-		ZabuzaProps.BrokenBridgeSpur(ZabuzaLayout.ToCFrame(orig, z.MinX - 18, deckY, 44, -90), 18, 32).Parent = structuresFolder
-		local arch = ZabuzaProps.PropMesh("19_stone_arch_broken", ZabuzaLayout.ToCFrame(orig, -30, deckY, 54, 18), 18, 22, true)
-		if arch then arch.Parent = structuresFolder end
-		local wallL = ZabuzaProps.PropMesh("12_ruined_stone_wall_straight", ZabuzaLayout.ToCFrame(orig, 34, deckY, 44, -14), 7.5, 16, true)
-		if wallL then wallL.Parent = propsFolder end
-		local cornerR = ZabuzaProps.PropMesh("13_ruined_stone_wall_corner", ZabuzaLayout.ToCFrame(orig, -34, deckY, 86, 25), 7.5, 14, true)
-		if cornerR then cornerR.Parent = propsFolder end
-		local rubble1 = ZabuzaProps.PropMesh("27_rubble_pile", ZabuzaLayout.ToCFrame(orig, 28, deckY, 80, 12), 4.6, nil, true)
-		if rubble1 then rubble1.Parent = propsFolder end
-		local slab = ZabuzaProps.PropMesh("26_rock_slab_tilted", ZabuzaLayout.ToCFrame(orig, -16, deckY, 40, -25), 5.0, nil, true)
-		if slab then slab.Parent = propsFolder end
-		ZabuzaProps.TimberPlankBarrier(ZabuzaLayout.ToCFrame(orig, z.MaxX - 6, deckY, 62, 90), 16).Parent = propsFolder
-		ZabuzaProps.PortalFlankBrazier(ZabuzaLayout.ToCFrame(orig, -24, deckY, 102, 0)).Parent = propsFolder
-		ZabuzaProps.PortalFlankBrazier(ZabuzaLayout.ToCFrame(orig, 24, deckY, 102, 0)).Parent = propsFolder
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 0, deckY + 6, midF, 0), Vector3.new(width + 64, 14, length + 20), 12).Parent = propsFolder
+		-- Sala 5: Ruinas de piedra con losas rotas, puentes caídos, estatua partida y estandartes rasgados.
+		ZabuzaSharedEnv.BuildPerimeterWalls(orig, z, structuresFolder, {
+			DefaultKind = "Cliff",
+			OffsetFromDeck = 16,
+			Depth = 18,
+			BackHeight = 33,
+			LeftHeight = 24,
+			RightHeight = 11,
+			EntryHeight = 9.5,
+			Theme = {
+				CliffRock = Palette.RuinSlabMid,
+				CliffDark = Palette.RuinSlabDark,
+				Moss = Palette.SwampMoss,
+				MossLight = Palette.SwampMossLight,
+			},
+			FocalGaps = {
+				{ Side = "Back", Min = -50, Max = -20 },
+			},
+		})
+
+		-- Punto focal: Estatua guardiana partida adelantada y orientada hacia el centro y la cámara
+		ZabuzaBiomeProps.SplitGuardianStatue(ZabuzaLayout.ToCFrame(orig, -36, deckY, 112, 34), 1.08).Parent = propsFolder
+
+		-- Puentes de piedra colapsados saliendo hacia el agua
+		ZabuzaBiomeProps.CollapsedStoneBridge(ZabuzaLayout.ToCFrame(orig, -68, deckY, 34, 90), 16, 26).Parent = propsFolder
+		ZabuzaBiomeProps.CollapsedStoneBridge(ZabuzaLayout.ToCFrame(orig, 68, deckY, 88, -90), 18, 28).Parent = propsFolder
+
+		-- Grúa visible (triggerCraneDrop activo en esta sala)
+		ZabuzaProps.WoodenCrane(ZabuzaLayout.ToCFrame(orig, z.MaxX - 10, deckY, 104, -145), 1.02).Parent = propsFolder
+
+		-- Estandartes rasgados ondeando en esquinas
+		for _, bn in ipairs({
+			{ -44, 14, 18 }, { 44, 14, -18 },
+			{ -44, 106, 24 }, { 44, 106, -24 },
+		}) do
+			ZabuzaBiomeProps.TatteredRuinBanner(ZabuzaLayout.ToCFrame(orig, bn[1], deckY, bn[2], bn[3]), 18).Parent = propsFolder
+		end
+
+		-- Escombros y charcos lejos de los 3 huecos (-22,48), (22,74), (-16,92)
+		for _, pd in ipairs({
+			{ -40, 22, 9.5, 6.2, 16 }, { 40, 24, 9.0, 6.0, -22 },
+			{ -38, 104, 10.0, 6.4, 24 }, { 36, 98, 9.2, 6.0, -14 },
+		}) do
+			ZabuzaProps.SwampPuddle(ZabuzaLayout.ToCFrame(orig, pd[1], deckY, pd[2], 0), pd[3], pd[4], pd[5]).Parent = propsFolder
+		end
+		for _, mp in ipairs({
+			{ -48, 14, 6.5, 5.5 }, { 48, 14, 6.5, 5.5 },
+			{ -44, 112, 6.5, 5.5 }, { 44, 112, 6.5, 5.5 },
+		}) do
+			ZabuzaProps.SwampMossPatch(ZabuzaLayout.ToCFrame(orig, mp[1], deckY, mp[2], 0), mp[3], mp[4]).Parent = propsFolder
+		end
+		for _, st in ipairs({
+			{ -30, 26, 7.5, 5.5, "Damp" }, { 32, 60, 7.0, 5.0, "Algae" }, { 14, 106, 7.5, 5.5, "Damp" },
+		}) do
+			ZabuzaProps.SwampDeckStain(ZabuzaLayout.ToCFrame(orig, st[1], deckY, st[2], 0), st[3], st[4], st[5] :: any).Parent = propsFolder
+		end
+
+		-- Postes para los 4 papeles bomba (-42,42), (42,48), (-38,80), (38,84)
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, -45.2, deckY, 42, 10), "Post").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, 45.2, deckY, 48, -10), "Post").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, -41.2, deckY, 80, 12), "Log").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, 41.2, deckY, 84, -12), "Post").Parent = propsFolder
+
+		-- Faroles gris-pálido (3 con luz + 3 puertas = 6 <= 8)
+		ZabuzaSharedEnv.PlaceRoomLanterns(orig, deckY, propsFolder, {
+			{ X = -22, F = 10, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(218, 224, 232), LightColor = Color3.fromRGB(204, 214, 226), Brightness = 0.85, Range = 18 },
+			{ X = 22, F = 10, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(218, 224, 232), LightColor = Color3.fromRGB(204, 214, 226), Brightness = 0.85, Range = 18 },
+			{ X = -24, F = 108, YawDeg = -28, WantLight = true, CoreColor = Color3.fromRGB(218, 224, 232), LightColor = Color3.fromRGB(204, 214, 226), Brightness = 0.85, Range = 18 },
+			{ X = 44, F = 60, YawDeg = -90, WantLight = false, CoreColor = Color3.fromRGB(218, 224, 232) },
+			{ X = -44, F = 58, YawDeg = 90, WantLight = false, CoreColor = Color3.fromRGB(218, 224, 232) },
+		}, 3)
+
+		-- 2 nieblas bajas (total con 3 pasillos = 5 <= 6)
+		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, -34, deckY - 1.5, 114, 0), Vector3.new(34, 5, 22), 4, 0.86, 0.65).Parent = propsFolder
+		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 36, deckY - 1.5, 62, 0), Vector3.new(24, 5, 42), 4, 0.86, 0.65).Parent = propsFolder
 
 	elseif preset == "Combat_EsclusaTorii" then
-		-- Esclusa elevada con Torii de piedra en la entrada y galerías altas laterales
-		ZabuzaProps.StoneToriiArch(ZabuzaLayout.ToCFrame(orig, 0, deckY, 26, 0), 30).Parent = structuresFolder
-		-- Galerías divididas dejando hueco limpio para las puertas laterales (F = 66)
-		for _, segF in ipairs({ 28, 104 }) do
-			ZabuzaProps.RaisedSideGallery(ZabuzaLayout.ToCFrame(orig, z.MinX - 5.2, deckY, segF, 0), 40, -1).Parent = structuresFolder
-			ZabuzaProps.RaisedSideGallery(ZabuzaLayout.ToCFrame(orig, z.MaxX + 5.2, deckY, segF, 0), 40, 1).Parent = structuresFolder
+		-- Sala 6: Esclusa con represa de piedra, cascada, rueda girando (AmbientSpin) y luz cian.
+		local waterY = ZabuzaLayout.WATER_Y
+		ZabuzaSharedEnv.BuildPerimeterWalls(orig, z, structuresFolder, {
+			DefaultKind = "Cliff",
+			OffsetFromDeck = 16,
+			Depth = 18,
+			BackHeight = 33,
+			LeftHeight = 25,
+			RightHeight = 11,
+			EntryHeight = 9.5,
+			Theme = {
+				CliffRock = Palette.SluiceSlabMid,
+				CliffDark = Palette.SluiceSlabDark,
+				Moss = Palette.SwampMoss,
+				MossLight = Palette.SwampMossLight,
+			},
+			FocalGaps = {
+				{ Side = "Back", Min = -52, Max = -14 },
+			},
+		})
+
+		-- Punto focal: Represa de piedra con cascada + rueda de agua girando (AmbientSpin)
+		ZabuzaBiomeProps.SluiceDamWaterfall(ZabuzaLayout.ToCFrame(orig, -32, deckY, 146, 0), 36, 34).Parent = propsFolder
+		ZabuzaBiomeProps.SpinningWaterwheel(ZabuzaLayout.ToCFrame(orig, -60, waterY + 12, 108, 0), 11).Parent = propsFolder
+
+		-- Torii ceremonial en la entrada del canal
+		ZabuzaProps.StoneToriiArch(ZabuzaLayout.ToCFrame(orig, 0, deckY, 24, 0), 28).Parent = structuresFolder
+
+		-- Charcos, manchas y musgo lejos de los 2 huecos (-18,48) y (18,88)
+		for _, pd in ipairs({
+			{ -36, 22, 9.5, 6.2, 12 }, { 36, 22, 9.0, 6.0, -18 },
+			{ -34, 114, 10.0, 6.8, 22 }, { 34, 114, 9.5, 6.4, -14 },
+		}) do
+			ZabuzaProps.SwampPuddle(ZabuzaLayout.ToCFrame(orig, pd[1], deckY, pd[2], 0), pd[3], pd[4], pd[5]).Parent = propsFolder
 		end
-		for _, pos in ipairs({ { -28, 52, 0 }, { 28, 52, 0 } }) do
-			local st = ZabuzaProps.PropMesh("40_stone_shrine_statue", ZabuzaLayout.ToCFrame(orig, pos[1], deckY, pos[2], if pos[1] < 0 then 90 else -90), 9.5, nil, true)
-			if st then st.Parent = propsFolder end
+		for _, mp in ipairs({
+			{ -44, 14, 6.5, 5.5 }, { 44, 14, 6.5, 5.5 },
+			{ -44, 120, 6.5, 5.5 }, { 44, 120, 6.5, 5.5 },
+		}) do
+			ZabuzaProps.SwampMossPatch(ZabuzaLayout.ToCFrame(orig, mp[1], deckY, mp[2], 0), mp[3], mp[4]).Parent = propsFolder
 		end
-		local mono = ZabuzaProps.PropMesh("44_broken_runic_monolith", ZabuzaLayout.ToCFrame(orig, 32, deckY, 92, -20), 11.5, nil, true)
-		if mono then mono.Parent = propsFolder end
-		for _, lf in ipairs({ 42, 74, 106 }) do
-			ZabuzaProps.PortalFlankBrazier(ZabuzaLayout.ToCFrame(orig, -22, deckY, lf, 0)).Parent = propsFolder
-			ZabuzaProps.PortalFlankBrazier(ZabuzaLayout.ToCFrame(orig, 22, deckY, lf, 0)).Parent = propsFolder
+		for _, rp in ipairs({
+			{ -36, 12, 0.9, 4.2, 20 }, { 36, 12, 0.9, 4.2, -25 },
+		}) do
+			ZabuzaProps.SwampRopeCoil(ZabuzaLayout.ToCFrame(orig, rp[1], deckY, rp[2], rp[5]), rp[3], rp[4]).Parent = propsFolder
 		end
-		for _, bp in ipairs({ { -38, 102 }, { 38, 36 } }) do
-			local bam = ZabuzaProps.PropMesh("51_bamboo_cluster", ZabuzaLayout.ToCFrame(orig, bp[1], deckY, bp[2], 15), 11.0)
-			if bam then bam.Parent = propsFolder end
-		end
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 0, deckY + 7, midF, 0), Vector3.new(width + 44, 14, length + 12), 11).Parent = propsFolder
+
+		-- Postes para los 4 papeles bomba (-39,48), (39,54), (-35,86), (35,90)
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, -42.2, deckY, 48, 10), "Post").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, 42.2, deckY, 54, -12), "Post").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, -38.2, deckY, 86, 12), "Log").Parent = propsFolder
+		ZabuzaProps.PaperBombAnchorPost(ZabuzaLayout.ToCFrame(orig, 38.2, deckY, 90, -12), "Post").Parent = propsFolder
+
+		-- Faroles cian (3 con luz + 3 puertas = 6 <= 8)
+		ZabuzaSharedEnv.PlaceRoomLanterns(orig, deckY, propsFolder, {
+			{ X = -22, F = 12, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(168, 236, 246), LightColor = Color3.fromRGB(142, 224, 240), Brightness = 0.85, Range = 18 },
+			{ X = 22, F = 12, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(168, 236, 246), LightColor = Color3.fromRGB(142, 224, 240), Brightness = 0.85, Range = 18 },
+			{ X = -22, F = 118, YawDeg = -25, WantLight = true, CoreColor = Color3.fromRGB(168, 236, 246), LightColor = Color3.fromRGB(142, 224, 240), Brightness = 0.85, Range = 18 },
+			{ X = 42, F = 40, YawDeg = -90, WantLight = false, CoreColor = Color3.fromRGB(168, 236, 246) },
+			{ X = -42, F = 96, YawDeg = 90, WantLight = false, CoreColor = Color3.fromRGB(168, 236, 246) },
+		}, 3)
+
+		-- 1 niebla baja + 1 rocío integrado en SluiceDamWaterfall (total con 3 pasillos = 5 <= 6)
+		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 26, deckY - 1.5, 118, 0), Vector3.new(28, 5, 22), 4, 0.86, 0.65).Parent = propsFolder
 
 	elseif preset == "Event_Mercader" then
-		-- Cámara VACÍA para el Mercader: luz cálida, puesto en el borde y centro 100% libre
-		ZabuzaProps.MerchantStallCluster(ZabuzaLayout.ToCFrame(orig, z.MinX + 12, deckY, 38, 90)).Parent = propsFolder
-		ZabuzaProps.HarborLanternPost(ZabuzaLayout.ToCFrame(orig, z.MaxX - 6, deckY, 24, -90), true).Parent = propsFolder
-		ZabuzaProps.HarborLanternPost(ZabuzaLayout.ToCFrame(orig, z.MaxX - 6, deckY, 52, -90), true).Parent = propsFolder
-		ZabuzaProps.SupplyCluster(ZabuzaLayout.ToCFrame(orig, z.MaxX - 12, deckY, 56, -16), true).Parent = propsFolder
-		local cart = ZabuzaProps.PropMesh("30_wooden_cart_empty", ZabuzaLayout.ToCFrame(orig, z.MinX + 11, deckY, 56, 30), 5.6, nil, true)
-		if cart then cart.Parent = propsFolder end
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 0, deckY + 5, midF, 0), Vector3.new(width + 40, 10, length + 16), 5).Parent = propsFolder
+		-- Sala 7 (Evento): Barca-tienda del mercader con toldo rojizo y mercancía colgando.
+		local waterY = ZabuzaLayout.WATER_Y
+		ZabuzaSharedEnv.BuildPerimeterWalls(orig, z, structuresFolder, {
+			DefaultKind = "Warehouse",
+			OffsetFromDeck = 16,
+			Depth = 18,
+			BackHeight = 28,
+			LeftHeight = 22,
+			RightHeight = 10.5,
+			EntryHeight = 9.0,
+			Theme = {
+				WarehouseWall = Palette.MerchantWoodMid,
+				WarehouseTrim = Palette.SwampWoodDark,
+				WarehouseRoof = Color3.fromRGB(88, 52, 48),
+				Moss = Palette.SwampMoss,
+			},
+			FocalGaps = {
+				{ Side = "Left", Min = 2, Max = 40 },
+			},
+		})
+
+		-- Punto focal: Barca-tienda en el canal izquierdo abierto (sin tapar puerta 1 ni 2)
+		ZabuzaBiomeProps.MerchantShopBoat(ZabuzaLayout.ToCFrame(orig, -50, waterY + 2.8, 22, 8), 1.04).Parent = propsFolder
+		ZabuzaProps.SwampCargoCluster(ZabuzaLayout.ToCFrame(orig, -28, deckY, 16, 22), 1).Parent = propsFolder
+		ZabuzaProps.SwampCargoCluster(ZabuzaLayout.ToCFrame(orig, 28, deckY, 16, -24), 2).Parent = propsFolder
+		ZabuzaProps.SwampCargoCluster(ZabuzaLayout.ToCFrame(orig, 26, deckY, 62, -140), 3).Parent = propsFolder
+		ZabuzaBiomeProps.HangingClothesline(ZabuzaLayout.ToCFrame(orig, -28, deckY, 64, 15), 14).Parent = propsFolder
+
+		for _, mp in ipairs({
+			{ -32, 10, 5.5, 4.5 }, { 32, 10, 5.5, 4.5 },
+		}) do
+			ZabuzaProps.SwampMossPatch(ZabuzaLayout.ToCFrame(orig, mp[1], deckY, mp[2], 0), mp[3], mp[4]).Parent = propsFolder
+		end
+
+		ZabuzaSharedEnv.PlaceRoomLanterns(orig, deckY, propsFolder, {
+			{ X = -18, F = 10, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(255, 164, 118), LightColor = Color3.fromRGB(255, 158, 118), Brightness = 0.85, Range = 18 },
+			{ X = 18, F = 10, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(255, 164, 118), LightColor = Color3.fromRGB(255, 158, 118), Brightness = 0.85, Range = 18 },
+			{ X = -18, F = 66, YawDeg = -35, WantLight = true, CoreColor = Color3.fromRGB(255, 164, 118), LightColor = Color3.fromRGB(255, 158, 118), Brightness = 0.85, Range = 18 },
+			{ X = 30, F = 56, YawDeg = -90, WantLight = false, CoreColor = Color3.fromRGB(255, 164, 118) },
+		}, 3)
+
+		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, -24, deckY - 1.5, 82, 0), Vector3.new(28, 5, 18), 4, 0.86, 0.6).Parent = propsFolder
 		if z.EventSpot then
 			ZabuzaProps.EventPlaceholderPad(
 				ZabuzaLayout.ToCFrame(orig, z.EventSpot.X, deckY, z.EventSpot.F, 0),
 				"Merchant",
-				"CÁMARA VACÍA · MERCADER",
+				"BARCA DEL MERCADER",
 				"Espacio reservado para tienda / Mercader"
 			).Parent = structuresFolder
 		end
 
 	elseif preset == "Event_RefugioAliado" then
-		-- Refugio circular íntimo y VACÍO con hoguera en el borde para un futuro personaje de ayuda
-		ZabuzaProps.CampfireCoveCluster(ZabuzaLayout.ToCFrame(orig, -16, deckY, 44, 0)).Parent = propsFolder
-		local well = ZabuzaProps.PropMesh("42_village_stone_well", ZabuzaLayout.ToCFrame(orig, 18, deckY, 40, 20), 6.2, nil, true)
-		if well then well.Parent = propsFolder end
-		local bam = ZabuzaProps.PropMesh("51_bamboo_cluster", ZabuzaLayout.ToCFrame(orig, -26, deckY, 26, 0), 10.5)
-		if bam then bam.Parent = propsFolder end
-		local wall = ZabuzaProps.PropMesh("12_ruined_stone_wall_straight", ZabuzaLayout.ToCFrame(orig, 26, deckY, 56, -50), 6.8, 12, true)
-		if wall then wall.Parent = propsFolder end
-		ZabuzaProps.HarborLanternPost(ZabuzaLayout.ToCFrame(orig, 10, deckY, 22, -140), true).Parent = propsFolder
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 0, deckY + 5, midF, 0), Vector3.new(100, 10, 96), 6).Parent = propsFolder
+		-- Sala 8 (Evento): Cabaña circular con fogata, mantas y olla humeante.
+		ZabuzaSharedEnv.BuildPerimeterWalls(orig, z, structuresFolder, {
+			DefaultKind = "Cliff",
+			OffsetFromDeck = 14,
+			Depth = 16,
+			BackHeight = 28,
+			LeftHeight = 20,
+			RightHeight = 10.0,
+			EntryHeight = 8.5,
+			Theme = {
+				CliffRock = Color3.fromRGB(84, 76, 68),
+				CliffDark = Color3.fromRGB(60, 52, 46),
+				Moss = Palette.SwampMoss,
+			},
+			FocalGaps = {
+				{ Side = "Back", Min = -36, Max = -12 },
+			},
+		})
+
+		-- Punto focal: Cabaña en el borde fondo-izquierda mirando hacia la fogata y cámara + fogata humeante
+		ZabuzaBiomeProps.SwampRefugeCabin(ZabuzaLayout.ToCFrame(orig, -24, deckY, 72, 38), 0.96).Parent = propsFolder
+		ZabuzaBiomeProps.CampfireCauldronRig(ZabuzaLayout.ToCFrame(orig, -16, deckY, 46, 0), true).Parent = propsFolder
+		ZabuzaBiomeProps.CampBlanketRoll(ZabuzaLayout.ToCFrame(orig, -22, deckY, 42, 40)).Parent = propsFolder
+		ZabuzaBiomeProps.CampBlanketRoll(ZabuzaLayout.ToCFrame(orig, -11, deckY, 52, -32)).Parent = propsFolder
+		ZabuzaBiomeProps.CampBlanketRoll(ZabuzaLayout.ToCFrame(orig, 22, deckY, 26, -110)).Parent = propsFolder
+		ZabuzaProps.SwampCargoCluster(ZabuzaLayout.ToCFrame(orig, 24, deckY, 62, -150), 2).Parent = propsFolder
+
+		-- 2 faroles cálidos + 1 luz de fogata = 3 (+ 3 puertas = 6 <= 8)
+		ZabuzaSharedEnv.PlaceRoomLanterns(orig, deckY, propsFolder, {
+			{ X = 18, F = 18, YawDeg = 160, WantLight = true, CoreColor = Color3.fromRGB(255, 204, 132), LightColor = Color3.fromRGB(255, 198, 128), Brightness = 0.82, Range = 18 },
+			{ X = -18, F = 18, YawDeg = -160, WantLight = true, CoreColor = Color3.fromRGB(255, 204, 132), LightColor = Color3.fromRGB(255, 198, 128), Brightness = 0.82, Range = 18 },
+			{ X = 26, F = 52, YawDeg = -90, WantLight = false, CoreColor = Color3.fromRGB(255, 204, 132) },
+		}, 2)
+
+		-- 1 niebla baja + 1 vapor de olla (total con 3 pasillos = 5 <= 6)
+		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 0, deckY - 1.5, 76, 0), Vector3.new(36, 5, 18), 4, 0.88, 0.6).Parent = propsFolder
 		if z.EventSpot then
 			ZabuzaProps.EventPlaceholderPad(
 				ZabuzaLayout.ToCFrame(orig, z.EventSpot.X, deckY, z.EventSpot.F, 0),
 				"HelperNPC",
-				"CÁMARA VACÍA · ALIADO",
+				"CABAÑA DE LA FOGATA",
 				"Espacio reservado para personaje que ayude"
 			).Parent = structuresFolder
 		end
 
 	elseif preset == "Event_SantuarioNiebla" then
-		-- Santuario estrecho y sereno VACÍO para futuras bendiciones o eventos
-		ZabuzaProps.StoneToriiArch(ZabuzaLayout.ToCFrame(orig, 0, deckY, 64, 0), 25).Parent = structuresFolder
-		ZabuzaProps.PortalFlankBrazier(ZabuzaLayout.ToCFrame(orig, -18, deckY, 30, 0)).Parent = propsFolder
-		ZabuzaProps.PortalFlankBrazier(ZabuzaLayout.ToCFrame(orig, 18, deckY, 30, 0)).Parent = propsFolder
-		ZabuzaProps.PortalFlankBrazier(ZabuzaLayout.ToCFrame(orig, -18, deckY, 60, 0)).Parent = propsFolder
-		ZabuzaProps.PortalFlankBrazier(ZabuzaLayout.ToCFrame(orig, 18, deckY, 60, 0)).Parent = propsFolder
-		local stL = ZabuzaProps.PropMesh("40_stone_shrine_statue", ZabuzaLayout.ToCFrame(orig, -24, deckY, 64, 90), 8.5, nil, true)
-		if stL then stL.Parent = propsFolder end
-		local stR = ZabuzaProps.PropMesh("40_stone_shrine_statue", ZabuzaLayout.ToCFrame(orig, 24, deckY, 64, -90), 8.5, nil, true)
-		if stR then stR.Parent = propsFolder end
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 0, deckY + 6, midF, 0), Vector3.new(width + 44, 12, length + 20), 8).Parent = propsFolder
+		-- Sala 9 (Evento): Santuario sereno con velas, faroles de piedra (StoneToro) y campanillas.
+		ZabuzaSharedEnv.BuildPerimeterWalls(orig, z, structuresFolder, {
+			DefaultKind = "Cliff",
+			OffsetFromDeck = 16,
+			Depth = 18,
+			BackHeight = 29,
+			LeftHeight = 22,
+			RightHeight = 10.5,
+			EntryHeight = 9.0,
+			Theme = {
+				CliffRock = Palette.ShrineStoneMid,
+				CliffDark = Palette.ShrineStoneDark,
+				Moss = Palette.SwampMoss,
+			},
+		})
+
+		-- Punto focal: Arco sagrado con campanillas desplazado a fondo-izquierda para no tapar la puerta frontal
+		ZabuzaBiomeProps.ShrineWindChimeArch(ZabuzaLayout.ToCFrame(orig, -20, deckY, 64, 38), 20).Parent = structuresFolder
+
+		-- Velas agrupadas en bordes y esquinas (sin PointLight)
+		for _, cc in ipairs({
+			{ -22, 16, 5 }, { 22, 16, 5 },
+			{ -24, 34, 4 }, { 24, 34, 4 },
+			{ -26, 54, 6 }, { 22, 66, 6 },
+		}) do
+			ZabuzaBiomeProps.CandleCluster(ZabuzaLayout.ToCFrame(orig, cc[1], deckY, cc[2], 0), cc[3]).Parent = propsFolder
+		end
+
+		for _, mp in ipairs({
+			{ -28, 12, 5.5, 4.5 }, { 28, 12, 5.5, 4.5 },
+			{ -26, 76, 5.5, 4.5 }, { 26, 76, 5.5, 4.5 },
+		}) do
+			ZabuzaProps.SwampMossPatch(ZabuzaLayout.ToCFrame(orig, mp[1], deckY, mp[2], 0), mp[3], mp[4]).Parent = propsFolder
+		end
+
+		-- Faroles de piedra StoneToro dorados suaves (3 con luz <= 0.85 + 3 puertas = 6 <= 8)
+		ZabuzaSharedEnv.PlaceRoomLanterns(orig, deckY, propsFolder, {
+			{ X = -18, F = 12, YawDeg = 180, WantLight = true, Style = "StoneToro", CoreColor = Color3.fromRGB(255, 226, 156), LightColor = Color3.fromRGB(255, 218, 146), Brightness = 0.82, Range = 18 },
+			{ X = 18, F = 12, YawDeg = 180, WantLight = true, Style = "StoneToro", CoreColor = Color3.fromRGB(255, 226, 156), LightColor = Color3.fromRGB(255, 218, 146), Brightness = 0.82, Range = 18 },
+			{ X = -16, F = 72, YawDeg = -30, WantLight = true, Style = "StoneToro", CoreColor = Color3.fromRGB(255, 226, 156), LightColor = Color3.fromRGB(255, 218, 146), Brightness = 0.82, Range = 18 },
+			{ X = 16, F = 72, YawDeg = 30, WantLight = false, Style = "StoneToro", CoreColor = Color3.fromRGB(255, 226, 156) },
+		}, 3)
+
+		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 0, deckY - 1.5, 76, 0), Vector3.new(34, 5, 18), 4, 0.88, 0.6).Parent = propsFolder
 		if z.EventSpot then
 			ZabuzaProps.EventPlaceholderPad(
 				ZabuzaLayout.ToCFrame(orig, z.EventSpot.X, deckY, z.EventSpot.F, 0),
 				"Shrine",
-				"CÁMARA VACÍA · SANTUARIO",
+				"SANTUARIO DE VELAS",
 				"Espacio reservado para bendición o evento"
 			).Parent = structuresFolder
 		end
 
 	elseif preset == "Event_AlmacenReliquias" then
-		-- Bodega utilitaria VACÍA con centro abierto para cofre o evento especial
-		local tower = ZabuzaProps.PropMesh("15_concrete_skeleton_base", ZabuzaLayout.ToCFrame(orig, z.MinX + 12, deckY, 56, 12), 18, 16, true)
-		if tower then tower.Parent = structuresFolder end
-		ZabuzaProps.WoodenCrane(ZabuzaLayout.ToCFrame(orig, z.MaxX - 10, deckY, 56, -135), 0.9).Parent = propsFolder
-		local chest = ZabuzaProps.PropMesh("45_supply_relic_chest", ZabuzaLayout.ToCFrame(orig, z.MaxX - 14, deckY, 26, -35), 3.6, nil, true)
-		if chest then chest.Parent = propsFolder end
-		ZabuzaProps.TimberBundle(ZabuzaLayout.ToCFrame(orig, z.MinX + 14, deckY, 24, 88)).Parent = propsFolder
-		ZabuzaProps.SupplyCluster(ZabuzaLayout.ToCFrame(orig, z.MaxX - 12, deckY, 42, -14), true).Parent = propsFolder
-		ZabuzaProps.HarborLanternPost(ZabuzaLayout.ToCFrame(orig, z.MinX + 7, deckY, 36, 90), true).Parent = propsFolder
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 0, deckY + 5, midF, 0), Vector3.new(width + 38, 10, length + 14), 6).Parent = propsFolder
+		-- Sala 10 (Evento): Almacén medio hundido, cofres antiguos y reliquia dorada flotando al fondo.
+		ZabuzaSharedEnv.BuildPerimeterWalls(orig, z, structuresFolder, {
+			DefaultKind = "Warehouse",
+			OffsetFromDeck = 16,
+			Depth = 18,
+			BackHeight = 30,
+			LeftHeight = 23,
+			RightHeight = 10.5,
+			EntryHeight = 9.0,
+			Theme = {
+				WarehouseWall = Palette.VaultStoneMid,
+				WarehouseTrim = Palette.VaultStoneDark,
+				WarehouseRoof = Color3.fromRGB(52, 62, 74),
+				Moss = Palette.SwampMoss,
+			},
+			FocalGaps = {
+				{ Side = "Back", Min = -44, Max = -16 },
+			},
+		})
+
+		-- Punto focal: Almacén hundido + reliquia dorada flotando y girando al fondo-izquierda
+		ZabuzaBiomeProps.SunkenVaultStructure(ZabuzaLayout.ToCFrame(orig, -32, deckY, 92, -16), 0.96).Parent = propsFolder
+		ZabuzaBiomeProps.FloatingVaultRelic(ZabuzaLayout.ToCFrame(orig, -24, deckY, 62, 0)).Parent = propsFolder
+
+		-- Cofres de reliquias agrupados en esquinas
+		ZabuzaBiomeProps.RelicChestCluster(ZabuzaLayout.ToCFrame(orig, -32, deckY, 16, 18), 1).Parent = propsFolder
+		ZabuzaBiomeProps.RelicChestCluster(ZabuzaLayout.ToCFrame(orig, 32, deckY, 16, -22), 2).Parent = propsFolder
+		ZabuzaBiomeProps.RelicChestCluster(ZabuzaLayout.ToCFrame(orig, 32, deckY, 60, -140), 3).Parent = propsFolder
+
+		for _, pd in ipairs({
+			{ -22, 24, 8.5, 5.5, 14 }, { 24, 52, 8.0, 5.2, -18 },
+		}) do
+			ZabuzaProps.SwampPuddle(ZabuzaLayout.ToCFrame(orig, pd[1], deckY, pd[2], 0), pd[3], pd[4], pd[5]).Parent = propsFolder
+		end
+
+		ZabuzaSharedEnv.PlaceRoomLanterns(orig, deckY, propsFolder, {
+			{ X = -20, F = 10, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(246, 208, 128), LightColor = Color3.fromRGB(218, 206, 174), Brightness = 0.85, Range = 18 },
+			{ X = 20, F = 10, YawDeg = 180, WantLight = true, CoreColor = Color3.fromRGB(246, 208, 128), LightColor = Color3.fromRGB(218, 206, 174), Brightness = 0.85, Range = 18 },
+			{ X = -14, F = 62, YawDeg = -30, WantLight = true, CoreColor = Palette.RelicGold, LightColor = Color3.fromRGB(246, 212, 138), Brightness = 0.88, Range = 18 },
+			{ X = 36, F = 54, YawDeg = -90, WantLight = false, CoreColor = Color3.fromRGB(246, 208, 128) },
+		}, 3)
+
+		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, -26, deckY - 1.5, 76, 0), Vector3.new(30, 5, 20), 4, 0.86, 0.6).Parent = propsFolder
 		if z.EventSpot then
 			ZabuzaProps.EventPlaceholderPad(
 				ZabuzaLayout.ToCFrame(orig, z.EventSpot.X, deckY, z.EventSpot.F, 0),
 				"CustomEvent",
-				"CÁMARA VACÍA · EVENTO",
-				"Espacio reservado para futuro evento / NPC"
+				"ALMACÉN DE RELIQUIAS",
+				"Espacio reservado para futuro evento / reliquias"
 			).Parent = structuresFolder
 		end
 
 	elseif preset == "Boss_ZabuzaAltar" then
-		-- Pasarela corta de entrada en perspectiva con pórticos (ZABUSA2.jpg)
-		ZabuzaProps.BridgeDeckSection(ZabuzaLayout.ToCFrame(orig, 0, deckY, -16, 0), 30, 36, true).Parent = structuresFolder
-		ZabuzaProps.BridgeArchPier(ZabuzaLayout.ToCFrame(orig, 0, deckY, -16, 0), 30, dropToWater).Parent = structuresFolder
-		ZabuzaProps.GantryArch(ZabuzaLayout.ToCFrame(orig, 0, deckY, -2, 0), 14, 34).Parent = structuresFolder
-		ZabuzaProps.ScaffoldingTower(ZabuzaLayout.ToCFrame(orig, -22, deckY - 1, -14, 0), 26, 3).Parent = propsFolder
-		ZabuzaProps.ScaffoldingTower(ZabuzaLayout.ToCFrame(orig, 22, deckY - 1, -14, 0), 26, 3).Parent = propsFolder
+		-- Pasarela corta de entrada en piedra mojada (sin pórticos ni andamios que ensucien la vista)
+		local entryDeck = ZabuzaProps.BridgeDeckSection(ZabuzaLayout.ToCFrame(orig, 0, deckY, -16, 0), 28, 36, true)
+		for _, desc in ipairs(entryDeck:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				if desc.Name == "DeckSlab" then
+					desc.Material = Enum.Material.Slate
+					desc.Color = Palette.BossWetStone
+				elseif desc.Name == "DeckSkirt" or desc.Name == "CurbLeft" or desc.Name == "CurbRight" then
+					desc.Material = Enum.Material.Cobblestone
+					desc.Color = Palette.BossWetStoneDark
+				elseif desc.Name == "CenterStoneRunner" then
+					desc.Color = Palette.BossWetStoneInner
+				end
+			end
+		end
+		entryDeck.Parent = structuresFolder
+		ZabuzaProps.BridgeArchPier(ZabuzaLayout.ToCFrame(orig, 0, deckY, -16, 0), 28, dropToWater).Parent = structuresFolder
 
-		-- Plataforma circular elevada donde aparece Zabuza (ZABUSA2.jpg)
+		-- Plataforma circular elevada de piedra mojada donde aparece Zabuza (centro despejado)
 		local b = ZabuzaLayout.BOSS_SPAWN_LOCAL
-		ZabuzaProps.BossDais(ZabuzaLayout.ToCFrame(orig, b.X, deckY, b.F, 0), 17, ZabuzaLayout.BOSS_DAIS_HEIGHT).Parent = structuresFolder
+		ZabuzaProps.BossDais(ZabuzaLayout.ToCFrame(orig, b.X, deckY, b.F, 0), 17, ZabuzaLayout.BOSS_DAIS_HEIGHT, true).Parent = structuresFolder
 
-		-- Braseros simétricos flanqueando el camino hacia el portal (ZABUSA3.jpg)
-		for _, off in ipairs({
-			{ -18, b.F - 28 }, { 18, b.F - 28 },
-			{ -22, b.F + 28 }, { 22, b.F + 28 },
+		-- Charcos oscuros solo en el anillo exterior (R = 56..64) lejos del centro de pelea
+		for _, pd in ipairs({
+			{ -48, 42, 10.0, 6.4, 22 },
+			{ 46, 44, 9.2, 6.0, -18 },
+			{ -52, 104, 10.5, 6.8, -14 },
+			{ 50, 106, 9.5, 6.2, 26 },
 		}) do
-			ZabuzaProps.PortalFlankBrazier(ZabuzaLayout.ToCFrame(orig, off[1], deckY, off[2], 0)).Parent = propsFolder
+			ZabuzaProps.SwampPuddle(ZabuzaLayout.ToCFrame(orig, pd[1], deckY, pd[2], 0), pd[3], pd[4], pd[5]).Parent = propsFolder
 		end
 
-		for _, side in ipairs({ -1, 1 }) do
-			local col = ZabuzaProps.PropMesh("20_broken_column", ZabuzaLayout.ToCFrame(orig, side * 46, deckY, midF + 4, side * 18), 12.5)
-			if col then col.Parent = propsFolder end
+		-- 8 pilares rotos en el borde (bajos en entrada/cámara, altos atrás/izquierda)
+		local pillarSpecs = {
+			{ X = -52, F = 24, H = 14, S = 1.0, Yaw = 12 },
+			{ X = 52, F = 24, H = 12, S = 0.96, Yaw = -16 },
+			{ X = -72, F = 58, H = 22, S = 1.08, Yaw = 28 },
+			{ X = 72, F = 58, H = 14, S = 0.98, Yaw = -24 },
+			{ X = -70, F = 98, H = 28, S = 1.12, Yaw = 14 },
+			{ X = 70, F = 98, H = 22, S = 1.04, Yaw = -18 },
+			{ X = -46, F = 134, H = 30, S = 1.16, Yaw = 8 },
+			{ X = 46, F = 134, H = 26, S = 1.10, Yaw = -12 },
+		}
+		for _, ps in ipairs(pillarSpecs) do
+			ZabuzaBiomeProps.BossBrokenPillar(ZabuzaLayout.ToCFrame(orig, ps.X, deckY, ps.F, ps.Yaw), ps.H, ps.S).Parent = structuresFolder
 		end
 
-		-- Portal 3D de Hunyuan (01_rift_portal_arch) detrás de Zabuza (ZABUSA3.jpg)
+		-- 5 cadenas enormes entre pilares del borde y ancladas hacia el agua oscura
+		local function pAnchor(idx: number, yOff: number): Vector3
+			local ps = pillarSpecs[idx]
+			return ZabuzaLayout.ToWorld(orig, ps.X, deckY + yOff, ps.F)
+		end
+		ZabuzaBiomeProps.BossGiantChain(pAnchor(3, 14), pAnchor(5, 19), 7.5, 1.05).Parent = propsFolder
+		ZabuzaBiomeProps.BossGiantChain(pAnchor(5, 20), pAnchor(7, 22), 7.0, 1.08).Parent = propsFolder
+		ZabuzaBiomeProps.BossGiantChain(pAnchor(6, 15), pAnchor(8, 19), 6.5, 1.02).Parent = propsFolder
+		ZabuzaBiomeProps.BossGiantChain(pAnchor(7, 15), ZabuzaLayout.ToWorld(orig, -92, ZabuzaLayout.WATER_Y - 1, 158), 6.0, 1.0).Parent = propsFolder
+		ZabuzaBiomeProps.BossGiantChain(pAnchor(8, 14), ZabuzaLayout.ToWorld(orig, 92, ZabuzaLayout.WATER_Y - 1, 158), 6.0, 1.0).Parent = propsFolder
+
+		-- 6 faroles ceremoniales ordenados de la entrada hacia el Torii (inician apagados)
+		local lanternsFolder = Instance.new("Folder")
+		lanternsFolder.Name = "BossLanterns"
+		lanternsFolder.Parent = propsFolder
+		for i, lp in ipairs({
+			{ -34, 22 }, { 34, 22 },
+			{ -62, 74 }, { 62, 74 },
+			{ -36, 126 }, { 36, 126 },
+		}) do
+			ZabuzaBiomeProps.BossAltarLantern(ZabuzaLayout.ToCFrame(orig, lp[1], deckY, lp[2], 0), i).Parent = lanternsFolder
+		end
+
+		-- Portal de salida sellado delante del Torii partido
 		local p = ZabuzaLayout.EXIT_PORTAL_LOCAL
 		local exitPortal = ZabuzaProps.KimimaroExitPortal(
 			ZabuzaLayout.ToCFrame(orig, p.X, deckY, p.F, 0),
@@ -792,9 +1491,14 @@ local function populateZoneGeometry(
 		)
 		exitPortal.Parent = structuresFolder
 
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, -58, deckY + 6, midF, 0), Vector3.new(44, 16, 136), 12).Parent = propsFolder
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 58, deckY + 6, midF, 0), Vector3.new(44, 16, 136), 12).Parent = propsFolder
-		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 0, deckY + 8, p.F + 26, 0), Vector3.new(96, 18, 42), 14).Parent = propsFolder
+		-- Punto focal: Gran Torii de piedra partido + Luna llena detrás
+		ZabuzaBiomeProps.BossSplitTorii(ZabuzaLayout.ToCFrame(orig, 0, deckY, 152, 0), 1.0).Parent = structuresFolder
+		ZabuzaBiomeProps.BossMoonBackdrop(ZabuzaLayout.ToCFrame(orig, -16, 36, 196, 0), 26).Parent = structuresFolder
+
+		-- Niebla exterior baja y volumen de lluvia (inicia apagado; se activa al 50% de vida)
+		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, -68, deckY - 1.5, midF, 0), Vector3.new(26, 5, 86), 4, 0.88, 0.65).Parent = propsFolder
+		ZabuzaProps.MistVolume(ZabuzaLayout.ToCFrame(orig, 68, deckY - 1.5, midF, 0), Vector3.new(26, 5, 86), 4, 0.88, 0.65).Parent = propsFolder
+		ZabuzaBiomeProps.BossRainVolume(ZabuzaLayout.ToCFrame(orig, 0, deckY + 42, midF, 0), Vector3.new(132, 6, 132)).Parent = propsFolder
 	end
 end
 
@@ -956,9 +1660,13 @@ local function buildChamberModel(orig: Vector3, templateId: string, roundNum: nu
 	return chamberModel
 end
 
--- Carga (intercambia atómicamente) una cámara en el escenario ya construido sin reconstruir Terrain
+-- Carga (intercambia atómicamente) una cámara en el escenario ya construido sin reconstruir el mar base
 function ZabuzaStage.LoadChamber(stage: Model, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
 	local orig = stage:GetPivot().Position
+	-- Limpiar watchers de jefe y Terrain de la sala anterior antes de construir la nueva
+	clearBossWatchers(stage)
+	clearChamberTerrain(stage, orig)
+
 	local newChamber = buildChamberModel(orig, templateId, roundNum, createSpawnLocation)
 
 	local old = stage:FindFirstChild("ActiveChamber")
@@ -967,14 +1675,52 @@ function ZabuzaStage.LoadChamber(stage: Model, templateId: string, roundNum: num
 	end
 	stageDoorOffers[stage] = {}
 
+	local zoneDef = ZabuzaLayout.Templates[templateId]
+	if zoneDef then
+		buildChamberSwampTerrain(stage, orig, zoneDef)
+	end
+
+	local bossRound = ZabuzaLayout.BOSS_ROUND
+	local isBossRoom = (roundNum >= bossRound)
+	local isBeforeBoss = (not isBossRoom) and (roundNum >= bossRound - 1)
+
 	newChamber.Parent = stage
 	stage:SetAttribute("ActiveTemplateId", templateId)
 	stage:SetAttribute("ActiveRound", roundNum)
+	stage:SetAttribute("BossRound", bossRound)
+	stage:SetAttribute("IsBossRoom", isBossRoom)
+	stage:SetAttribute("IsBeforeBoss", isBeforeBoss)
+	stage:SetAttribute("BossAtmosphereDensity", ZabuzaLayout.LightingPresets.ZabuzaBossMist.AtmosphereDensity)
 	ZabuzaStage.ApplyZoneLighting(templateId)
 
-	local zoneDef = ZabuzaLayout.Templates[templateId]
 	if zoneDef then
 		ZabuzaHazards.StartForChamber(stage, newChamber, zoneDef)
+		ZabuzaObjects.SpawnForChamber(stage, newChamber, zoneDef)
+	end
+
+	if templateId == ZabuzaLayout.BOSS_TEMPLATE_ID then
+		ZabuzaStage.SetBossFightPhase(stage, "Intro", false)
+		-- Observador pasivo en ActiveEnemies (solo lectura) para enlazar automáticamente si Zabuza aparece allí
+		local enemiesFolder = workspace:FindFirstChild("ActiveEnemies")
+		if enemiesFolder then
+			local conns = bossWatchConns[stage] or {}
+			bossWatchConns[stage] = conns
+			local function tryAttach(child: Instance)
+				if child:IsA("Model") then
+					local lower = string.lower(child.Name)
+					local isBossAttr = child:GetAttribute("IsBoss") == true or child:GetAttribute("BossId") == "Zabuza"
+					if isBossAttr or string.find(lower, "zabuza", 1, true) ~= nil then
+						ZabuzaStage.AttachBossHealthWatcher(stage, child)
+					end
+				end
+			end
+			for _, existing in ipairs(enemiesFolder:GetChildren()) do
+				tryAttach(existing)
+			end
+			table.insert(conns, enemiesFolder.ChildAdded:Connect(tryAttach))
+		end
+	else
+		stage:SetAttribute("BossFightState", "")
 	end
 
 	return newChamber
@@ -1053,9 +1799,9 @@ function ZabuzaStage.SetupBranchDoors(stage: Model, doorOffers: { ZabuzaLayout.D
 			})
 			gate.Parent = doorsFolder
 
-			-- Puente conector visible detrás de la puerta activa que se extiende hacia la siguiente sala
+			-- Puente conector / pasillo corto vía módulo compartido ZabuzaSharedEnv
 			local dropToWater = bayY - ZabuzaLayout.WATER_Y
-			local bridgeSpan = ZabuzaProps.ConnectingBridgeSpan(bayCf, bay.Width + 6, 78, dropToWater, offer.AccentColor)
+			local bridgeSpan = ZabuzaSharedEnv.BuildExitCorridor(bayCf, bay.Width + 6, dropToWater, offer.AccentColor, z.VisualPreset)
 			bridgeSpan.Name = "DoorBridge_" .. tostring(bay.Index)
 			bridgeSpan.Parent = doorsFolder
 
@@ -1074,8 +1820,9 @@ function ZabuzaStage.SetupBranchDoors(stage: Model, doorOffers: { ZabuzaLayout.D
 				gateBlocker.Parent = boundsFolder
 			end
 		else
-			-- Bahía no usada: cierre arquitectónico limpio
-			ZabuzaProps.ClosedBayWall(bayCf, bay.Width).Parent = doorsFolder
+			-- Bahía no usada: cierre arquitectónico limpio (madera y cuerdas en salas pre-jefe)
+			local useRope = (z.VisualPreset ~= "Boss_ZabuzaAltar")
+			ZabuzaProps.ClosedBayWall(bayCf, bay.Width, useRope).Parent = doorsFolder
 		end
 	end
 
@@ -1117,6 +1864,7 @@ local function applyBranchDoorState(gateModel: Model, locked: boolean, instant: 
 	end
 
 	for _, child in ipairs(gateModel:GetChildren()) do
+		-- Los faroles nuevos (DoorWarmLantern / BossPortalBlueLantern) conservan su color cálido o azul fijo.
 		if child:IsA("BasePart") and child.Name == "SealLantern" then
 			child.Color = activeColor
 			local light = child:FindFirstChildOfClass("PointLight")
@@ -1257,9 +2005,10 @@ function ZabuzaStage.Build(options: BuildOptions?): Model
 	local stage = Instance.new("Model")
 	stage.Name = "ZabuzaStage"
 	stage.WorldPivot = CFrame.new(orig)
+	stage.Destroying:Once(function()
+		clearChamberTerrain(stage, orig)
+	end)
 	stage.Parent = workspace
-
-	buildSeaBackdrop(orig).Parent = stage
 
 	local initialTemplateId = (options and options.InitialTemplateId) or ZabuzaLayout.DEFAULT_START_TEMPLATE_ID
 	if not ZabuzaLayout.Templates[initialTemplateId] then
@@ -1440,13 +2189,210 @@ function ZabuzaStage.GetExitPortalTrigger(stage: Model): BasePart?
 	return nil
 end
 
--- Activa o desactiva el portal 3D de Hunyuan (01_rift_portal_arch) detrás de Zabuza
+local function getBossLanterns(stage: Model): { Model }
+	local chamber = stage:FindFirstChild("ActiveChamber")
+	local props = if chamber then chamber:FindFirstChild("Props") else nil
+	local folder = if props then props:FindFirstChild("BossLanterns") else nil
+	local list: { Model } = {}
+	if not folder then
+		return list
+	end
+	for _, child in ipairs(folder:GetChildren()) do
+		if child:IsA("Model") and string.sub(child.Name, 1, 17) == "BossAltarLantern_" then
+			table.insert(list, child)
+		end
+	end
+	table.sort(list, function(a, b)
+		local oa = (a:GetAttribute("LanternOrder") :: number?) or 0
+		local ob = (b:GetAttribute("LanternOrder") :: number?) or 0
+		return oa < ob
+	end)
+	return list
+end
+
+local function setBossLanternVisual(lantern: Model, color: Color3, trans: number, lightEnabled: boolean, brightness: number, range: number, instant: boolean?)
+	local core = lantern:FindFirstChild("LanternCore")
+	if not core or not core:IsA("BasePart") then
+		return
+	end
+	local light = core:FindFirstChild("BossLanternLight")
+	if instant then
+		core.Color = color
+		core.Transparency = trans
+		if light and light:IsA("PointLight") then
+			light.Color = color
+			light.Brightness = brightness
+			light.Range = range
+			light.Enabled = lightEnabled
+		end
+	else
+		TweenService:Create(core, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Color = color,
+			Transparency = trans,
+		}):Play()
+		if light and light:IsA("PointLight") then
+			light.Color = color
+			light.Range = range
+			if lightEnabled then
+				light.Enabled = true
+				TweenService:Create(light, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					Brightness = brightness,
+				}):Play()
+			else
+				local tw = TweenService:Create(light, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					Brightness = 0,
+				})
+				tw:Play()
+				tw.Completed:Once(function()
+					if light.Parent and light.Brightness <= 0.02 then
+						light.Enabled = false
+					end
+				end)
+			end
+		end
+	end
+end
+
+local function setBossRainEnabled(stage: Model, enabled: boolean)
+	local chamber = stage:FindFirstChild("ActiveChamber")
+	local props = if chamber then chamber:FindFirstChild("Props") else nil
+	local rainVol = if props then props:FindFirstChild("BossRainVolume") else nil
+	local emitter = if rainVol then rainVol:FindFirstChild("BossRainEmitter", true) else nil
+	if emitter and emitter:IsA("ParticleEmitter") then
+		emitter.Enabled = enabled
+	end
+end
+
+local bossSyncingPortal = false
+
+function ZabuzaStage.SetBossFightPhase(stage: Model, phase: "Reset" | "Intro" | "Phase1" | "Phase2" | "Victory", instant: boolean?)
+	bossSequenceTokens[stage] = (bossSequenceTokens[stage] or 0) + 1
+	local token = bossSequenceTokens[stage]
+	stage:SetAttribute("BossFightState", phase)
+
+	local lanterns = getBossLanterns(stage)
+	if phase == "Reset" then
+		for _, l in ipairs(lanterns) do
+			setBossLanternVisual(l, Palette.BossLanternDormant, 0.72, false, 0, 28, true)
+		end
+		setBossRainEnabled(stage, false)
+		stage:SetAttribute("BossAtmosphereDensity", ZabuzaLayout.LightingPresets.ZabuzaBossMist.AtmosphereDensity)
+		if not bossSyncingPortal then
+			bossSyncingPortal = true
+			ZabuzaStage.SetExitPortalActive(stage, false, true)
+			bossSyncingPortal = false
+		end
+	elseif phase == "Intro" then
+		setBossRainEnabled(stage, false)
+		stage:SetAttribute("BossAtmosphereDensity", ZabuzaLayout.LightingPresets.ZabuzaBossMist.AtmosphereDensity)
+		if instant then
+			for _, l in ipairs(lanterns) do
+				setBossLanternVisual(l, Palette.BossLanternWarm, 0.14, true, 1.15, 28, true)
+			end
+			stage:SetAttribute("BossFightState", "Phase1")
+		else
+			for _, l in ipairs(lanterns) do
+				setBossLanternVisual(l, Palette.BossLanternDormant, 0.72, false, 0, 28, true)
+			end
+			task.spawn(function()
+				for _, l in ipairs(lanterns) do
+					if bossSequenceTokens[stage] ~= token or not stage.Parent then
+						return
+					end
+					setBossLanternVisual(l, Palette.BossLanternWarm, 0.14, true, 1.15, 28, false)
+					task.wait(0.38)
+				end
+				if bossSequenceTokens[stage] == token and stage.Parent then
+					stage:SetAttribute("BossFightState", "Phase1")
+				end
+			end)
+		end
+	elseif phase == "Phase1" then
+		setBossRainEnabled(stage, false)
+		stage:SetAttribute("BossAtmosphereDensity", ZabuzaLayout.LightingPresets.ZabuzaBossMist.AtmosphereDensity)
+		for _, l in ipairs(lanterns) do
+			setBossLanternVisual(l, Palette.BossLanternWarm, 0.14, true, 1.15, 28, instant)
+		end
+	elseif phase == "Phase2" then
+		setBossRainEnabled(stage, true)
+		stage:SetAttribute("BossAtmosphereDensity", 0.59)
+		for _, l in ipairs(lanterns) do
+			setBossLanternVisual(l, Palette.BossLanternBlue, 0.12, true, 1.35, 30, instant)
+		end
+	elseif phase == "Victory" then
+		setBossRainEnabled(stage, false)
+		stage:SetAttribute("BossAtmosphereDensity", 0.22)
+		for _, l in ipairs(lanterns) do
+			setBossLanternVisual(l, Palette.BossLanternVictory, 0.18, true, 1.15, 28, instant)
+		end
+		if not bossSyncingPortal then
+			bossSyncingPortal = true
+			ZabuzaStage.SetExitPortalActive(stage, true, instant)
+			bossSyncingPortal = false
+		end
+	end
+end
+
+function ZabuzaStage.ResetBossEncounter(stage: Model, _instant: boolean?)
+	clearBossWatchers(stage)
+	ZabuzaHazards.StopAll(stage)
+	ZabuzaStage.SetBossFightPhase(stage, "Reset", true)
+end
+
+-- Observa en modo SOLO LECTURA la vida del jefe para activar Fase 2 (50% HP) y Victoria (Died)
+function ZabuzaStage.AttachBossHealthWatcher(stage: Model, bossModel: Model)
+	local watched = bossWatchedModels[stage]
+	if not watched then
+		watched = {}
+		bossWatchedModels[stage] = watched
+	end
+	if watched[bossModel] then
+		return
+	end
+	watched[bossModel] = true
+
+	local hum = bossModel:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		return
+	end
+	local conns = bossWatchConns[stage]
+	if not conns then
+		conns = {}
+		bossWatchConns[stage] = conns
+	end
+
+	local phase2Triggered = false
+	local function checkHealth()
+		if phase2Triggered or not stage.Parent then
+			return
+		end
+		if hum.Health > 0 and hum.MaxHealth > 0 and (hum.Health / hum.MaxHealth) <= 0.5 then
+			phase2Triggered = true
+			ZabuzaStage.SetBossFightPhase(stage, "Phase2", false)
+		end
+	end
+	table.insert(conns, hum.HealthChanged:Connect(checkHealth))
+	table.insert(conns, hum.Died:Once(function()
+		if stage.Parent then
+			ZabuzaStage.SetBossFightPhase(stage, "Victory", false)
+		end
+	end))
+	checkHealth()
+end
+
+-- Activa o desactiva el portal 3D detrás de Zabuza
 function ZabuzaStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?)
 	local portal = ZabuzaStage.GetExitPortal(stage)
 	if not portal then
 		return
 	end
 	portal:SetAttribute("Active", active)
+
+	if active and not bossSyncingPortal and stage:GetAttribute("ActiveTemplateId") == ZabuzaLayout.BOSS_TEMPLATE_ID and stage:GetAttribute("BossFightState") ~= "Victory" then
+		bossSyncingPortal = true
+		ZabuzaStage.SetBossFightPhase(stage, "Victory", instant)
+		bossSyncingPortal = false
+	end
 
 	local core = portal:FindFirstChild("PortalCore")
 	if core and core:IsA("BasePart") then
@@ -1517,16 +2463,10 @@ function ZabuzaStage.SetExitPortalActive(stage: Model, active: boolean, instant:
 	end
 end
 
--- Enlaza automáticamente la derrota del modelo de Zabuza con la activación del portal 3D detrás de él
+-- Enlaza automáticamente la vida y derrota de Zabuza con las fases del altar y el portal
 function ZabuzaStage.BindPortalToBoss(stage: Model, bossModel: Model, onEnterPortal: ((player: Player) -> ())?)
 	ZabuzaStage.SetExitPortalActive(stage, false, true)
-
-	local hum = bossModel:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum.Died:Once(function()
-			ZabuzaStage.SetExitPortalActive(stage, true, false)
-		end)
-	end
+	ZabuzaStage.AttachBossHealthWatcher(stage, bossModel)
 
 	if onEnterPortal then
 		local portal = ZabuzaStage.GetExitPortal(stage)

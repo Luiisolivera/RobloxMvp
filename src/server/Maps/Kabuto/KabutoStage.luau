@@ -4,6 +4,8 @@
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Encounter = require(script.Parent.Parent.Shared.ArcEncounter)
+local Scenery = require(script.Parent.Parent.Shared.ArcScenery)
 local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local KabutoLayout = require(script.Parent:WaitForChild("KabutoLayout"))
@@ -37,13 +39,12 @@ function KabutoStage.ApplyLighting()
 	Lighting.Brightness = 1.65
 	Lighting.Ambient = Color3.fromRGB(58, 86, 78)
 	Lighting.OutdoorAmbient = Color3.fromRGB(76, 114, 102)
-	Lighting.ExposureCompensation = 0.16
+	Lighting.ExposureCompensation = 0.48
 	Lighting.EnvironmentDiffuseScale = 0.50
 	Lighting.EnvironmentSpecularScale = 0.30
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if not atmosphere then atmosphere = Instance.new("Atmosphere"); atmosphere.Parent = Lighting end
-	atmosphere.Density = 0.36
 	atmosphere.Offset = 0.22
 	atmosphere.Color = Color3.fromRGB(72, 108, 96)
 	atmosphere.Decay = Color3.fromRGB(48, 82, 72)
@@ -52,7 +53,7 @@ function KabutoStage.ApplyLighting()
 
 	local cc = Lighting:FindFirstChild("KabutoColorCorrection") :: ColorCorrectionEffect?
 	if not cc then cc = Instance.new("ColorCorrectionEffect"); cc.Name = "KabutoColorCorrection"; cc.Parent = Lighting end
-	cc.Saturation = 0.06; cc.Contrast = 0.10; cc.TintColor = Color3.fromRGB(224, 248, 238)
+	cc.Saturation = 0.06; cc.Contrast = 0.035; cc.TintColor = Color3.fromRGB(224, 248, 238)
 
 	local bloom = Lighting:FindFirstChild("KabutoBloom") :: BloomEffect?
 	if not bloom then bloom = Instance.new("BloomEffect"); bloom.Name = "KabutoBloom"; bloom.Parent = Lighting end
@@ -70,11 +71,10 @@ function KabutoStage.ApplyZoneLighting(templateIdOrPreset: string)
 	if not profile then return end
 	Lighting.ClockTime = profile.ClockTime
 	Lighting.Brightness = profile.Brightness
-	Lighting.Ambient = profile.Ambient
-	Lighting.OutdoorAmbient = profile.OutdoorAmbient
+	Lighting.Ambient = profile.Ambient:Lerp(Color3.fromRGB(138, 152, 178), 0.56)
+	Lighting.OutdoorAmbient = profile.OutdoorAmbient:Lerp(Color3.fromRGB(138, 152, 178), 0.56)
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
-		atmosphere.Density = profile.AtmosphereDensity
 		atmosphere.Color = profile.FogColor
 		atmosphere.Haze = profile.AtmosphereHaze
 	end
@@ -304,14 +304,19 @@ end
 function KabutoStage.LoadChamber(stage: Model, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
 	local orig = stage:GetPivot().Position
 	local newChamber = buildChamberModel(orig, templateId, roundNum, createSpawnLocation)
+	Encounter.Reset(stage)
 	local old = stage:FindFirstChild("ActiveChamber"); if old then old:Destroy() end
 	Core.SetStageDoorOffers(stage, {})
+	Scenery.Build(stage, newChamber, KabutoLayout, "Kabuto", roundNum)
 	newChamber.Parent = stage
 	stage:SetAttribute("ActiveTemplateId", templateId)
 	stage:SetAttribute("ActiveRound", roundNum)
 	KabutoStage.ApplyZoneLighting(templateId)
 	local def = KabutoLayout.Templates[templateId]
 	if def then KabutoHazards.StartForChamber(stage, newChamber, def) end
+	if stage:GetAttribute("IsBossRoom") then
+		Encounter.Start(stage, newChamber, KabutoStage.GetExitPortal(stage), "Kabuto")
+	end
 	return newChamber
 end
 
@@ -344,8 +349,9 @@ function KabutoStage.SetupBranchDoors(stage: Model, doorOffers: { KabutoLayout.D
 				Title = offer.Title, SubTitle = offer.SubTitle, DestinationLabel = offer.TargetDisplayName,
 				AccentColor = offer.AccentColor, Locked = locked,
 			}).Parent = doorsFolder
-			local pathSpan = KabutoProps.ConnectingCavernPath(bayCf, bay.Width + 4, 56, offer.AccentColor)
+			local pathSpan = KabutoProps.ConnectingCavernPath(bayCf, bay.Width + 4, 21, offer.AccentColor)
 			pathSpan.Name = "DoorPath_" .. tostring(bay.Index); pathSpan.Parent = doorsFolder
+			Scenery.Corridor(doorsFolder, bayCf, bay, offer, "Kabuto")
 			if boundsFolder then
 				local blk = Core.MakePart(Vector3.new(bay.Width + 1, 20, 2.2), bayCf * CFrame.new(0, 10, 0), {
 					Name = "ZoneGate_Exit_" .. tostring(bay.Index), Transparency = 1, CanCollide = locked, CanQuery = false, CanTouch = false, CastShadow = false,
@@ -438,9 +444,16 @@ function KabutoStage.GetExitPortal(stage: Model): Model?
 	return if p and p:IsA("Model") then p else nil
 end
 function KabutoStage.GetExitPortalTrigger(stage: Model): BasePart? local p = KabutoStage.GetExitPortal(stage); local t = if p then p:FindFirstChild("ObitoPortalTrigger") else nil; return if t and t:IsA("BasePart") then t else nil end
-function KabutoStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?) Core.SetExitPortalActive(KabutoStage.GetExitPortal(stage), active, instant) end
-function KabutoStage.BindPortalToBoss(stage: Model, bossModel: Model, onEnterPortal: ((player: Player) -> ())?)
-	Core.BindPortalToBoss(KabutoStage.GetExitPortal(stage), bossModel, function(a: boolean, inst: boolean?) KabutoStage.SetExitPortalActive(stage, a, inst) end, onEnterPortal)
+function KabutoStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?)
+	if active and stage:GetAttribute("IsBossRoom") then
+		Encounter.Phase(stage, "Victory", instant)
+	else
+		Core.SetExitPortalActive(KabutoStage.GetExitPortal(stage), active, instant)
+	end
 end
+
+KabutoStage.ResetBossEncounter = Encounter.Reset
+KabutoStage.SetBossFightPhase = Encounter.Phase
+KabutoStage.BindPortalToBoss = Encounter.Bind
 
 return KabutoStage

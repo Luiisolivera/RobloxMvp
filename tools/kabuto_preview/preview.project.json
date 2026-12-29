@@ -2,18 +2,65 @@
   "name": "KabutoStage_Preview",
   "tree": {
     "$className": "DataModel",
-    "Workspace": { "$className": "Workspace", "$properties": { "StreamingEnabled": false } },
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": {
+        "StreamingEnabled": false
+      }
+    },
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
-      "Shared": { "$className": "Folder", "Types": { "$path": "../../src/shared/Types.luau" } },
-      "Assets": { "$className": "Folder", "NarutoPropMeshes": { "$path": "../../art/Naruto/NarutoPropMeshes.rbxmx" } },
-      "KabutoPreviewAction": { "$className": "RemoteEvent" }
+      "Shared": {
+        "$className": "Folder",
+        "Types": {
+          "$path": "../../src/shared/Types.luau"
+        }
+      },
+      "Assets": {
+        "$className": "Folder",
+        "NarutoPropMeshes": {
+          "$path": "../../art/Naruto/NarutoPropMeshes.rbxmx"
+        }
+      },
+      "KabutoPreviewAction": {
+        "$className": "RemoteEvent"
+      }
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",
-      "Preview": { "$path": "Preview.server.luau" },
-      "Maps": { "$className": "Folder", "Kabuto": { "$className": "Folder", "KabutoLayout": { "$path": "../../src/server/Maps/Kabuto/KabutoLayout.luau" }, "KabutoProps": { "$path": "../../src/server/Maps/Kabuto/KabutoProps.luau" }, "KabutoStage": { "$path": "../../src/server/Maps/Kabuto/KabutoStage.luau" } } }
+      "Preview": {
+        "$path": "Preview.server.luau"
+      },
+      "Maps": {
+        "$className": "Folder",
+        "Kabuto": {
+          "$path": "../../src/server/Maps/Kabuto"
+        },
+        "Shared": {
+          "$path": "../../src/server/Maps/Shared"
+        }
+      }
     },
-    "StarterPlayer": { "$className": "StarterPlayer", "StarterPlayerScripts": { "$className": "StarterPlayerScripts", "KabutoPreviewClient": { "$path": "Preview.client.luau" } } }
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "KabutoPreviewClient": {
+          "$path": "Preview.client.luau"
+        },
+        "MapAmbientController": {
+          "$path": "../../src/client/Controllers/MapAmbientController.luau"
+        },
+        "ArcSight": {
+          "$path": "../../src/client/Controllers/ArcSight.luau"
+        },
+        "ZabuzaAtmosphereController": {
+          "$path": "../../src/client/Controllers/ZabuzaAtmosphereController.luau"
+        },
+        "ArcEnvironment": {
+          "$path": "../ArcEnvironment.client.luau"
+        }
+      }
+    }
   }
 }

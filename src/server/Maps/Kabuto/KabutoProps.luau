@@ -78,10 +78,10 @@ function KabutoProps.GlowingPool(cf: CFrame, radius: number, allowLight: boolean
 		Name = "PoolRim", Shape = Enum.PartType.Cylinder, Material = Enum.Material.Slate, Color = Palette.CavernDark,
 	})
 	local water = Core.MakePart(Vector3.new(0.16, radius * 1.85, radius * 1.85), cf * CFrame.new(0, 0.50, 0) * CFrame.Angles(0, 0, math.rad(90)), {
-		Name = "PoolWater", Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Color = Palette.JadeBright, Transparency = 0.28,
+		Name = "PoolWater", Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Color = Color3.fromRGB(39, 132, 119), Transparency = 0.42,
 	})
 	Core.MarkDecorative(rim, false); Core.MarkDecorative(water, false)
-	Core.TagPulse(water, 0.20, 0.48, 1.6, 0.3)
+	Core.TagPulse(water, 0.44, 0.64, 1.6, 0.3)
 	if allowLight then
 		local pl = Instance.new("PointLight")
 		pl.Color = Palette.JadeBright; pl.Brightness = 1.6; pl.Range = 28; pl.Shadows = false; pl.Parent = water

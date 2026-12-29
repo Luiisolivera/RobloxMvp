@@ -1193,7 +1193,7 @@ function NonLinearMapCore.BuildEventPlaceholderPad(
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "EventPlaceholderGui"
-	gui.Size = UDim2.new(0, 260, 0, 56)
+	gui.Size = UDim2.fromScale(21, 5.2)
 	gui.StudsOffset = Vector3.new(0, 6.5, 0)
 	gui.MaxDistance = 110
 	gui.AlwaysOnTop = false
@@ -1217,8 +1217,8 @@ function NonLinearMapCore.BuildEventPlaceholderPad(
 	stroke.Parent = bg
 
 	local tLbl = Instance.new("TextLabel")
-	tLbl.Size = UDim2.new(1, -12, 0.52, 0)
-	tLbl.Position = UDim2.fromOffset(6, 2)
+	tLbl.Size = UDim2.fromScale(0.94, 0.46)
+	tLbl.Position = UDim2.fromScale(0.03, 0.04)
 	tLbl.BackgroundTransparency = 1
 	tLbl.Font = Enum.Font.GothamBold
 	tLbl.TextScaled = true
@@ -1227,8 +1227,8 @@ function NonLinearMapCore.BuildEventPlaceholderPad(
 	tLbl.Parent = bg
 
 	local dLbl = Instance.new("TextLabel")
-	dLbl.Size = UDim2.new(1, -12, 0.4, 0)
-	dLbl.Position = UDim2.new(0, 6, 0.56, 0)
+	dLbl.Size = UDim2.fromScale(0.94, 0.39)
+	dLbl.Position = UDim2.fromScale(0.03, 0.55)
 	dLbl.BackgroundTransparency = 1
 	dLbl.Font = Enum.Font.Gotham
 	dLbl.TextScaled = true
@@ -1253,7 +1253,7 @@ function NonLinearMapCore.BuildAbilityDoorGate(cf: CFrame, opts: AbilityDoorOpti
 
 	local badgeText = if isBoss
 		then theme.BossBadgeText
-		elseif isEvent then "✦ CÁMARA DE EVENTO · VACÍA"
+		elseif isEvent then "★ CÁMARA DE EVENTO · VACÍA"
 		else "⚔ COMBATE"
 	local subText = opts.SubTitle or "Al pasar esta puerta: +1 Nivel"
 	local destText = opts.DestinationLabel or "Sala aleatoria"
@@ -1313,78 +1313,13 @@ function NonLinearMapCore.BuildAbilityDoorGate(cf: CFrame, opts: AbilityDoorOpti
 	local centerLight = Instance.new("PointLight")
 	centerLight.Name = "GateCenterLight"
 	centerLight.Color = visualAccent
-	centerLight.Brightness = 1.9
+	centerLight.Brightness = 0.88
 	centerLight.Range = 22
 	centerLight.Parent = accentBand
 	table.insert(parts, lintel)
 	table.insert(parts, accentBand)
 
-	local board = NonLinearMapCore.MakePart(
-		Vector3.new(math.min(18, openingW + 2), 5.6, 0.75),
-		cf * CFrame.new(0, doorH + 6.8, 1.9) * CFrame.Angles(math.rad(-14), 0, 0),
-		{
-			Name = "AbilitySignBoard",
-			Material = Enum.Material.Wood,
-			Color = theme.BoardColor,
-		}
-	)
-	NonLinearMapCore.MarkDecorative(board, false)
-
-	local surfaceGui = Instance.new("SurfaceGui")
-	surfaceGui.Name = "DoorSurfaceSign"
-	surfaceGui.Face = Enum.NormalId.Back
-	surfaceGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	surfaceGui.PixelsPerStud = 28
-	surfaceGui.LightInfluence = 0.15
-	surfaceGui.Parent = board
-
-	local sBg = Instance.new("Frame")
-	sBg.Size = UDim2.fromScale(1, 1)
-	sBg.BackgroundColor3 = theme.SignBgColor
-	sBg.BackgroundTransparency = 0.08
-	sBg.BorderSizePixel = 0
-	sBg.Parent = surfaceGui
-
-	local sStroke = Instance.new("UIStroke")
-	sStroke.Color = abilityColor
-	sStroke.Thickness = 4
-	sStroke.Parent = sBg
-
-	local sBadge = Instance.new("TextLabel")
-	sBadge.Name = "Badge"
-	sBadge.Size = UDim2.new(1, -14, 0.24, 0)
-	sBadge.Position = UDim2.fromOffset(7, 4)
-	sBadge.BackgroundTransparency = 1
-	sBadge.Font = Enum.Font.GothamBold
-	sBadge.TextScaled = true
-	sBadge.TextColor3 = if isBoss then theme.BossAccent elseif isEvent then theme.EventGold else theme.BadgeTextColor
-	sBadge.Text = badgeText
-	sBadge.Parent = sBg
-
-	local sTitle = Instance.new("TextLabel")
-	sTitle.Name = "Title"
-	sTitle.Size = UDim2.new(1, -14, 0.36, 0)
-	sTitle.Position = UDim2.new(0, 7, 0.26, 0)
-	sTitle.BackgroundTransparency = 1
-	sTitle.Font = Enum.Font.GothamBlack
-	sTitle.TextScaled = true
-	sTitle.TextColor3 = abilityColor
-	sTitle.Text = opts.Title
-	sTitle.Parent = sBg
-
-	local sSub = Instance.new("TextLabel")
-	sSub.Name = "SubTitle"
-	sSub.Size = UDim2.new(1, -14, 0.24, 0)
-	sSub.Position = UDim2.new(0, 7, 0.64, 0)
-	sSub.BackgroundTransparency = 1
-	sSub.Font = Enum.Font.GothamMedium
-	sSub.TextScaled = true
-	sSub.TextColor3 = theme.SubTextColor
-	sSub.Text = subText
-	sSub.Parent = sBg
-	table.insert(parts, board)
-
-	local signAnchor = NonLinearMapCore.MakePart(Vector3.new(1, 1, 1), cf * CFrame.new(0, doorH + 12.6, 0), {
+	local signAnchor = NonLinearMapCore.MakePart(Vector3.new(1, 1, 1), cf * CFrame.new(0, doorH + 10.7, 0), {
 		Name = "GateCrestOrb",
 		Transparency = 1,
 		Color = visualAccent,
@@ -1393,7 +1328,7 @@ function NonLinearMapCore.BuildAbilityDoorGate(cf: CFrame, opts: AbilityDoorOpti
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "GateSignGui"
-	gui.Size = UDim2.new(0, 290, 0, 96)
+	gui.Size = UDim2.fromScale(21, 8.8)
 	gui.MaxDistance = 240
 	gui.AlwaysOnTop = false
 	gui.Parent = signAnchor
@@ -1407,7 +1342,7 @@ function NonLinearMapCore.BuildAbilityDoorGate(cf: CFrame, opts: AbilityDoorOpti
 	card.Parent = gui
 
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 10)
+	corner.CornerRadius = UDim.new(0.09, 0)
 	corner.Parent = card
 
 	local stroke = Instance.new("UIStroke")
@@ -1419,8 +1354,8 @@ function NonLinearMapCore.BuildAbilityDoorGate(cf: CFrame, opts: AbilityDoorOpti
 
 	local badgeLbl = Instance.new("TextLabel")
 	badgeLbl.Name = "Badge"
-	badgeLbl.Size = UDim2.new(1, -12, 0.2, 0)
-	badgeLbl.Position = UDim2.fromOffset(6, 4)
+	badgeLbl.Size = UDim2.fromScale(0.94, 0.16)
+	badgeLbl.Position = UDim2.fromScale(0.03, 0.025)
 	badgeLbl.BackgroundTransparency = 1
 	badgeLbl.Font = Enum.Font.GothamBold
 	badgeLbl.TextScaled = true
@@ -1430,20 +1365,20 @@ function NonLinearMapCore.BuildAbilityDoorGate(cf: CFrame, opts: AbilityDoorOpti
 
 	local titleLbl = Instance.new("TextLabel")
 	titleLbl.Name = "Title"
-	titleLbl.Size = UDim2.new(1, -12, 0.28, 0)
-	titleLbl.Position = UDim2.new(0, 6, 0.22, 0)
+	titleLbl.Size = UDim2.fromScale(0.94, 0.25)
+	titleLbl.Position = UDim2.fromScale(0.03, 0.195)
 	titleLbl.BackgroundTransparency = 1
 	titleLbl.Font = Enum.Font.GothamBlack
 	titleLbl.TextScaled = true
 	titleLbl.TextColor3 = abilityColor
 	titleLbl.TextStrokeTransparency = 0.35
-	titleLbl.Text = "⬆ " .. opts.Title
+	titleLbl.Text = "★ " .. opts.Title
 	titleLbl.Parent = card
 
 	local subLbl = Instance.new("TextLabel")
 	subLbl.Name = "SubTitle"
-	subLbl.Size = UDim2.new(1, -12, 0.18, 0)
-	subLbl.Position = UDim2.new(0, 6, 0.5, 0)
+	subLbl.Size = UDim2.fromScale(0.94, 0.15)
+	subLbl.Position = UDim2.fromScale(0.03, 0.46)
 	subLbl.BackgroundTransparency = 1
 	subLbl.Font = Enum.Font.GothamMedium
 	subLbl.TextScaled = true
@@ -1453,8 +1388,8 @@ function NonLinearMapCore.BuildAbilityDoorGate(cf: CFrame, opts: AbilityDoorOpti
 
 	local destLbl = Instance.new("TextLabel")
 	destLbl.Name = "Destination"
-	destLbl.Size = UDim2.new(1, -12, 0.14, 0)
-	destLbl.Position = UDim2.new(0, 6, 0.67, 0)
+	destLbl.Size = UDim2.fromScale(0.94, 0.15)
+	destLbl.Position = UDim2.fromScale(0.03, 0.625)
 	destLbl.BackgroundTransparency = 1
 	destLbl.Font = Enum.Font.Gotham
 	destLbl.TextScaled = true
@@ -1464,8 +1399,8 @@ function NonLinearMapCore.BuildAbilityDoorGate(cf: CFrame, opts: AbilityDoorOpti
 
 	local statusLbl = Instance.new("TextLabel")
 	statusLbl.Name = "Status"
-	statusLbl.Size = UDim2.new(1, -12, 0.16, 0)
-	statusLbl.Position = UDim2.new(0, 6, 0.82, 0)
+	statusLbl.Size = UDim2.fromScale(0.94, 0.165)
+	statusLbl.Position = UDim2.fromScale(0.03, 0.8)
 	statusLbl.BackgroundTransparency = 1
 	statusLbl.Font = Enum.Font.GothamBold
 	statusLbl.TextScaled = true
@@ -1858,15 +1793,16 @@ function NonLinearMapCore.BuildNativeRunicPortal(cf: CFrame, opts: PortalOptions
 	NonLinearMapCore.MarkDecorative(signAnchor, false)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "PortalSignGui"
-	gui.Size = UDim2.new(0, 310, 0, 62)
+	gui.Size = UDim2.fromScale(26, 6.2)
 	gui.MaxDistance = 170
 	gui.AlwaysOnTop = false
 	gui.Parent = signAnchor
 
 	local titleLbl = Instance.new("TextLabel")
 	titleLbl.Name = "Title"
-	titleLbl.Size = UDim2.new(1, 0, 0.56, 0)
-	titleLbl.BackgroundTransparency = 1
+	titleLbl.Size = UDim2.fromScale(1, 0.56)
+	titleLbl.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
+	titleLbl.BackgroundTransparency = 0.22
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextScaled = true
 	titleLbl.TextColor3 = if active then theme.PortalCoreLight else Color3.fromRGB(204, 206, 200)
@@ -1877,8 +1813,9 @@ function NonLinearMapCore.BuildNativeRunicPortal(cf: CFrame, opts: PortalOptions
 	local statusLbl = Instance.new("TextLabel")
 	statusLbl.Name = "Status"
 	statusLbl.Position = UDim2.fromScale(0, 0.56)
-	statusLbl.Size = UDim2.new(1, 0, 0.44, 0)
-	statusLbl.BackgroundTransparency = 1
+	statusLbl.Size = UDim2.fromScale(1, 0.44)
+	statusLbl.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
+	statusLbl.BackgroundTransparency = 0.22
 	statusLbl.Font = Enum.Font.GothamMedium
 	statusLbl.TextScaled = true
 	statusLbl.TextColor3 = if active then theme.PortalActiveColor else Color3.fromRGB(255, 146, 118)

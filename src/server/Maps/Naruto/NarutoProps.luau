@@ -312,9 +312,9 @@ function NarutoProps.RinneganSkyHalo(cf: CFrame, radius: number): Model
 	local parts: { Instance } = {}
 	for i = 1, 3 do
 		local r = radius * (0.45 + i * 0.25)
-		local ring = Core.MakePart(Vector3.new(0.6, r * 2, r * 2), cf * CFrame.Angles(0, 0, math.rad(90)), {
+		local ring = Core.MakePart(Vector3.new(0.6, r * 2, r * 2), cf * CFrame.new(0, i * 0.88, 0) * CFrame.Angles(0, 0, math.rad(90)), {
 			Name = "RinneganRing_" .. tostring(i), Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon,
-			Color = Palette.RinneganViolet, Transparency = 0.72 + i * 0.05,
+			Color = Palette.RinneganViolet, Transparency = 0.89 + i * 0.025,
 		})
 		Core.MarkDecorative(ring, false)
 		Core.TagSpin(ring, "Y", if i % 2 == 0 then 0.16 else -0.14, i * 0.9)

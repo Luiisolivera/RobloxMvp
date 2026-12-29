@@ -9,6 +9,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
+local Sight = require(script.Parent.ArcSight)
 
 local MAX_ACTIVE_DIST = 280
 local MAX_ACTIVE_DIST_SQ = MAX_ACTIVE_DIST * MAX_ACTIVE_DIST
@@ -225,6 +226,7 @@ function MapAmbientController.Start()
 		return
 	end
 	started = true
+	Sight.Start()
 
 	bindTag("AmbientSway", registerSway, swayMap)
 	bindTag("AmbientFloat", registerFloat, floatMap)
@@ -242,6 +244,7 @@ function MapAmbientController.Start()
 		local cam = workspace.CurrentCamera
 		local camPos = if cam then cam.CFrame.Position else Vector3.zero
 		local t = elapsed
+		Sight.Update(camPos)
 
 		for inst, entry in pairs(swayMap) do
 			if not inst.Parent then

@@ -5,6 +5,8 @@
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Encounter = require(script.Parent.Parent.Shared.ArcEncounter)
+local Scenery = require(script.Parent.Parent.Shared.ArcScenery)
 local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local NarutoLayout = require(script.Parent:WaitForChild("NarutoLayout"))
@@ -38,13 +40,12 @@ function NarutoStage.ApplyLighting()
 	Lighting.Brightness = 2.4
 	Lighting.Ambient = Color3.fromRGB(118, 108, 96)
 	Lighting.OutdoorAmbient = Color3.fromRGB(154, 138, 122)
-	Lighting.ExposureCompensation = 0.08
+	Lighting.ExposureCompensation = 0.23
 	Lighting.EnvironmentDiffuseScale = 0.60
 	Lighting.EnvironmentSpecularScale = 0.25
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if not atmosphere then atmosphere = Instance.new("Atmosphere"); atmosphere.Parent = Lighting end
-	atmosphere.Density = 0.28
 	atmosphere.Offset = 0.18
 	atmosphere.Color = Color3.fromRGB(204, 184, 162)
 	atmosphere.Decay = Color3.fromRGB(184, 138, 118)
@@ -53,7 +54,7 @@ function NarutoStage.ApplyLighting()
 
 	local cc = Lighting:FindFirstChild("NarutoColorCorrection") :: ColorCorrectionEffect?
 	if not cc then cc = Instance.new("ColorCorrectionEffect"); cc.Name = "NarutoColorCorrection"; cc.Parent = Lighting end
-	cc.Saturation = 0.02; cc.Contrast = 0.08; cc.TintColor = Color3.fromRGB(252, 240, 228)
+	cc.Saturation = 0.02; cc.Contrast = 0.035; cc.TintColor = Color3.fromRGB(252, 240, 228)
 
 	local bloom = Lighting:FindFirstChild("NarutoBloom") :: BloomEffect?
 	if not bloom then bloom = Instance.new("BloomEffect"); bloom.Name = "NarutoBloom"; bloom.Parent = Lighting end
@@ -71,11 +72,10 @@ function NarutoStage.ApplyZoneLighting(templateIdOrPreset: string)
 	if not profile then return end
 	Lighting.ClockTime = profile.ClockTime
 	Lighting.Brightness = profile.Brightness
-	Lighting.Ambient = profile.Ambient
-	Lighting.OutdoorAmbient = profile.OutdoorAmbient
+	Lighting.Ambient = profile.Ambient:Lerp(Color3.fromRGB(154, 145, 138), 0.26)
+	Lighting.OutdoorAmbient = profile.OutdoorAmbient:Lerp(Color3.fromRGB(154, 145, 138), 0.26)
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
-		atmosphere.Density = profile.AtmosphereDensity
 		atmosphere.Color = profile.FogColor
 		atmosphere.Haze = profile.AtmosphereHaze
 	end
@@ -269,7 +269,7 @@ local function populateZoneGeometry(orig: Vector3, z: NarutoLayout.ZoneDef, stru
 		end
 		NarutoProps.BrokenUtilityPole(NarutoLayout.ToCFrame(orig, -92, g, midF - 18, 12)).Parent = propsFolder
 		NarutoProps.BrokenUtilityPole(NarutoLayout.ToCFrame(orig, 92, g, midF + 18, -12)).Parent = propsFolder
-		NarutoProps.RinneganSkyHalo(NarutoLayout.ToCFrame(orig, 0, g + 88, midF, 0), 82).Parent = propsFolder
+		NarutoProps.RinneganSkyHalo(NarutoLayout.ToCFrame(orig, -34, g + 48, z.MaxF + 35, 0), 28).Parent = propsFolder
 		local p = NarutoLayout.EXIT_PORTAL_LOCAL
 		NarutoProps.KabutoExitPortal(NarutoLayout.ToCFrame(orig, p.X, g + 0.25, p.F, 0), {
 			Active = false, ArchHeight = 36, TargetLabel = "CUEVA RYUCHI · KABUTO", SubLabel = "SELLADO — Derrota a Pain",
@@ -312,14 +312,19 @@ end
 function NarutoStage.LoadChamber(stage: Model, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
 	local orig = stage:GetPivot().Position
 	local newChamber = buildChamberModel(orig, templateId, roundNum, createSpawnLocation)
+	Encounter.Reset(stage)
 	local old = stage:FindFirstChild("ActiveChamber"); if old then old:Destroy() end
 	Core.SetStageDoorOffers(stage, {})
+	Scenery.Build(stage, newChamber, NarutoLayout, "Naruto", roundNum)
 	newChamber.Parent = stage
 	stage:SetAttribute("ActiveTemplateId", templateId)
 	stage:SetAttribute("ActiveRound", roundNum)
 	NarutoStage.ApplyZoneLighting(templateId)
 	local def = NarutoLayout.Templates[templateId]
 	if def then NarutoHazards.StartForChamber(stage, newChamber, def) end
+	if stage:GetAttribute("IsBossRoom") then
+		Encounter.Start(stage, newChamber, NarutoStage.GetExitPortal(stage), "Naruto")
+	end
 	return newChamber
 end
 
@@ -352,8 +357,9 @@ function NarutoStage.SetupBranchDoors(stage: Model, doorOffers: { NarutoLayout.D
 				Title = offer.Title, SubTitle = offer.SubTitle, DestinationLabel = offer.TargetDisplayName,
 				AccentColor = offer.AccentColor, Locked = locked,
 			}).Parent = doorsFolder
-			local pathSpan = NarutoProps.ConnectingStreetPath(bayCf, bay.Width + 4, 56, offer.AccentColor)
+			local pathSpan = NarutoProps.ConnectingStreetPath(bayCf, bay.Width + 4, 21, offer.AccentColor)
 			pathSpan.Name = "DoorPath_" .. tostring(bay.Index); pathSpan.Parent = doorsFolder
+			Scenery.Corridor(doorsFolder, bayCf, bay, offer, "Naruto")
 			if boundsFolder then
 				local blk = Core.MakePart(Vector3.new(bay.Width + 1, 20, 2.2), bayCf * CFrame.new(0, 10, 0), {
 					Name = "ZoneGate_Exit_" .. tostring(bay.Index), Transparency = 1, CanCollide = locked, CanQuery = false, CanTouch = false, CastShadow = false,
@@ -448,9 +454,16 @@ function NarutoStage.GetExitPortal(stage: Model): Model?
 	return if p and p:IsA("Model") then p else nil
 end
 function NarutoStage.GetExitPortalTrigger(stage: Model): BasePart? local p = NarutoStage.GetExitPortal(stage); local t = if p then p:FindFirstChild("KabutoPortalTrigger") else nil; return if t and t:IsA("BasePart") then t else nil end
-function NarutoStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?) Core.SetExitPortalActive(NarutoStage.GetExitPortal(stage), active, instant) end
-function NarutoStage.BindPortalToBoss(stage: Model, bossModel: Model, onEnterPortal: ((player: Player) -> ())?)
-	Core.BindPortalToBoss(NarutoStage.GetExitPortal(stage), bossModel, function(a: boolean, inst: boolean?) NarutoStage.SetExitPortalActive(stage, a, inst) end, onEnterPortal)
+function NarutoStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?)
+	if active and stage:GetAttribute("IsBossRoom") then
+		Encounter.Phase(stage, "Victory", instant)
+	else
+		Core.SetExitPortalActive(NarutoStage.GetExitPortal(stage), active, instant)
+	end
 end
+
+NarutoStage.ResetBossEncounter = Encounter.Reset
+NarutoStage.SetBossFightPhase = Encounter.Phase
+NarutoStage.BindPortalToBoss = Encounter.Bind
 
 return NarutoStage

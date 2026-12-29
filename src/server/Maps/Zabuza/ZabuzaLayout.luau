@@ -163,6 +163,85 @@ ZabuzaLayout.Palette = {
 	SlotSkill1 = Color3.fromRGB(88, 200, 255),
 	SlotSkill2 = Color3.fromRGB(255, 184, 69),
 	SlotUltimate = Color3.fromRGB(210, 110, 255),
+	-- Tokens pantanosos (niebla densa, agua oscura, madera vieja y piedra con musgo)
+	SwampWater = Color3.fromRGB(26, 46, 44),
+	SwampMud = Color3.fromRGB(64, 54, 42),
+	SwampRock = Color3.fromRGB(78, 84, 76),
+	SwampMoss = Color3.fromRGB(72, 102, 64),
+	SwampMossLight = Color3.fromRGB(92, 120, 78),
+	SwampDockDeck = Color3.fromRGB(158, 150, 134), -- Madera/muelle claro blanqueado para contrastar con tablones trampa oscuros
+	SwampDockPlank = Color3.fromRGB(148, 138, 118),
+	SwampWoodOld = Color3.fromRGB(96, 82, 64),
+	SwampWoodDark = Color3.fromRGB(64, 54, 42),
+	SwampStoneMossy = Color3.fromRGB(114, 120, 110),
+	SwampDoorWarm = Color3.fromRGB(255, 192, 104),
+	SwampBossBlue = Color3.fromRGB(82, 198, 255),
+	-- 3 tonos grisáceos de tablones (WoodPlanks) más claros que los tablones trampa oscuros
+	SwampPlankLight = Color3.fromRGB(170, 173, 168),
+	SwampPlankMid = Color3.fromRGB(150, 154, 150),
+	SwampPlankDark = Color3.fromRGB(132, 137, 134),
+	-- Charcos, almacenes portuarios viejos, roca musgosa y sogas
+	SwampPuddle = Color3.fromRGB(46, 64, 72),
+	SwampWarehouseWall = Color3.fromRGB(84, 76, 68),
+	SwampWarehouseTrim = Color3.fromRGB(58, 52, 46),
+	SwampWarehouseRoof = Color3.fromRGB(64, 70, 74),
+	SwampCliffRock = Color3.fromRGB(76, 84, 82),
+	SwampCliffDark = Color3.fromRGB(56, 62, 62),
+	SwampRope = Color3.fromRGB(146, 130, 96),
+	-- Paleta de Cañaveral de Bambú (Sala 2): pasarelas verdosas claras y jade frío
+	BambooPlankLight = Color3.fromRGB(154, 170, 152),
+	BambooPlankMid = Color3.fromRGB(134, 154, 136),
+	BambooPlankDark = Color3.fromRGB(116, 138, 122),
+	BambooStalkLight = Color3.fromRGB(108, 148, 88),
+	BambooStalkDark = Color3.fromRGB(72, 108, 64),
+	BambooLeaf = Color3.fromRGB(88, 134, 76),
+	BambooCliffRock = Color3.fromRGB(66, 84, 78),
+	BambooCliffDark = Color3.fromRGB(48, 62, 58),
+	-- Paleta de Aldea Inundada (Combat_PatioCarga): madera ocre húmeda y luz ámbar
+	VillagePlankLight = Color3.fromRGB(168, 150, 126),
+	VillagePlankMid = Color3.fromRGB(146, 128, 104),
+	VillagePlankDark = Color3.fromRGB(122, 106, 86),
+	VillageRoof = Color3.fromRGB(78, 64, 54),
+	-- Paleta de Bosque de Árboles Muertos (Combat_RotondaPilares): pizarra azulada y esporas pálidas
+	DeadwoodDeck = Color3.fromRGB(108, 120, 132),
+	DeadwoodRing = Color3.fromRGB(80, 92, 104),
+	DeadwoodBark = Color3.fromRGB(64, 62, 68),
+	DeadwoodSpore = Color3.fromRGB(164, 214, 236),
+	-- Paleta de Ruinas de Piedra (Combat_RuinaQuebrada): caliza gris y estandartes rasgados
+	RuinSlabLight = Color3.fromRGB(164, 168, 168),
+	RuinSlabMid = Color3.fromRGB(142, 146, 148),
+	RuinSlabDark = Color3.fromRGB(118, 124, 128),
+	RuinBanner = Color3.fromRGB(96, 108, 118),
+	-- Paleta de Esclusa de la Cascada (Combat_EsclusaTorii): piedra húmeda cian y espuma
+	SluiceSlabLight = Color3.fromRGB(132, 158, 166),
+	SluiceSlabMid = Color3.fromRGB(108, 136, 146),
+	SluiceSlabDark = Color3.fromRGB(86, 114, 124),
+	WaterfallFoam = Color3.fromRGB(204, 240, 248),
+	-- Paleta de Santuario de Velas (Event_SantuarioNiebla): piedra serena y luz dorada suave
+	ShrineStoneLight = Color3.fromRGB(168, 162, 146),
+	ShrineStoneMid = Color3.fromRGB(144, 138, 124),
+	ShrineStoneDark = Color3.fromRGB(118, 114, 102),
+	-- Paleta de Barca del Mercader (Event_Mercader): madera rojiza cálida
+	MerchantWoodLight = Color3.fromRGB(158, 118, 96),
+	MerchantWoodMid = Color3.fromRGB(134, 96, 78),
+	MerchantWoodDark = Color3.fromRGB(108, 76, 60),
+	-- Paleta de Cabaña de la Fogata (Event_RefugioAliado): cubierta acogedora
+	CabinWoodDeck = Color3.fromRGB(138, 110, 82),
+	-- Paleta de Almacén Hundido de Reliquias (Event_AlmacenReliquias): piedra fría y oro antiguo
+	VaultStoneLight = Color3.fromRGB(134, 146, 156),
+	VaultStoneMid = Color3.fromRGB(110, 122, 134),
+	VaultStoneDark = Color3.fromRGB(86, 98, 110),
+	RelicGold = Color3.fromRGB(246, 204, 98),
+	-- Paleta de Altar de la Niebla (Boss_ZabuzaAltar): piedra mojada, hierro oscuro y luna
+	BossWetStone = Color3.fromRGB(76, 88, 96),
+	BossWetStoneDark = Color3.fromRGB(52, 62, 70),
+	BossWetStoneInner = Color3.fromRGB(88, 100, 108),
+	BossChainIron = Color3.fromRGB(42, 48, 54),
+	BossMoonGlow = Color3.fromRGB(224, 238, 252),
+	BossLanternDormant = Color3.fromRGB(48, 56, 66),
+	BossLanternWarm = Color3.fromRGB(255, 204, 128),
+	BossLanternBlue = Color3.fromRGB(82, 198, 255),
+	BossLanternVictory = Color3.fromRGB(168, 238, 255),
 }
 
 -- Metadatos legibles en español por slot de habilidad
@@ -283,10 +362,10 @@ ZabuzaLayout.Templates = {
 	-- ESCENARIOS DE COMBATE (6 tamaños, siluetas y estructuras distintas)
 	--------------------------------------------------------------------
 
-	-- 1. Bastión amplio de entrada inspirado en ZABUZA1.jpg (118 x 104)
+	-- 1. Muelle abandonado con botes rotos (118 x 104)
 	Combat_MuelleBastion = {
 		Id = "Combat_MuelleBastion",
-		DisplayName = "Muelle del Gran Puente",
+		DisplayName = "Muelle Abandonado",
 		ShortName = "Muelle",
 		Category = "Combat",
 		Shape = "Rect",
@@ -304,11 +383,11 @@ ZabuzaLayout.Templates = {
 		EnemySpawns = rectEnemySpawns(59, 0, 104, 16, 20, 8),
 	},
 
-	-- 2. Pasarela estrecha y larga con pórticos y andamios inspirada en ZABUSA2.jpg (82 x 140)
+	-- 2. Cañaveral de bambú con pasarelas verdosas y torre de andamios torcida (82 x 140)
 	Combat_AndamiosAlameda = {
 		Id = "Combat_AndamiosAlameda",
-		DisplayName = "Pasarela de Andamios",
-		ShortName = "Andamios",
+		DisplayName = "Cañaveral de Bambú",
+		ShortName = "Cañaveral",
 		Category = "Combat",
 		Shape = "Rect",
 		MinX = -41,
@@ -330,11 +409,11 @@ ZabuzaLayout.Templates = {
 		},
 	},
 
-	-- 3. Patio de carga enorme y táctico (142 x 116)
+	-- 3. Aldea de pescadores inundada sobre pilotes y campanario inclinado (142 x 116)
 	Combat_PatioCarga = {
 		Id = "Combat_PatioCarga",
-		DisplayName = "Patio de Carga Costero",
-		ShortName = "Patio de Carga",
+		DisplayName = "Aldea Inundada",
+		ShortName = "Aldea",
 		Category = "Combat",
 		Shape = "Rect",
 		MinX = -71,
@@ -351,11 +430,11 @@ ZabuzaLayout.Templates = {
 		EnemySpawns = rectEnemySpawns(71, 0, 116, 18, 22, 10),
 	},
 
-	-- 4. Rotonda circular de columnas sobre el mar (Radio 64, puertas en abanico radial)
+	-- 4. Bosque de árboles muertos con raíces enormes y esporas azuladas (Radio 64)
 	Combat_RotondaPilares = {
 		Id = "Combat_RotondaPilares",
-		DisplayName = "Rotonda de los Pilares Rotos",
-		ShortName = "Rotonda",
+		DisplayName = "Bosque de Árboles Muertos",
+		ShortName = "Árboles Muertos",
 		Category = "Combat",
 		Shape = "Circle",
 		MinX = -64,
@@ -377,11 +456,11 @@ ZabuzaLayout.Templates = {
 		EnemySpawns = circleEnemySpawns(64, 64, 20, 8),
 	},
 
-	-- 5. Tramo fracturado con arcos rotos, escombros y salidas escalonadas (108 x 120)
+	-- 5. Ruinas de piedra con losas rotas, puentes caídos y estatua partida (108 x 120)
 	Combat_RuinaQuebrada = {
 		Id = "Combat_RuinaQuebrada",
-		DisplayName = "Tramo Fracturado de la Niebla",
-		ShortName = "Tramo Roto",
+		DisplayName = "Ruinas de Piedra",
+		ShortName = "Ruinas",
 		Category = "Combat",
 		Shape = "Rect",
 		MinX = -54,
@@ -403,11 +482,11 @@ ZabuzaLayout.Templates = {
 		},
 	},
 
-	-- 6. Esclusa elevada con Torii de piedra y galerías laterales altas (102 x 132)
+	-- 6. Esclusa vieja con represa de piedra, cascada y rueda giratoria (102 x 132)
 	Combat_EsclusaTorii = {
 		Id = "Combat_EsclusaTorii",
-		DisplayName = "Esclusa del Torii de Piedra",
-		ShortName = "Esclusa Torii",
+		DisplayName = "Esclusa de la Cascada",
+		ShortName = "Esclusa",
 		Category = "Combat",
 		Shape = "Rect",
 		MinX = -51,
@@ -428,14 +507,14 @@ ZabuzaLayout.Templates = {
 	-- CÁMARAS DE EVENTO VACÍAS (listas para Mercader, Aliado, etc.)
 	--------------------------------------------------------------------
 
-	-- 7. Muelle acogedor vacío reservado para el Mercader (78 x 74)
+	-- 7. Barca-tienda del Mercader con toldo y mercancía colgando (78 x 74)
 	Event_Mercader = {
 		Id = "Event_Mercader",
-		DisplayName = "Muelle del Mercader (Vacía)",
+		DisplayName = "Barca del Mercader",
 		ShortName = "Mercader",
 		Category = "Event",
 		EventKind = "Merchant",
-		EventDescription = "Cámara vacía reservada para el futuro Mercader.",
+		EventDescription = "Cámara tranquila reservada para el futuro Mercader.",
 		Shape = "Rect",
 		MinX = -39,
 		MaxX = 39,
@@ -452,14 +531,14 @@ ZabuzaLayout.Templates = {
 		EventSpot = { X = 0, F = 40 },
 	},
 
-	-- 8. Refugio circular vacío reservado para personaje de ayuda (Radio 42)
+	-- 8. Cabaña circular con fogata, mantas y olla humeante (Radio 42)
 	Event_RefugioAliado = {
 		Id = "Event_RefugioAliado",
-		DisplayName = "Refugio de la Hoguera (Vacía)",
-		ShortName = "Refugio",
+		DisplayName = "Cabaña de la Fogata",
+		ShortName = "Cabaña",
 		Category = "Event",
 		EventKind = "HelperNPC",
-		EventDescription = "Cámara vacía reservada para un personaje que ayude.",
+		EventDescription = "Cámara tranquila reservada para un personaje que ayude.",
 		Shape = "Circle",
 		MinX = -42,
 		MaxX = 42,
@@ -481,14 +560,14 @@ ZabuzaLayout.Templates = {
 		EventSpot = { X = 0, F = 44 },
 	},
 
-	-- 9. Santuario estrecho vacío reservado para bendiciones/evento (70 x 86)
+	-- 9. Santuario con velas, faroles de piedra y campanillas (70 x 86)
 	Event_SantuarioNiebla = {
 		Id = "Event_SantuarioNiebla",
-		DisplayName = "Altar Silencioso de la Niebla (Vacía)",
+		DisplayName = "Santuario de Velas",
 		ShortName = "Santuario",
 		Category = "Event",
 		EventKind = "Shrine",
-		EventDescription = "Cámara vacía reservada para un santuario o bendición.",
+		EventDescription = "Cámara tranquila reservada para un santuario o bendición.",
 		Shape = "Rect",
 		MinX = -35,
 		MaxX = 35,
@@ -505,14 +584,14 @@ ZabuzaLayout.Templates = {
 		EventSpot = { X = 0, F = 46 },
 	},
 
-	-- 10. Bodega / almacén vacío para eventos futuros o cofre (92 x 76)
+	-- 10. Almacén medio hundido con cofres y reliquia flotante (92 x 76)
 	Event_AlmacenReliquias = {
 		Id = "Event_AlmacenReliquias",
-		DisplayName = "Bodega de Suministros (Vacía)",
-		ShortName = "Bodega",
+		DisplayName = "Almacén Hundido de Reliquias",
+		ShortName = "Reliquias",
 		Category = "Event",
 		EventKind = "CustomEvent",
-		EventDescription = "Cámara vacía reservada para eventos especiales o cofre.",
+		EventDescription = "Cámara tranquila reservada para eventos especiales o reliquias.",
 		Shape = "Rect",
 		MinX = -46,
 		MaxX = 46,
@@ -564,114 +643,114 @@ ZabuzaLayout.EXIT_PORTAL_LOCAL = { X = 0, F = 132 } -- 54 studs detrás del alta
 -- Perfiles de iluminación diferenciados por escenario
 ZabuzaLayout.LightingPresets = {
 	BridgeOvercast = {
-		ClockTime = 16.2,
-		Brightness = 2.35,
-		Ambient = Color3.fromRGB(110, 122, 136),
-		OutdoorAmbient = Color3.fromRGB(156, 170, 186),
-		FogColor = Color3.fromRGB(196, 218, 232),
-		AtmosphereDensity = 0.25,
-		AtmosphereHaze = 1.2,
-		CloudCover = 0.56,
+		ClockTime = 17.6,
+		Brightness = 1.65,
+		Ambient = Color3.fromRGB(78, 88, 102),
+		OutdoorAmbient = Color3.fromRGB(116, 122, 134),
+		FogColor = Color3.fromRGB(134, 152, 170),
+		AtmosphereDensity = 0.30, -- Referencia; el servidor no aplica Atmosphere.Density (solo cliente)
+		AtmosphereHaze = 2.1,
+		CloudCover = 0.78,
 	},
 	BridgeMistRising = {
-		ClockTime = 16.5,
-		Brightness = 2.25,
-		Ambient = Color3.fromRGB(108, 124, 140),
-		OutdoorAmbient = Color3.fromRGB(148, 166, 184),
-		FogColor = Color3.fromRGB(186, 210, 226),
-		AtmosphereDensity = 0.29,
-		AtmosphereHaze = 1.4,
-		CloudCover = 0.60,
+		ClockTime = 17.2,
+		Brightness = 1.62,
+		Ambient = Color3.fromRGB(68, 92, 86),
+		OutdoorAmbient = Color3.fromRGB(102, 132, 120),
+		FogColor = Color3.fromRGB(122, 158, 146),
+		AtmosphereDensity = 0.29, -- Referencia; el servidor no aplica Atmosphere.Density (solo cliente)
+		AtmosphereHaze = 2.05,
+		CloudCover = 0.76,
 	},
 	CargoBright = {
-		ClockTime = 15.6,
-		Brightness = 2.45,
-		Ambient = Color3.fromRGB(124, 134, 146),
-		OutdoorAmbient = Color3.fromRGB(168, 180, 192),
-		FogColor = Color3.fromRGB(204, 222, 234),
-		AtmosphereDensity = 0.23,
-		AtmosphereHaze = 1.1,
-		CloudCover = 0.50,
+		ClockTime = 16.9,
+		Brightness = 1.72,
+		Ambient = Color3.fromRGB(108, 92, 72),
+		OutdoorAmbient = Color3.fromRGB(148, 126, 98),
+		FogColor = Color3.fromRGB(168, 146, 118),
+		AtmosphereDensity = 0.30, -- Referencia; solo cliente
+		AtmosphereHaze = 1.95,
+		CloudCover = 0.72,
 	},
 	RotondaSilver = {
-		ClockTime = 16.4,
-		Brightness = 2.25,
-		Ambient = Color3.fromRGB(112, 126, 144),
-		OutdoorAmbient = Color3.fromRGB(152, 170, 190),
-		FogColor = Color3.fromRGB(190, 214, 230),
-		AtmosphereDensity = 0.27,
-		AtmosphereHaze = 1.35,
-		CloudCover = 0.58,
+		ClockTime = 18.0,
+		Brightness = 1.52,
+		Ambient = Color3.fromRGB(68, 86, 112),
+		OutdoorAmbient = Color3.fromRGB(98, 124, 154),
+		FogColor = Color3.fromRGB(118, 146, 178),
+		AtmosphereDensity = 0.30, -- Referencia; solo cliente
+		AtmosphereHaze = 2.15,
+		CloudCover = 0.80,
 	},
 	BridgeDenseFog = {
-		ClockTime = 16.6,
-		Brightness = 2.15,
-		Ambient = Color3.fromRGB(104, 120, 136),
-		OutdoorAmbient = Color3.fromRGB(142, 162, 180),
-		FogColor = Color3.fromRGB(180, 206, 224),
-		AtmosphereDensity = 0.31,
-		AtmosphereHaze = 1.5,
-		CloudCover = 0.62,
+		ClockTime = 16.3,
+		Brightness = 1.66,
+		Ambient = Color3.fromRGB(88, 94, 100),
+		OutdoorAmbient = Color3.fromRGB(122, 128, 134),
+		FogColor = Color3.fromRGB(146, 152, 158),
+		AtmosphereDensity = 0.30, -- Referencia; solo cliente
+		AtmosphereHaze = 2.2,
+		CloudCover = 0.82,
 	},
 	ToriiMystic = {
-		ClockTime = 16.7,
-		Brightness = 2.2,
-		Ambient = Color3.fromRGB(106, 124, 144),
-		OutdoorAmbient = Color3.fromRGB(146, 172, 192),
-		FogColor = Color3.fromRGB(184, 212, 230),
-		AtmosphereDensity = 0.28,
-		AtmosphereHaze = 1.35,
-		CloudCover = 0.56,
+		ClockTime = 17.0,
+		Brightness = 1.68,
+		Ambient = Color3.fromRGB(66, 102, 114),
+		OutdoorAmbient = Color3.fromRGB(98, 142, 156),
+		FogColor = Color3.fromRGB(118, 166, 180),
+		AtmosphereDensity = 0.30, -- Referencia; solo cliente
+		AtmosphereHaze = 2.0,
+		CloudCover = 0.74,
 	},
 	MerchantWarm = {
-		ClockTime = 16.4,
-		Brightness = 1.9,
-		Ambient = Color3.fromRGB(134, 122, 112),
-		OutdoorAmbient = Color3.fromRGB(156, 146, 134),
-		FogColor = Color3.fromRGB(190, 186, 182),
-		AtmosphereDensity = 0.34,
-		AtmosphereHaze = 1.8,
+		ClockTime = 17.7,
+		Brightness = 1.68,
+		Ambient = Color3.fromRGB(112, 78, 72),
+		OutdoorAmbient = Color3.fromRGB(146, 106, 96),
+		FogColor = Color3.fromRGB(168, 128, 118),
+		AtmosphereDensity = 0.30, -- Referencia; solo cliente
+		AtmosphereHaze = 1.85,
 		CloudCover = 0.68,
 	},
 	CampfireCozy = {
-		ClockTime = 16.8,
-		Brightness = 1.75,
-		Ambient = Color3.fromRGB(128, 118, 112),
-		OutdoorAmbient = Color3.fromRGB(142, 138, 136),
-		FogColor = Color3.fromRGB(178, 182, 188),
-		AtmosphereDensity = 0.38,
-		AtmosphereHaze = 2.0,
-		CloudCover = 0.72,
+		ClockTime = 17.9,
+		Brightness = 1.56,
+		Ambient = Color3.fromRGB(118, 94, 72),
+		OutdoorAmbient = Color3.fromRGB(148, 122, 96),
+		FogColor = Color3.fromRGB(164, 142, 120),
+		AtmosphereDensity = 0.30, -- Referencia; solo cliente
+		AtmosphereHaze = 1.9,
+		CloudCover = 0.70,
 	},
 	ShrineSerene = {
-		ClockTime = 14.9,
-		Brightness = 1.85,
-		Ambient = Color3.fromRGB(104, 132, 144),
-		OutdoorAmbient = Color3.fromRGB(132, 166, 180),
-		FogColor = Color3.fromRGB(172, 206, 220),
-		AtmosphereDensity = 0.40,
-		AtmosphereHaze = 2.2,
-		CloudCover = 0.62,
+		ClockTime = 16.2,
+		Brightness = 1.82,
+		Ambient = Color3.fromRGB(124, 112, 86),
+		OutdoorAmbient = Color3.fromRGB(162, 148, 116),
+		FogColor = Color3.fromRGB(186, 174, 144),
+		AtmosphereDensity = 0.30, -- Referencia; solo cliente
+		AtmosphereHaze = 1.75,
+		CloudCover = 0.58,
 	},
 	DepotCool = {
-		ClockTime = 13.4,
-		Brightness = 1.95,
-		Ambient = Color3.fromRGB(116, 126, 134),
-		OutdoorAmbient = Color3.fromRGB(146, 158, 168),
-		FogColor = Color3.fromRGB(184, 196, 206),
-		AtmosphereDensity = 0.36,
-		AtmosphereHaze = 1.9,
-		CloudCover = 0.74,
+		ClockTime = 16.6,
+		Brightness = 1.62,
+		Ambient = Color3.fromRGB(78, 92, 108),
+		OutdoorAmbient = Color3.fromRGB(112, 128, 146),
+		FogColor = Color3.fromRGB(134, 152, 170),
+		AtmosphereDensity = 0.30, -- Referencia; solo cliente
+		AtmosphereHaze = 2.0,
+		CloudCover = 0.76,
 	},
 	ZabuzaBossMist = {
-		ClockTime = 15.8,
-		Brightness = 1.55,
-		Ambient = Color3.fromRGB(88, 108, 124),
-		OutdoorAmbient = Color3.fromRGB(116, 140, 158),
-		FogColor = Color3.fromRGB(148, 178, 196),
-		AtmosphereDensity = 0.54,
-		AtmosphereHaze = 3.1,
-		CloudCover = 0.88,
+		ClockTime = 19.4,
+		Brightness = 1.50,
+		Ambient = Color3.fromRGB(78, 96, 118),
+		OutdoorAmbient = Color3.fromRGB(108, 128, 152),
+		FogColor = Color3.fromRGB(118, 146, 174),
+		AtmosphereDensity = 0.54, -- Referencia; solo cliente
+		AtmosphereHaze = 2.6,
+		CloudCover = 0.72,
 	},
 } :: { [string]: ZoneLightingProfile }
 

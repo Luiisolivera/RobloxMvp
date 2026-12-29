@@ -358,6 +358,8 @@ type PaperBombState = {
 	TagLight: PointLight,
 	OuterRing: Part,
 	InnerFill: Part,
+	RingGui: SurfaceGui,
+	RingStroke: UIStroke,
 	Sparks: ParticleEmitter,
 	Armed: boolean,
 	ArmedAt: number,
@@ -484,6 +486,7 @@ local function buildPaperBombs(orig: Vector3, z: ZabuzaLayout.ZoneDef, hazardsFo
 		tagLight.Color = Color3.fromRGB(255, 76, 52)
 		tagLight.Brightness = 0.8
 		tagLight.Range = 10
+		tagLight.Enabled = false -- En reposo apagada para respetar <= 8 luces activas; se enciende al armarse
 		tagLight.Parent = tag
 
 		local sparks = Instance.new("ParticleEmitter")
@@ -495,13 +498,13 @@ local function buildPaperBombs(orig: Vector3, z: ZabuzaLayout.ZoneDef, hazardsFo
 		sparks.Rate = 0
 		sparks.Parent = tag
 
-		-- Anillo exterior fijo + relleno interior creciente durante el armado
+		-- Anillo exterior fijo + aro fino en reposo (SurfaceGui) que se intensifica al activarse
 		local outerRing = makePart(Vector3.new(0.14, 23, 23), cf * CFrame.new(0, 0.10, 0) * CFrame.Angles(0, 0, math.rad(90)), {
 			Name = "BlastOuterRing",
 			Shape = Enum.PartType.Cylinder,
 			Material = Enum.Material.Neon,
 			Color = Color3.fromRGB(255, 72, 48),
-			Transparency = 0.90,
+			Transparency = 1,
 		})
 		local innerFill = makePart(Vector3.new(0.16, 2, 2), cf * CFrame.new(0, 0.12, 0) * CFrame.Angles(0, 0, math.rad(90)), {
 			Name = "BlastInnerFill",
@@ -510,6 +513,38 @@ local function buildPaperBombs(orig: Vector3, z: ZabuzaLayout.ZoneDef, hazardsFo
 			Color = Color3.fromRGB(255, 134, 48),
 			Transparency = 1,
 		})
+
+		local ringOutlineHost = makePart(Vector3.new(23, 0.08, 23), cf * CFrame.new(0, 0.14, 0), {
+			Name = "BlastRingOutline",
+			Transparency = 1,
+		})
+		markDecor(ringOutlineHost, false)
+		ringOutlineHost.Parent = bModel
+
+		local ringGui = Instance.new("SurfaceGui")
+		ringGui.Name = "BlastRingGui"
+		ringGui.Face = Enum.NormalId.Top
+		ringGui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+		ringGui.CanvasSize = Vector2.new(460, 460)
+		ringGui.LightInfluence = 0
+		ringGui.Brightness = 1.5
+		ringGui.Parent = ringOutlineHost
+
+		local ringFrame = Instance.new("Frame")
+		ringFrame.Size = UDim2.new(1, -24, 1, -24)
+		ringFrame.Position = UDim2.fromOffset(12, 12)
+		ringFrame.BackgroundTransparency = 1
+		ringFrame.Parent = ringGui
+
+		local ringCorner = Instance.new("UICorner")
+		ringCorner.CornerRadius = UDim.new(1, 0)
+		ringCorner.Parent = ringFrame
+
+		local ringStroke = Instance.new("UIStroke")
+		ringStroke.Thickness = 4
+		ringStroke.Color = Color3.fromRGB(224, 78, 54)
+		ringStroke.Transparency = 0.35
+		ringStroke.Parent = ringFrame
 
 		for _, part in ipairs({ blade, edgeLeft, edgeRight, collar, grip, ringPommel, tag, outerRing, innerFill }) do
 			markDecor(part, part == blade or part == tag)
@@ -523,6 +558,8 @@ local function buildPaperBombs(orig: Vector3, z: ZabuzaLayout.ZoneDef, hazardsFo
 			TagLight = tagLight,
 			OuterRing = outerRing,
 			InnerFill = innerFill,
+			RingGui = ringGui,
+			RingStroke = ringStroke,
 			Sparks = sparks,
 			Armed = false,
 			ArmedAt = 0,
@@ -1007,8 +1044,13 @@ function ZabuzaHazards.StartForChamber(stage: Model, chamber: Model, z: ZabuzaLa
 									bomb.ArmedAt = now
 									bomb.DetonateAt = now + 0.85
 									bomb.Sparks.Rate = 28
-									bomb.OuterRing.Transparency = 0.42
-									bomb.InnerFill.Transparency = 0.48
+									bomb.TagLight.Enabled = true
+									bomb.OuterRing.Transparency = 0.68
+									bomb.InnerFill.Transparency = 0.45
+									bomb.RingStroke.Thickness = 11
+									bomb.RingStroke.Transparency = 0
+									bomb.RingStroke.Color = Color3.fromRGB(255, 76, 44)
+									bomb.RingGui.Brightness = 3.2
 									playOptionalSound("PaperBombFuse", bomb.Pos, 0.55)
 								end
 							end
@@ -1072,12 +1114,13 @@ function ZabuzaHazards.StartForChamber(stage: Model, chamber: Model, z: ZabuzaLa
 						detonatePaperBomb(bomb, hazardsFolder)
 					else
 						local progress = math.clamp((now - bomb.ArmedAt) / math.max(0.05, bomb.DetonateAt - bomb.ArmedAt), 0, 1)
-						local fillDia = 2 + progress * 20.5
+						local fillDia = 2 + progress * 21
 						bomb.InnerFill.Size = Vector3.new(0.16, fillDia, fillDia)
 						local pulse = math.sin(now * 38) > 0
 						bomb.Tag.Color = if pulse then Color3.fromRGB(255, 68, 44) else Color3.fromRGB(255, 240, 198)
 						bomb.TagLight.Brightness = if pulse then 4.2 else 1.4
-						bomb.OuterRing.Transparency = if pulse then 0.30 else 0.58
+						bomb.OuterRing.Transparency = if pulse then 0.54 else 0.74
+						bomb.RingStroke.Color = if pulse then Color3.fromRGB(255, 72, 42) else Color3.fromRGB(255, 200, 96)
 					end
 				end
 			end

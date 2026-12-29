@@ -4,6 +4,8 @@
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Encounter = require(script.Parent.Parent.Shared.ArcEncounter)
+local Scenery = require(script.Parent.Parent.Shared.ArcScenery)
 local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local HidanKakuzuLayout = require(script.Parent:WaitForChild("HidanKakuzuLayout"))
@@ -37,13 +39,12 @@ function HidanKakuzuStage.ApplyLighting()
 	Lighting.Brightness = 1.75
 	Lighting.Ambient = Color3.fromRGB(78, 92, 92)
 	Lighting.OutdoorAmbient = Color3.fromRGB(108, 124, 122)
-	Lighting.ExposureCompensation = 0.12
+	Lighting.ExposureCompensation = 0.36
 	Lighting.EnvironmentDiffuseScale = 0.56
 	Lighting.EnvironmentSpecularScale = 0.24
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if not atmosphere then atmosphere = Instance.new("Atmosphere"); atmosphere.Parent = Lighting end
-	atmosphere.Density = 0.34
 	atmosphere.Offset = 0.18
 	atmosphere.Color = Color3.fromRGB(132, 152, 154)
 	atmosphere.Decay = Color3.fromRGB(118, 108, 114)
@@ -52,7 +53,7 @@ function HidanKakuzuStage.ApplyLighting()
 
 	local cc = Lighting:FindFirstChild("HidanKakuzuColorCorrection") :: ColorCorrectionEffect?
 	if not cc then cc = Instance.new("ColorCorrectionEffect"); cc.Name = "HidanKakuzuColorCorrection"; cc.Parent = Lighting end
-	cc.Saturation = -0.06; cc.Contrast = 0.10; cc.TintColor = Color3.fromRGB(234, 240, 242)
+	cc.Saturation = -0.06; cc.Contrast = 0.035; cc.TintColor = Color3.fromRGB(234, 240, 242)
 
 	local bloom = Lighting:FindFirstChild("HidanKakuzuBloom") :: BloomEffect?
 	if not bloom then bloom = Instance.new("BloomEffect"); bloom.Name = "HidanKakuzuBloom"; bloom.Parent = Lighting end
@@ -70,11 +71,10 @@ function HidanKakuzuStage.ApplyZoneLighting(templateIdOrPreset: string)
 	if not profile then return end
 	Lighting.ClockTime = profile.ClockTime
 	Lighting.Brightness = profile.Brightness
-	Lighting.Ambient = profile.Ambient
-	Lighting.OutdoorAmbient = profile.OutdoorAmbient
+	Lighting.Ambient = profile.Ambient:Lerp(Color3.fromRGB(155, 144, 142), 0.52)
+	Lighting.OutdoorAmbient = profile.OutdoorAmbient:Lerp(Color3.fromRGB(155, 144, 142), 0.52)
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
-		atmosphere.Density = profile.AtmosphereDensity
 		atmosphere.Color = profile.FogColor
 		atmosphere.Haze = profile.AtmosphereHaze
 	end
@@ -329,14 +329,19 @@ end
 function HidanKakuzuStage.LoadChamber(stage: Model, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
 	local orig = stage:GetPivot().Position
 	local newChamber = buildChamberModel(orig, templateId, roundNum, createSpawnLocation)
+	Encounter.Reset(stage)
 	local old = stage:FindFirstChild("ActiveChamber"); if old then old:Destroy() end
 	Core.SetStageDoorOffers(stage, {})
+	Scenery.Build(stage, newChamber, HidanKakuzuLayout, "HidanKakuzu", roundNum)
 	newChamber.Parent = stage
 	stage:SetAttribute("ActiveTemplateId", templateId)
 	stage:SetAttribute("ActiveRound", roundNum)
 	HidanKakuzuStage.ApplyZoneLighting(templateId)
 	local def = HidanKakuzuLayout.Templates[templateId]
 	if def then HidanKakuzuHazards.StartForChamber(stage, newChamber, def) end
+	if stage:GetAttribute("IsBossRoom") then
+		Encounter.Start(stage, newChamber, HidanKakuzuStage.GetExitPortal(stage), "HidanKakuzu")
+	end
 	return newChamber
 end
 
@@ -369,8 +374,9 @@ function HidanKakuzuStage.SetupBranchDoors(stage: Model, doorOffers: { HidanKaku
 				Title = offer.Title, SubTitle = offer.SubTitle, DestinationLabel = offer.TargetDisplayName,
 				AccentColor = offer.AccentColor, Locked = locked,
 			}).Parent = doorsFolder
-			local pathSpan = HidanKakuzuProps.ConnectingForestPath(bayCf, bay.Width + 4, 56, offer.AccentColor)
+			local pathSpan = HidanKakuzuProps.ConnectingForestPath(bayCf, bay.Width + 4, 21, offer.AccentColor)
 			pathSpan.Name = "DoorPath_" .. tostring(bay.Index); pathSpan.Parent = doorsFolder
+			Scenery.Corridor(doorsFolder, bayCf, bay, offer, "HidanKakuzu")
 			if boundsFolder then
 				local blk = Core.MakePart(Vector3.new(bay.Width + 1, 20, 2.2), bayCf * CFrame.new(0, 10, 0), {
 					Name = "ZoneGate_Exit_" .. tostring(bay.Index), Transparency = 1, CanCollide = locked, CanQuery = false, CanTouch = false, CastShadow = false,
@@ -463,9 +469,16 @@ function HidanKakuzuStage.GetExitPortal(stage: Model): Model?
 	return if p and p:IsA("Model") then p else nil
 end
 function HidanKakuzuStage.GetExitPortalTrigger(stage: Model): BasePart? local p = HidanKakuzuStage.GetExitPortal(stage); local t = if p then p:FindFirstChild("PainPortalTrigger") else nil; return if t and t:IsA("BasePart") then t else nil end
-function HidanKakuzuStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?) Core.SetExitPortalActive(HidanKakuzuStage.GetExitPortal(stage), active, instant) end
-function HidanKakuzuStage.BindPortalToBoss(stage: Model, bossModel: Model, onEnterPortal: ((player: Player) -> ())?)
-	Core.BindPortalToBoss(HidanKakuzuStage.GetExitPortal(stage), bossModel, function(a: boolean, inst: boolean?) HidanKakuzuStage.SetExitPortalActive(stage, a, inst) end, onEnterPortal)
+function HidanKakuzuStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?)
+	if active and stage:GetAttribute("IsBossRoom") then
+		Encounter.Phase(stage, "Victory", instant)
+	else
+		Core.SetExitPortalActive(HidanKakuzuStage.GetExitPortal(stage), active, instant)
+	end
 end
+
+HidanKakuzuStage.ResetBossEncounter = Encounter.Reset
+HidanKakuzuStage.SetBossFightPhase = Encounter.Phase
+HidanKakuzuStage.BindPortalToBoss = Encounter.Bind
 
 return HidanKakuzuStage

@@ -5,6 +5,8 @@
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Encounter = require(script.Parent.Parent.Shared.ArcEncounter)
+local Scenery = require(script.Parent.Parent.Shared.ArcScenery)
 local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local GaaraLayout = require(script.Parent:WaitForChild("GaaraLayout"))
@@ -57,7 +59,6 @@ function GaaraStage.ApplyLighting()
 		atmosphere = Instance.new("Atmosphere")
 		atmosphere.Parent = Lighting
 	end
-	atmosphere.Density = 0.30
 	atmosphere.Offset = 0.16
 	atmosphere.Color = Color3.fromRGB(242, 204, 144)
 	atmosphere.Decay = Color3.fromRGB(206, 152, 94)
@@ -108,7 +109,6 @@ function GaaraStage.ApplyZoneLighting(templateIdOrPreset: string)
 	Lighting.OutdoorAmbient = profile.OutdoorAmbient
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
-		atmosphere.Density = profile.AtmosphereDensity
 		atmosphere.Color = profile.FogColor
 		atmosphere.Haze = profile.AtmosphereHaze
 	end
@@ -420,10 +420,12 @@ end
 function GaaraStage.LoadChamber(stage: Model, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
 	local orig = stage:GetPivot().Position
 	local newChamber = buildChamberModel(orig, templateId, roundNum, createSpawnLocation)
+	Encounter.Reset(stage)
 	local old = stage:FindFirstChild("ActiveChamber")
 	if old then old:Destroy() end
 	Core.SetStageDoorOffers(stage, {})
 
+	Scenery.Build(stage, newChamber, GaaraLayout, "Gaara", roundNum)
 	newChamber.Parent = stage
 	stage:SetAttribute("ActiveTemplateId", templateId)
 	stage:SetAttribute("ActiveRound", roundNum)
@@ -432,6 +434,9 @@ function GaaraStage.LoadChamber(stage: Model, templateId: string, roundNum: numb
 	local zoneDef = GaaraLayout.Templates[templateId]
 	if zoneDef then
 		GaaraHazards.StartForChamber(stage, newChamber, zoneDef)
+	end
+	if stage:GetAttribute("IsBossRoom") then
+		Encounter.Start(stage, newChamber, GaaraStage.GetExitPortal(stage), "Gaara")
 	end
 	return newChamber
 end
@@ -475,9 +480,10 @@ function GaaraStage.SetupBranchDoors(stage: Model, doorOffers: { GaaraLayout.Doo
 				Title = offer.Title, SubTitle = offer.SubTitle, DestinationLabel = offer.TargetDisplayName,
 				AccentColor = offer.AccentColor, Locked = locked,
 			}).Parent = doorsFolder
-			local pathSpan = GaaraProps.ConnectingSandPath(bayCf, bay.Width + 4, 56, offer.AccentColor)
+			local pathSpan = GaaraProps.ConnectingSandPath(bayCf, bay.Width + 4, 21, offer.AccentColor)
 			pathSpan.Name = "DoorPath_" .. tostring(bay.Index)
 			pathSpan.Parent = doorsFolder
+			Scenery.Corridor(doorsFolder, bayCf, bay, offer, "Gaara")
 			if boundsFolder then
 				local blocker = Core.MakePart(Vector3.new(bay.Width + 1, 20, 2.2), bayCf * CFrame.new(0, 10, 0), {
 					Name = "ZoneGate_Exit_" .. tostring(bay.Index), Transparency = 1, CanCollide = locked, CanQuery = false, CanTouch = false, CastShadow = false,
@@ -668,13 +674,15 @@ function GaaraStage.GetExitPortalTrigger(stage: Model): BasePart?
 end
 
 function GaaraStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?)
-	Core.SetExitPortalActive(GaaraStage.GetExitPortal(stage), active, instant)
+	if active and stage:GetAttribute("IsBossRoom") then
+		Encounter.Phase(stage, "Victory", instant)
+	else
+		Core.SetExitPortalActive(GaaraStage.GetExitPortal(stage), active, instant)
+	end
 end
 
-function GaaraStage.BindPortalToBoss(stage: Model, bossModel: Model, onEnterPortal: ((player: Player) -> ())?)
-	Core.BindPortalToBoss(GaaraStage.GetExitPortal(stage), bossModel, function(a: boolean, inst: boolean?)
-		GaaraStage.SetExitPortalActive(stage, a, inst)
-	end, onEnterPortal)
-end
+GaaraStage.ResetBossEncounter = Encounter.Reset
+GaaraStage.SetBossFightPhase = Encounter.Phase
+GaaraStage.BindPortalToBoss = Encounter.Bind
 
 return GaaraStage

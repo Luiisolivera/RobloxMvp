@@ -512,7 +512,11 @@ local function resetNarutoArcProgress()
 			stageModel:SetAttribute("ArcBossDefeated", false)
 			local stageDef = NarutoArcRegistry.GetStage(stageId)
 			if stageDef then
-				stageDef.SetExitPortalActive(stageModel, false, true)
+				if stageDef.ResetBossEncounter then
+					stageDef.ResetBossEncounter(stageModel, true)
+				else
+					stageDef.SetExitPortalActive(stageModel, false, true)
+				end
 			end
 		end
 	end

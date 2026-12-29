@@ -100,6 +100,8 @@ export type ArcStageDef = {
 	GetActiveZoneBounds: ((stage: Model, includeExit: boolean?) -> Types.ActiveZoneInfo)?,
 	IsActiveEventChamber: ((stage: Model) -> boolean)?,
 	GetActiveEventLabel: ((stage: Model) -> string?)?,
+	ResetBossEncounter: ((stage: Model, instant: boolean?) -> ())?,
+	SetBossFightPhase: ((stage: Model, phase: string, instant: boolean?) -> ())?,
 }
 
 local function findPortalPrompt(portal: Model?): ProximityPrompt?
@@ -278,6 +280,16 @@ local function attachNonLinearHooks(adapter: ArcStageDef, layoutMod: any, stageM
 	end
 	adapter.GetActiveEventLabel = function(stage: Model): string?
 		return stageMod.GetActiveEventLabel(stage)
+	end
+	if stageMod.ResetBossEncounter then
+		adapter.ResetBossEncounter = function(stage: Model, instant: boolean?)
+			stageMod.ResetBossEncounter(stage, instant)
+		end
+	end
+	if stageMod.SetBossFightPhase then
+		adapter.SetBossFightPhase = function(stage: Model, phase: string, instant: boolean?)
+			stageMod.SetBossFightPhase(stage, phase, instant)
+		end
 	end
 	return adapter
 end
@@ -485,11 +497,21 @@ function NarutoArcRegistry.BindBossModel(stageId: string, stageModel: Model, bos
 		warn("[NarutoArcRegistry] Stage desconocido en BindBossModel: " .. tostring(stageId))
 		return
 	end
-	def.SetExitPortalActive(stageModel, false, true)
+	if def.BindPortalToBoss then
+		def.BindPortalToBoss(stageModel, bossModel, nil)
+	else
+		def.SetExitPortalActive(stageModel, false, true)
+	end
+	local room = stageModel:FindFirstChild("ActiveChamber")
+	local version = (stageModel:GetAttribute("EncounterVersion") or 0) + 1
+	stageModel:SetAttribute("EncounterVersion", version)
 	local hum = bossModel:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.Died:Once(function()
-			NarutoArcRegistry.NotifyBossDefeated(stageId)
+			if stageModel.Parent and stageModel:GetAttribute("EncounterVersion") == version
+				and stageModel:FindFirstChild("ActiveChamber") == room then
+				NarutoArcRegistry.NotifyBossDefeated(stageId)
+			end
 		end)
 	end
 end

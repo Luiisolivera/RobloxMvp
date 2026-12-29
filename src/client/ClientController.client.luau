@@ -23,8 +23,10 @@ local UIController = require(Controllers:WaitForChild("UIController"))
 local VFXController = require(Controllers:WaitForChild("VFXController"))
 local PlayerMovement = require(Controllers:WaitForChild("PlayerMovement"))
 local MapAmbientController = require(Controllers:WaitForChild("MapAmbientController"))
+local ZabuzaAtmosphereController = require(Controllers:WaitForChild("ZabuzaAtmosphereController"))
 PlayerMovement.Start(player)
 MapAmbientController.Start()
+ZabuzaAtmosphereController.Start()
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local castAbilityRemote = remotes:WaitForChild("CastAbility") :: RemoteEvent
@@ -269,6 +271,7 @@ end)
 
 stateUpdateRemote.OnClientEvent:Connect(function(state: { [string]: any })
 	hud.ApplyServerState(state)
+	ZabuzaAtmosphereController.ApplyServerState(state)
 end)
 
 --------------------------------------------------------------------

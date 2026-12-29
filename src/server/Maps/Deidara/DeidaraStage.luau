@@ -4,6 +4,8 @@
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Encounter = require(script.Parent.Parent.Shared.ArcEncounter)
+local Scenery = require(script.Parent.Parent.Shared.ArcScenery)
 local Core = require(script.Parent.Parent:WaitForChild("Shared"):WaitForChild("NonLinearMapCore"))
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local DeidaraLayout = require(script.Parent:WaitForChild("DeidaraLayout"))
@@ -43,7 +45,6 @@ function DeidaraStage.ApplyLighting()
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if not atmosphere then atmosphere = Instance.new("Atmosphere"); atmosphere.Parent = Lighting end
-	atmosphere.Density = 0.24
 	atmosphere.Offset = 0.20
 	atmosphere.Color = Color3.fromRGB(194, 218, 240)
 	atmosphere.Decay = Color3.fromRGB(224, 186, 146)
@@ -74,7 +75,6 @@ function DeidaraStage.ApplyZoneLighting(templateIdOrPreset: string)
 	Lighting.OutdoorAmbient = profile.OutdoorAmbient
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
-		atmosphere.Density = profile.AtmosphereDensity
 		atmosphere.Color = profile.FogColor
 		atmosphere.Haze = profile.AtmosphereHaze
 	end
@@ -314,14 +314,19 @@ end
 function DeidaraStage.LoadChamber(stage: Model, templateId: string, roundNum: number, createSpawnLocation: boolean?): Model
 	local orig = stage:GetPivot().Position
 	local newChamber = buildChamberModel(orig, templateId, roundNum, createSpawnLocation)
+	Encounter.Reset(stage)
 	local old = stage:FindFirstChild("ActiveChamber"); if old then old:Destroy() end
 	Core.SetStageDoorOffers(stage, {})
+	Scenery.Build(stage, newChamber, DeidaraLayout, "Deidara", roundNum)
 	newChamber.Parent = stage
 	stage:SetAttribute("ActiveTemplateId", templateId)
 	stage:SetAttribute("ActiveRound", roundNum)
 	DeidaraStage.ApplyZoneLighting(templateId)
 	local def = DeidaraLayout.Templates[templateId]
 	if def then DeidaraHazards.StartForChamber(stage, newChamber, def) end
+	if stage:GetAttribute("IsBossRoom") then
+		Encounter.Start(stage, newChamber, DeidaraStage.GetExitPortal(stage), "Deidara")
+	end
 	return newChamber
 end
 
@@ -354,8 +359,9 @@ function DeidaraStage.SetupBranchDoors(stage: Model, doorOffers: { DeidaraLayout
 				Title = offer.Title, SubTitle = offer.SubTitle, DestinationLabel = offer.TargetDisplayName,
 				AccentColor = offer.AccentColor, Locked = locked,
 			}).Parent = doorsFolder
-			local pathSpan = DeidaraProps.ConnectingCanyonPath(bayCf, bay.Width + 4, 56, offer.AccentColor)
+			local pathSpan = DeidaraProps.ConnectingCanyonPath(bayCf, bay.Width + 4, 21, offer.AccentColor)
 			pathSpan.Name = "DoorPath_" .. tostring(bay.Index); pathSpan.Parent = doorsFolder
+			Scenery.Corridor(doorsFolder, bayCf, bay, offer, "Deidara")
 			if boundsFolder then
 				local blk = Core.MakePart(Vector3.new(bay.Width + 1, 20, 2.2), bayCf * CFrame.new(0, 10, 0), {
 					Name = "ZoneGate_Exit_" .. tostring(bay.Index), Transparency = 1, CanCollide = locked, CanQuery = false, CanTouch = false, CastShadow = false,
@@ -448,9 +454,16 @@ function DeidaraStage.GetExitPortal(stage: Model): Model?
 	return if p and p:IsA("Model") then p else nil
 end
 function DeidaraStage.GetExitPortalTrigger(stage: Model): BasePart? local p = DeidaraStage.GetExitPortal(stage); local t = if p then p:FindFirstChild("HidanKakuzuPortalTrigger") else nil; return if t and t:IsA("BasePart") then t else nil end
-function DeidaraStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?) Core.SetExitPortalActive(DeidaraStage.GetExitPortal(stage), active, instant) end
-function DeidaraStage.BindPortalToBoss(stage: Model, bossModel: Model, onEnterPortal: ((player: Player) -> ())?)
-	Core.BindPortalToBoss(DeidaraStage.GetExitPortal(stage), bossModel, function(a: boolean, inst: boolean?) DeidaraStage.SetExitPortalActive(stage, a, inst) end, onEnterPortal)
+function DeidaraStage.SetExitPortalActive(stage: Model, active: boolean, instant: boolean?)
+	if active and stage:GetAttribute("IsBossRoom") then
+		Encounter.Phase(stage, "Victory", instant)
+	else
+		Core.SetExitPortalActive(DeidaraStage.GetExitPortal(stage), active, instant)
+	end
 end
+
+DeidaraStage.ResetBossEncounter = Encounter.Reset
+DeidaraStage.SetBossFightPhase = Encounter.Phase
+DeidaraStage.BindPortalToBoss = Encounter.Bind
 
 return DeidaraStage
