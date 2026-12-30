@@ -1,7 +1,7 @@
 --!strict
 -- Efectos visuales en cliente del Anulador de Magia (BC_AntiMagic):
 --   Tajo Antimagia (cuerpo a cuerpo), Ráfagas de Antimagia (a distancia), Cambio de Arma,
---   Tornado de Antimagia, Cuerno de Toro (carga, arrastre e incapacitación), Unión (aura carmesí/negra) y Anulación.
+--   Tornado de Antimagia, Cuerno de Toro (carga, arrastre e incapacitación), Unión (solo cambio de modelo) y Anulación.
 -- Todo ocurre en el cliente (Regla 4 de GEMINI.md).
 -- Propietario: Rol 4 (UI, Cámara, VFX, Animación y Audio) en coordinación con Rol 2.
 
@@ -16,17 +16,13 @@ local CameraController = require(script.Parent.Parent.Parent:WaitForChild("Camer
 
 local AntiMagicVFX = {}
 
-type UnionRig = {
-	Highlight: Highlight,
-	Ring: BasePart,
-}
-
 local burstProjectiles: { [number]: { Outer: BasePart, Core: BasePart } } = {}
-local unionAuras: { [Model]: UnionRig } = {}
 
+local PURE_BLACK = Color3.fromRGB(3, 3, 5)
+local DEEP_INK = Color3.fromRGB(10, 10, 14)
 local BLACK_MATTE = Color3.fromRGB(16, 12, 20)
-local CRIMSON_NEON = Color3.fromRGB(220, 32, 52)
-local UNION_CRIMSON = Color3.fromRGB(255, 55, 78)
+local DARK_STEEL = Color3.fromRGB(38, 36, 46)
+local DARK_ASH = Color3.fromRGB(70, 68, 80)
 
 local function getVfxFolder(): Folder
 	local existing = workspace:FindFirstChild("ClientVFX")
@@ -67,7 +63,6 @@ end
 -- ATAQUE BÁSICO CUERPO A CUERPO: Tajo Antimagia con espadón
 --------------------------------------------------------------------
 function AntiMagicVFX.SpawnMeleeSlash(origin: Vector3, direction: Vector3, range: number, isUnion: boolean)
-	local accentColor = if isUnion then UNION_CRIMSON else CRIMSON_NEON
 	local bladeWidth = math.max(7, range * 1.05)
 
 	local arcOuter = makePart(
@@ -82,8 +77,8 @@ function AntiMagicVFX.SpawnMeleeSlash(origin: Vector3, direction: Vector3, range
 		"AntiMagicSlashEdge",
 		Enum.PartType.Block,
 		Vector3.new(bladeWidth * 1.04, 0.55, 0.85),
-		accentColor,
-		Enum.Material.Neon,
+		DARK_STEEL,
+		Enum.Material.SmoothPlastic,
 		0.1
 	)
 
@@ -127,9 +122,8 @@ function AntiMagicVFX.SpawnRangedBurstBolt(
 	direction: Vector3,
 	speed: number,
 	range: number,
-	isUnion: boolean
+	_isUnion: boolean
 )
-	local accentColor = if isUnion then UNION_CRIMSON else CRIMSON_NEON
 	local outer = makePart(
 		"AntiMagicBurstOuter",
 		Enum.PartType.Block,
@@ -142,8 +136,8 @@ function AntiMagicVFX.SpawnRangedBurstBolt(
 		"AntiMagicBurstCore",
 		Enum.PartType.Block,
 		Vector3.new(2.5, 0.42, 0.65),
-		accentColor,
-		Enum.Material.Neon,
+		DEEP_INK,
+		Enum.Material.SmoothPlastic,
 		0.05
 	)
 
@@ -189,8 +183,8 @@ function AntiMagicVFX.SpawnRangedImpact(castId: number, position: Vector3)
 		"AntiMagicBurstImpact",
 		Enum.PartType.Ball,
 		Vector3.new(1.1, 1.1, 1.1),
-		CRIMSON_NEON,
-		Enum.Material.Neon,
+		PURE_BLACK,
+		Enum.Material.SmoothPlastic,
 		0.1
 	)
 	spark.Position = position
@@ -210,13 +204,12 @@ end
 -- CAMBIO DE ARMA (F): Destello y etiqueta de postura activa
 --------------------------------------------------------------------
 function AntiMagicVFX.SpawnWeaponSwap(position: Vector3, stance: string)
-	local color = if stance == "Ranged" then UNION_CRIMSON else Color3.fromRGB(165, 28, 45)
 	local ring = makePart(
 		"WeaponSwapRing",
 		Enum.PartType.Cylinder,
 		Vector3.new(0.22, 3.2, 3.2),
-		color,
-		Enum.Material.Neon,
+		BLACK_MATTE,
+		Enum.Material.SmoothPlastic,
 		0.15
 	)
 	ring.CFrame = CFrame.new(position.X, position.Y - 2.2, position.Z) * CFrame.Angles(0, 0, math.rad(90))
@@ -233,7 +226,7 @@ function AntiMagicVFX.SpawnWeaponSwap(position: Vector3, stance: string)
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = if stance == "Ranged" then "MODO: A DISTANCIA" else "MODO: CUERPO A CUERPO"
-	lbl.TextColor3 = Color3.fromRGB(255, 110, 125)
+	lbl.TextColor3 = Color3.fromRGB(235, 235, 245)
 	lbl.TextStrokeTransparency = 0.15
 	lbl.Font = Enum.Font.GothamBlack
 	lbl.TextScaled = true
@@ -275,8 +268,6 @@ function AntiMagicVFX.CancelTornado(userId: number, castId: number)
 end
 
 -- Torbellino horizontal concéntrico estilo Blade Fury en negro total (sigue al personaje en movimiento)
-local PURE_BLACK = Color3.fromRGB(3, 3, 5)
-local DEEP_INK = Color3.fromRGB(10, 10, 14)
 
 type BladeRingSpec = {
 	RadiusScale: number,
@@ -560,23 +551,22 @@ function AntiMagicVFX.SpawnBullCharge(
 	origin: Vector3,
 	direction: Vector3,
 	duration: number,
-	isUnion: boolean
+	_isUnion: boolean
 )
-	local accentColor = if isUnion then UNION_CRIMSON else CRIMSON_NEON
 	local hornLeft = makePart(
 		"BullThrustHornLeft",
 		Enum.PartType.Block,
 		Vector3.new(0.32, 0.42, 4.4),
-		accentColor,
-		Enum.Material.Neon,
+		PURE_BLACK,
+		Enum.Material.SmoothPlastic,
 		0.18
 	)
 	local hornRight = makePart(
 		"BullThrustHornRight",
 		Enum.PartType.Block,
 		Vector3.new(0.32, 0.42, 4.4),
-		accentColor,
-		Enum.Material.Neon,
+		PURE_BLACK,
+		Enum.Material.SmoothPlastic,
 		0.18
 	)
 	local windStreak = makePart(
@@ -624,13 +614,12 @@ function AntiMagicVFX.SpawnBullCharge(
 end
 
 function AntiMagicVFX.SpawnBullImpact(position: Vector3, radius: number, isUnion: boolean)
-	local accentColor = if isUnion then UNION_CRIMSON else CRIMSON_NEON
 	local ring = makePart(
 		"BullThrustImpactRing",
 		Enum.PartType.Cylinder,
 		Vector3.new(0.32, 2.5, 2.5),
-		accentColor,
-		Enum.Material.Neon,
+		DEEP_INK,
+		Enum.Material.SmoothPlastic,
 		0.15
 	)
 	ring.CFrame = CFrame.new(position.X, position.Y - 2.3, position.Z) * CFrame.Angles(0, 0, math.rad(90))
@@ -669,7 +658,7 @@ function AntiMagicVFX.SpawnBullImpact(position: Vector3, radius: number, isUnion
 end
 
 -- Polvo y chispas de fricción sobre los enemigos arrastrados por Cuerno de Toro
-function AntiMagicVFX.SpawnBullDrag(enemy: Model?, duration: number, isUnion: boolean)
+function AntiMagicVFX.SpawnBullDrag(enemy: Model?, duration: number, _isUnion: boolean)
 	if not enemy or not enemy.Parent then
 		return
 	end
@@ -677,7 +666,6 @@ function AntiMagicVFX.SpawnBullDrag(enemy: Model?, duration: number, isUnion: bo
 	if not eRoot then
 		return
 	end
-	local accentColor = if isUnion then UNION_CRIMSON else CRIMSON_NEON
 
 	local att = Instance.new("Attachment")
 	att.Name = "BullDragVFX"
@@ -698,14 +686,15 @@ function AntiMagicVFX.SpawnBullDrag(enemy: Model?, duration: number, isUnion: bo
 
 	local sparks = Instance.new("ParticleEmitter")
 	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	sparks.Color = ColorSequence.new(accentColor, Color3.fromRGB(255, 210, 120))
+	sparks.Color = ColorSequence.new(DARK_ASH, PURE_BLACK)
 	sparks.Size = NumberSequence.new(0.45, 0.05)
 	sparks.Transparency = NumberSequence.new(0.1, 1)
 	sparks.Lifetime = NumberRange.new(0.18, 0.34)
 	sparks.Speed = NumberRange.new(6, 14)
 	sparks.SpreadAngle = Vector2.new(75, 75)
 	sparks.Rate = 28
-	sparks.LightEmission = 0.9
+	sparks.LightEmission = 0
+	sparks.LightInfluence = 0
 	sparks.Orientation = Enum.ParticleOrientation.VelocityParallel
 	sparks.Parent = att
 
@@ -732,8 +721,8 @@ function AntiMagicVFX.SpawnStunEffect(enemy: Model?, position: Vector3, duration
 		"AntiMagicStunHalo",
 		Enum.PartType.Cylinder,
 		Vector3.new(0.18, 3.2, 3.2),
-		UNION_CRIMSON,
-		Enum.Material.Neon,
+		BLACK_MATTE,
+		Enum.Material.SmoothPlastic,
 		0.25
 	)
 	halo.CFrame = CFrame.new(position + Vector3.new(0, 3.8, 0)) * CFrame.Angles(0, 0, math.rad(90))
@@ -744,14 +733,14 @@ function AntiMagicVFX.SpawnStunEffect(enemy: Model?, position: Vector3, duration
 
 	local stunSparks = Instance.new("ParticleEmitter")
 	stunSparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	stunSparks.Color = ColorSequence.new(UNION_CRIMSON, Color3.fromRGB(255, 220, 110))
+	stunSparks.Color = ColorSequence.new(DARK_ASH, PURE_BLACK)
 	stunSparks.Size = NumberSequence.new(0.55, 0.05)
 	stunSparks.Transparency = NumberSequence.new(0.05, 1)
 	stunSparks.Lifetime = NumberRange.new(0.28, 0.45)
 	stunSparks.Speed = NumberRange.new(2, 6)
 	stunSparks.SpreadAngle = Vector2.new(180, 35)
 	stunSparks.Rate = 18
-	stunSparks.LightEmission = 0.9
+	stunSparks.LightEmission = 0
 	stunSparks.LockedToPart = true
 	stunSparks.Parent = stunAtt
 	stunSparks:Emit(10)
@@ -766,7 +755,7 @@ function AntiMagicVFX.SpawnStunEffect(enemy: Model?, position: Vector3, duration
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = "INCAPACITADO"
-	lbl.TextColor3 = Color3.fromRGB(255, 95, 115)
+	lbl.TextColor3 = Color3.fromRGB(240, 240, 248)
 	lbl.TextStrokeTransparency = 0.2
 	lbl.Font = Enum.Font.GothamBlack
 	lbl.TextScaled = true
@@ -793,49 +782,9 @@ function AntiMagicVFX.SpawnStunEffect(enemy: Model?, position: Vector3, duration
 end
 
 --------------------------------------------------------------------
--- UNIÓN (R): Estallido de activación + manto negro/carmesí y anillo (el modelo 3D cambia a AlterForm)
+-- UNIÓN (R): Solo cambio de modelo (BC_AntiMagic_AlterForm), sin iluminación ni aura
 --------------------------------------------------------------------
-function AntiMagicVFX.SpawnUnionActivation(position: Vector3)
-	local pillar = makePart(
-		"DevilUnionPillar",
-		Enum.PartType.Cylinder,
-		Vector3.new(28, 4, 4),
-		BLACK_MATTE,
-		Enum.Material.SmoothPlastic,
-		0.15
-	)
-	pillar.CFrame = CFrame.new(position + Vector3.new(0, 9, 0)) * CFrame.Angles(0, 0, math.rad(90))
-
-	local wave = makePart(
-		"DevilUnionShockwave",
-		Enum.PartType.Cylinder,
-		Vector3.new(0.35, 3, 3),
-		UNION_CRIMSON,
-		Enum.Material.Neon,
-		0.12
-	)
-	wave.CFrame = CFrame.new(position.X, position.Y - 2.4, position.Z) * CFrame.Angles(0, 0, math.rad(90))
-
-	CameraController.ShakeOnce(1.6, 12, 0.04, 0.40, position)
-
-	local pOut = TweenService:Create(
-		pillar,
-		TweenInfo.new(0.46, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(32, 16, 16), Transparency = 1 }
-	)
-	local wOut = TweenService:Create(
-		wave,
-		TweenInfo.new(0.44, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(0.35, 28, 28), Transparency = 1 }
-	)
-	pOut:Play()
-	wOut:Play()
-	pOut.Completed:Connect(function()
-		pillar:Destroy()
-	end)
-	wOut.Completed:Connect(function()
-		wave:Destroy()
-	end)
+function AntiMagicVFX.SpawnUnionActivation(_position: Vector3)
 end
 
 --------------------------------------------------------------------
@@ -846,8 +795,8 @@ function AntiMagicVFX.SpawnAntiMagicNegate(position: Vector3)
 		"AntiMagicNegateSlash1",
 		Enum.PartType.Block,
 		Vector3.new(4.2, 0.35, 0.55),
-		UNION_CRIMSON,
-		Enum.Material.Neon,
+		DEEP_INK,
+		Enum.Material.SmoothPlastic,
 		0.1
 	)
 	local slash2 = makePart(
@@ -872,7 +821,7 @@ function AntiMagicVFX.SpawnAntiMagicNegate(position: Vector3)
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = "¡ANULADO!"
-	lbl.TextColor3 = Color3.fromRGB(255, 85, 105)
+	lbl.TextColor3 = Color3.fromRGB(235, 235, 245)
 	lbl.TextStrokeTransparency = 0.15
 	lbl.Font = Enum.Font.GothamBlack
 	lbl.TextScaled = true
@@ -900,57 +849,5 @@ function AntiMagicVFX.SpawnAntiMagicNegate(position: Vector3)
 		slash2:Destroy()
 	end)
 end
-
-RunService.RenderStepped:Connect(function()
-	local activeChars: { [Model]: boolean } = {}
-	for _, plr in ipairs(Players:GetPlayers()) do
-		local char = plr.Character
-		if char and char:GetAttribute("ActiveBuffId") == "DevilUnion" then
-			local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-			local hum = char:FindFirstChildOfClass("Humanoid")
-			if root and hum and hum.Health > 0 then
-				activeChars[char] = true
-				local rig = unionAuras[char]
-				if not rig or not rig.Ring.Parent then
-					local hl = Instance.new("Highlight")
-					hl.Name = "DevilUnionHighlight"
-					hl.FillColor = BLACK_MATTE
-					hl.FillTransparency = 0.42
-					hl.OutlineColor = UNION_CRIMSON
-					hl.OutlineTransparency = 0
-					hl.Parent = char
-
-					local ring = makePart(
-						"DevilUnionRing",
-						Enum.PartType.Cylinder,
-						Vector3.new(0.18, 9, 9),
-						UNION_CRIMSON,
-						Enum.Material.Neon,
-						0.42
-					)
-					rig = { Highlight = hl, Ring = ring }
-					unionAuras[char] = rig
-				end
-
-				local pulse = 8.6 + math.sin(os.clock() * 10) * 0.85
-				rig.Ring.Size = Vector3.new(0.18, pulse, pulse)
-				rig.Ring.CFrame = CFrame.new(root.Position.X, root.Position.Y - 2.7, root.Position.Z)
-					* CFrame.Angles(0, 0, math.rad(90))
-			end
-		end
-	end
-
-	for char, rig in pairs(unionAuras) do
-		if not activeChars[char] then
-			if rig.Highlight.Parent then
-				rig.Highlight:Destroy()
-			end
-			if rig.Ring.Parent then
-				rig.Ring:Destroy()
-			end
-			unionAuras[char] = nil
-		end
-	end
-end)
 
 return AntiMagicVFX

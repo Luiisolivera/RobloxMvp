@@ -806,7 +806,10 @@ function WindSpiritVFX.SpawnKamaitachiHit(position: Vector3, isDive: boolean)
 end
 
 --------------------------------------------------------------------
--- 4. SKILL 2 (E): Halcón Blanco (alas de Beam + Trails + anillos de viento)
+-- 4. SKILL 2 (E): Halcón Blanco esculpido con Beams, Trails y ParticleEmitters
+--    (cabeza rapaz, pico ganchudo, ojos cian oblicuos en V, crestas, alas articuladas
+--    en 2 tramos con plumas primarias en abanico, cola desplegada, garras, plumas-daga
+--    blancas y cintas espirales de viento). Mantiene cámara fija sin zoom.
 --------------------------------------------------------------------
 function WindSpiritVFX.SpawnWhiteHawk(
 	casterUserId: number,
@@ -816,101 +819,273 @@ function WindSpiritVFX.SpawnWhiteHawk(
 	isDive: boolean
 )
 	local caster = Players:GetPlayerByUserId(casterUserId)
-	local localCast = caster == Players.LocalPlayer
-	if localCast then
-		CameraController.SetAttackZoom(1.06)
+	local safeDir = Vector3.new(direction.X, 0, direction.Z)
+	if safeDir.Magnitude < 0.05 then
+		safeDir = Vector3.new(0, 0, -1)
+	else
+		safeDir = safeDir.Unit
+	end
+	local safeDur = math.max(0.2, duration)
+
+	local carrier = makeCarrier("WhiteHawkCarrier", CFrame.lookAt(origin, origin + safeDir))
+	local accent = if isDive then SPIRIT_GOLD else SYLPH_EMERALD
+	local eyeCyan = if isDive then SPIRIT_GOLD else Color3.fromRGB(72, 255, 238)
+	local beakTint = Color3.fromRGB(116, 152, 162)
+	local tipGlow = if isDive then SPIRIT_GOLD else Color3.fromRGB(92, 255, 226)
+
+	local allBeams: { Beam } = {}
+	local allTrails: { Trail } = {}
+
+	local function addHawkBeam(
+		a0: Attachment,
+		a1: Attachment,
+		colorSeq: ColorSequence,
+		w0: number,
+		w1: number,
+		c0: number,
+		c1: number,
+		lightEm: number,
+		transSeq: NumberSequence,
+		segs: number?
+	): Beam
+		local b = makeBeam(carrier, a0, a1, colorSeq, w0, w1, c0, c1, lightEm, transSeq, segs or 16)
+		b.FaceCamera = true
+		table.insert(allBeams, b)
+		return b
 	end
 
-	local carrier = makeCarrier("WhiteHawkCarrier", CFrame.lookAt(origin, origin + direction))
-	local accent = if isDive then SPIRIT_GOLD else SYLPH_EMERALD
-	local nose = makeAttachment(carrier, Vector3.new(0, -0.6, -5.2), "Nose")
-	local leftWingTip = makeAttachment(carrier, Vector3.new(-7.4, 0.2, 2.6), "WingL")
-	local rightWingTip = makeAttachment(carrier, Vector3.new(7.4, 0.2, 2.6), "WingR")
-	local leftPinion = makeAttachment(carrier, Vector3.new(-4.8, -0.2, 4.0), "PinionL")
-	local rightPinion = makeAttachment(carrier, Vector3.new(4.8, -0.2, 4.0), "PinionR")
-	local tailCenter = makeAttachment(carrier, Vector3.new(0, -0.8, 5.2), "Tail")
-
-	local wingSeq = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, WIND_WHITE),
-		ColorSequenceKeypoint.new(0.45, WIND_WHITE),
-		ColorSequenceKeypoint.new(1, accent),
+	local plumeTrans = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.06),
+		NumberSequenceKeypoint.new(0.75, 0.22),
+		NumberSequenceKeypoint.new(1, 0.72),
 	})
-	local wingTrans = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.05),
-		NumberSequenceKeypoint.new(0.75, 0.25),
-		NumberSequenceKeypoint.new(1, 0.85),
+	local backTrans = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.34),
+		NumberSequenceKeypoint.new(0.8, 0.56),
+		NumberSequenceKeypoint.new(1, 1),
 	})
+	local plumeSeq = colorSeq3(WIND_WHITE, WIND_WHITE, accent)
+	local shadeSeq = ColorSequence.new(DEEP_JADE, DARK_WIND_BACKING)
 
-	local wingL = makeBeam(carrier, nose, leftWingTip, wingSeq, 1.8, 3.6, 2.4, -1.6, 0.9, wingTrans, 24)
-	local wingR = makeBeam(carrier, nose, rightWingTip, wingSeq, 1.8, 3.6, -2.4, 1.6, 0.9, wingTrans, 24)
-	local backL = makeBeam(carrier, leftWingTip, tailCenter, ColorSequence.new(accent, DEEP_JADE), 1.6, 1.0, 1.2, -1.4, 0.55, wingTrans, 18)
-	local backR = makeBeam(carrier, rightWingTip, tailCenter, ColorSequence.new(accent, DEEP_JADE), 1.6, 1.0, -1.2, 1.4, 0.55, wingTrans, 18)
-	wingL.FaceCamera = true
-	wingR.FaceCamera = true
-	backL.FaceCamera = true
-	backR.FaceCamera = true
+	-- 1) Cuerpo / pecho / espalda y gorguera
+	local chest = makeAttachment(carrier, Vector3.new(0, -0.45, -3.4), "Chest")
+	local midBody = makeAttachment(carrier, Vector3.new(0, -0.55, 0.2), "MidBody")
+	local tailBase = makeAttachment(carrier, Vector3.new(0, -0.60, 2.2), "TailBase")
+	addHawkBeam(chest, midBody, shadeSeq, 3.3, 2.8, 0, 0, 0, backTrans, 12)
+	addHawkBeam(chest, midBody, plumeSeq, 2.5, 2.1, 0, 0, 0.42, plumeTrans, 12)
+	addHawkBeam(midBody, tailBase, ColorSequence.new(WIND_WHITE, DEEP_JADE), 2.1, 1.3, 0, 0, 0.35, plumeTrans, 10)
 
-	local trL = makeTrail(carrier, leftWingTip, leftPinion, ColorSequence.new(WIND_WHITE, accent), 0.34, 0.85, 0.14)
-	local trR = makeTrail(carrier, rightWingTip, rightPinion, ColorSequence.new(WIND_WHITE, accent), 0.34, 0.85, 0.14)
-	local trTail = makeTrail(carrier, nose, tailCenter, ColorSequence.new(accent, DEEP_JADE), 0.28, 0.45, 0.35)
+	-- 2) Cabeza rapaz adelantada: pico ganchudo, ojos cian oblicuos en V y doble cresta
+	local head = makeAttachment(carrier, Vector3.new(0, 0.55, -4.4), "HawkHead")
+	local beakTip = makeAttachment(carrier, Vector3.new(0, -0.15, -5.65), "BeakTip")
+	addHawkBeam(chest, head, plumeSeq, 1.85, 1.45, 0, 0, 0.45, plumeTrans, 10)
+	addHawkBeam(head, beakTip, ColorSequence.new(beakTint, DARK_WIND_BACKING), 0.72, 0.14, 0.32, 0.08, 0.08, NumberSequence.new(0.05, 0.1), 10)
 
+	local eyeL0 = makeAttachment(carrier, Vector3.new(-0.22, 0.58, -4.92), "EyeL0")
+	local eyeL1 = makeAttachment(carrier, Vector3.new(-0.78, 0.88, -4.68), "EyeL1")
+	local eyeR0 = makeAttachment(carrier, Vector3.new(0.22, 0.58, -4.92), "EyeR0")
+	local eyeR1 = makeAttachment(carrier, Vector3.new(0.78, 0.88, -4.68), "EyeR1")
+	addHawkBeam(eyeL0, eyeL1, ColorSequence.new(eyeCyan, WIND_WHITE), 0.30, 0.12, 0, 0, 1.0, NumberSequence.new(0.02, 0.25), 6)
+	addHawkBeam(eyeR0, eyeR1, ColorSequence.new(eyeCyan, WIND_WHITE), 0.30, 0.12, 0, 0, 1.0, NumberSequence.new(0.02, 0.25), 6)
+
+	local crestL = makeAttachment(carrier, Vector3.new(-1.35, 2.25, -3.15), "CrestL")
+	local crestR = makeAttachment(carrier, Vector3.new(1.35, 2.25, -3.15), "CrestR")
+	addHawkBeam(head, crestL, ColorSequence.new(WIND_WHITE, accent), 0.62, 0.08, 0.5, -0.3, 0.58, plumeTrans, 10)
+	addHawkBeam(head, crestR, ColorSequence.new(WIND_WHITE, accent), 0.62, 0.08, -0.5, 0.3, 0.58, plumeTrans, 10)
+
+	-- 3) Garras curvas bajo el pecho
+	local talonL0 = makeAttachment(carrier, Vector3.new(-1.05, -1.25, -2.0), "TalonL0")
+	local talonL1 = makeAttachment(carrier, Vector3.new(-1.15, -2.10, -2.85), "TalonL1")
+	local talonR0 = makeAttachment(carrier, Vector3.new(1.05, -1.25, -2.0), "TalonR0")
+	local talonR1 = makeAttachment(carrier, Vector3.new(1.15, -2.10, -2.85), "TalonR1")
+	addHawkBeam(talonL0, talonL1, ColorSequence.new(beakTint, DARK_WIND_BACKING), 0.42, 0.08, 0.18, 0, 0.05, NumberSequence.new(0.1, 0.25), 8)
+	addHawkBeam(talonR0, talonR1, ColorSequence.new(beakTint, DARK_WIND_BACKING), 0.42, 0.08, -0.18, 0, 0.05, NumberSequence.new(0.1, 0.25), 8)
+
+	-- 4) Alas articuladas en 2 tramos por lado (~18.8 studs de envergadura) con 5 primarias en abanico
+	type WingSide = {
+		Sign: number,
+		Shoulder: Attachment,
+		Carpus: Attachment,
+		WristBack: Attachment,
+		Tip: Attachment,
+		Pinion: Attachment,
+		Primaries: { { Att: Attachment, BaseAngle: number, Length: number } },
+	}
+	local wings: { WingSide } = {}
+	for _, sign in ipairs({ -1, 1 }) do
+		local tag = if sign < 0 then "L" else "R"
+		local shoulder = makeAttachment(carrier, Vector3.new(sign * 1.1, -0.1, -1.4), "Shoulder" .. tag)
+		local carpus = makeAttachment(carrier, Vector3.new(sign * 4.4, 1.35, -0.9), "Carpus" .. tag)
+		local wristBack = makeAttachment(carrier, Vector3.new(sign * 3.8, 0.9, 2.3), "WristBack" .. tag)
+		local tip = makeAttachment(carrier, Vector3.new(sign * 9.3, 3.0, 1.4), "WingTip" .. tag)
+		local pinion = makeAttachment(carrier, Vector3.new(sign * 6.4, 2.0, 3.5), "Pinion" .. tag)
+
+		-- Respaldo oscuro y borde de ataque interior/exterior
+		addHawkBeam(shoulder, carpus, shadeSeq, 3.5, 4.1, sign * 1.2, -sign * 0.8, 0, backTrans, 16)
+		addHawkBeam(shoulder, carpus, plumeSeq, 2.4, 2.9, sign * 1.0, -sign * 0.6, 0.48, plumeTrans, 16)
+		addHawkBeam(carpus, tip, shadeSeq, 3.4, 1.8, sign * 1.1, -sign * 0.7, 0, backTrans, 18)
+		addHawkBeam(carpus, tip, plumeSeq, 2.1, 1.0, sign * 0.9, -sign * 0.5, 0.58, plumeTrans, 18)
+		addHawkBeam(shoulder, wristBack, ColorSequence.new(WIND_WHITE, DEEP_JADE), 2.1, 1.4, 0, 0, 0.35, backTrans, 12)
+
+		-- 5 plumas primarias individuales abiertas en abanico radial
+		local primaries: { { Att: Attachment, BaseAngle: number, Length: number } } = {}
+		for i = 1, 5 do
+			local u = (i - 1) / 4
+			local baseAngle = math.rad(14 + u * 64)
+			local length = 4.2 + math.sin(u * math.pi * 0.85) * 1.9
+			local pAtt = makeAttachment(carrier, Vector3.new(sign * (5.2 + u * 4.0), 1.8 + u * 1.4, 0.8 + (1 - u) * 2.8), "Prim" .. tag .. tostring(i))
+			local pSeq = ColorSequence.new(WIND_WHITE, if i >= 4 then tipGlow else accent)
+			addHawkBeam(carpus, pAtt, pSeq, 0.72 - u * 0.14, 0.08, sign * 0.4, 0, if i >= 4 then 0.82 else 0.45, plumeTrans, 10)
+			table.insert(primaries, { Att = pAtt, BaseAngle = baseAngle, Length = length })
+		end
+
+		local trTip = makeTrail(carrier, tip, pinion, ColorSequence.new(WIND_WHITE, tipGlow), 0.34, 0.78, 0.16)
+		local trArm = makeTrail(carrier, carpus, wristBack, ColorSequence.new(accent, DEEP_JADE), 0.28, 0.35, 0.36)
+		table.insert(allTrails, trTip)
+		table.insert(allTrails, trArm)
+
+		table.insert(wings, {
+			Sign = sign,
+			Shoulder = shoulder,
+			Carpus = carpus,
+			WristBack = wristBack,
+			Tip = tip,
+			Pinion = pinion,
+			Primaries = primaries,
+		})
+	end
+
+	-- 5) Cola desplegada en abanico (5 timoneras)
+	for i = -2, 2 do
+		local u = i / 2
+		local tEnd = makeAttachment(carrier, Vector3.new(u * 2.6, -0.55 - math.abs(u) * 0.12, 5.6 - math.abs(u) * 0.65), "TailF" .. tostring(i + 3))
+		local tSeq = ColorSequence.new(WIND_WHITE, if math.abs(i) == 1 then DEEP_JADE else accent)
+		addHawkBeam(tailBase, tEnd, tSeq, 0.95, 0.16, u * 0.4, 0, if i == 0 then 0.52 else 0.34, plumeTrans, 10)
+	end
+
+	-- 6) Cintas espirales de viento envolviendo el corredor de vuelo
+	local ribA0 = makeAttachment(carrier, Vector3.new(-3.8, -0.4, -4.0), "RibA0")
+	local ribA1 = makeAttachment(carrier, Vector3.new(3.8, 0.8, 5.2), "RibA1")
+	local ribB0 = makeAttachment(carrier, Vector3.new(3.8, -0.4, -4.0), "RibB0")
+	local ribB1 = makeAttachment(carrier, Vector3.new(-3.8, 0.8, 5.2), "RibB1")
+	local ribTrans = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.82),
+		NumberSequenceKeypoint.new(0.5, 0.38),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	addHawkBeam(ribA0, ribA1, ColorSequence.new(accent, WIND_WHITE), 1.0, 0.45, 4.4, -4.4, 0.55, ribTrans, 22)
+	addHawkBeam(ribB0, ribB1, ColorSequence.new(WIND_WHITE, DEEP_JADE), 0.9, 0.40, -4.4, 4.4, 0.40, ribTrans, 22)
+
+	-- 7) Plumas-daga blancas alargadas + motas cian de maná + anillos de choque
 	local rings = makeEmitter(carrier, TEX_SHOCKWAVE, {
 		Color = ColorSequence.new(WIND_WHITE, accent),
-		Size = NumberSequence.new(2.2, 8.6),
-		Transparency = NumberSequence.new(0.32, 1),
+		Size = NumberSequence.new(2.2, 8.8),
+		Transparency = NumberSequence.new(0.36, 1),
 		Lifetime = NumberRange.new(0.28, 0.38),
 		Speed = NumberRange.new(2, 5),
 		EmissionDirection = Enum.NormalId.Back,
 		Orientation = Enum.ParticleOrientation.VelocityPerpendicular,
-		Rate = 10,
-		LightEmission = 0.72,
+		Rate = 9,
+		LightEmission = 0.62,
 	})
-	local feathers = makeEmitter(carrier, TEX_SPARK, {
-		Color = ColorSequence.new(WIND_WHITE, accent),
-		Size = NumberSequence.new(0.85, 0.08),
-		Transparency = NumberSequence.new(0.08, 1),
-		Lifetime = NumberRange.new(0.28, 0.48),
-		Speed = NumberRange.new(6, 18),
-		SpreadAngle = Vector2.new(60, 45),
+	local daggers = makeEmitter(carrier, TEX_SPARK, {
+		Color = ColorSequence.new(WIND_WHITE, tipGlow),
+		Size = NumberSequence.new(1.15, 0.14),
+		Transparency = NumberSequence.new(0.05, 1),
+		Lifetime = NumberRange.new(0.30, 0.50),
+		Speed = NumberRange.new(10, 22),
+		SpreadAngle = Vector2.new(65, 48),
 		EmissionDirection = Enum.NormalId.Back,
-		Rate = 48,
+		Rate = 54,
 		Orientation = Enum.ParticleOrientation.VelocityParallel,
-		Squash = NumberSequence.new(1.5, 2.4),
-		LightEmission = 0.85,
+		Squash = NumberSequence.new(2.0, 3.0),
+		LightEmission = 0.78,
+	})
+	local motes = makeEmitter(carrier, TEX_SPARK, {
+		Color = ColorSequence.new(eyeCyan, accent),
+		Size = NumberSequence.new(0.45, 0.08),
+		Transparency = NumberSequence.new(0.12, 1),
+		Lifetime = NumberRange.new(0.28, 0.52),
+		Speed = NumberRange.new(4, 10),
+		SpreadAngle = Vector2.new(180, 120),
+		Rate = 22,
+		LightEmission = 0.9,
 	})
 
 	local light = Instance.new("PointLight")
-	light.Color = WIND_WHITE
-	light.Brightness = 2.2
+	light.Color = tipGlow
+	light.Brightness = 1.9
 	light.Range = 18
 	light.Shadows = false
 	light.Parent = carrier
 
-	local endsAt = os.clock() + duration
+	local startedAt = os.clock()
+	local endsAt = startedAt + safeDur
 	task.spawn(function()
 		while os.clock() < endsAt and carrier.Parent do
+			local elapsed = os.clock() - startedAt
+			local u = math.clamp(elapsed / safeDur, 0, 1)
+
+			-- Despliegue inicial en V elevada -> aleteo potente con desfase -> frenado en V alta
+			local innerAngleDeg: number
+			local outerAngleDeg: number
+			if u < 0.16 then
+				local k = u / 0.16
+				innerAngleDeg = 8 + 18 * k
+				outerAngleDeg = 4 + 16 * k
+			elseif u < 0.84 then
+				local phase = (elapsed - safeDur * 0.16) * 14.5
+				innerAngleDeg = 12 + math.sin(phase) * 18
+				outerAngleDeg = 10 + math.sin(phase - 0.55) * 16
+			else
+				local k = (u - 0.84) / 0.16
+				innerAngleDeg = 14 + 18 * k
+				outerAngleDeg = 12 + 14 * k
+			end
+
+			local inRad = math.rad(innerAngleDeg)
+			local outRad = math.rad(outerAngleDeg)
+			for _, w in ipairs(wings) do
+				local s = w.Sign
+				local carpusY = -0.1 + math.sin(inRad) * 3.5
+				local carpusX = s * (1.1 + math.cos(inRad) * 3.35)
+				local tipY = carpusY + math.sin(outRad) * 4.8
+				local tipX = carpusX + s * math.cos(outRad) * 4.9
+				w.Carpus.Position = Vector3.new(carpusX, carpusY, -0.95)
+				w.WristBack.Position = Vector3.new(carpusX * 0.86, carpusY - 0.35, 2.35)
+				w.Tip.Position = Vector3.new(tipX, tipY, 1.35)
+				w.Pinion.Position = Vector3.new(carpusX + s * math.cos(outRad) * 2.5, tipY - 0.85, 3.45)
+
+				for idx, prim in ipairs(w.Primaries) do
+					local fanR = prim.Length
+					local pY = carpusY + math.sin(outRad) * fanR * 0.55 + (idx - 1) * 0.20
+					local pX = carpusX + s * math.sin(prim.BaseAngle) * fanR * math.cos(outRad * 0.5)
+					local pZ = -0.5 + math.cos(prim.BaseAngle) * fanR
+					prim.Att.Position = Vector3.new(pX, pY, pZ)
+				end
+			end
+
 			local char = caster and caster.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if root then
 				local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
-				local forward = if look.Magnitude > 0.05 then look.Unit else direction
-				carrier.CFrame = CFrame.lookAt(root.Position, root.Position + forward)
+				local forward = if look.Magnitude > 0.05 then look.Unit else safeDir
+				carrier.CFrame = CFrame.lookAt(root.Position - Vector3.new(0, 0.55, 0), root.Position - Vector3.new(0, 0.55, 0) + forward)
 			end
 			RunService.RenderStepped:Wait()
 		end
-		if localCast then
-			CameraController.SetAttackZoom(1)
-		end
+
 		rings.Enabled = false
-		feathers.Enabled = false
-		trL.Enabled = false
-		trR.Enabled = false
-		trTail.Enabled = false
-		local fade = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		TweenService:Create(wingL, fade, { Width0 = 0, Width1 = 0 }):Play()
-		TweenService:Create(wingR, fade, { Width0 = 0, Width1 = 0 }):Play()
-		TweenService:Create(backL, fade, { Width0 = 0, Width1 = 0 }):Play()
-		TweenService:Create(backR, fade, { Width0 = 0, Width1 = 0 }):Play()
+		daggers.Enabled = false
+		motes.Enabled = false
+		for _, tr in ipairs(allTrails) do
+			tr.Enabled = false
+		end
+		local fade = TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		for _, b in ipairs(allBeams) do
+			TweenService:Create(b, fade, { Width0 = 0, Width1 = 0 }):Play()
+		end
+		TweenService:Create(light, fade, { Brightness = 0 }):Play()
 		destroyCarrierDelayed(carrier, 0.45)
 	end)
 end

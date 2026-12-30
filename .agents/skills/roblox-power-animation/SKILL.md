@@ -11,7 +11,11 @@ Lee AGENTS.md, GEMINI.md (§3, 3.1, 5 y 6) y docs/agent-guides/README.md desde l
 
 Pregunta en español, en un solo bloque, únicamente lo que siga sin resolverse y cambie el resultado. Identifica personaje y variante, acción y objetivo, mano o arma, referencia o intención visual, restricciones de tiempo y entrega deseada. Si falta el rig, ofrece bloquear las poses en un maniquí compatible e indica qué falta validar. Para ajustes conserva los rasgos que ya funcionan.
 
-Por defecto crea una animación de combate anime con poses marcadas e impactos rápidos, legible desde la cámara isométrica. Sincroniza cuerpo, arma si corresponde, efectos visuales y cámara sobre una misma línea de tiempo. Elige Blender, Luau o ambos según el rig y el poder. Si el usuario delimita el encargo, respeta ese alcance. Avanza hasta una vista previa local aislada sin editar src/ ni los assets de producción.
+Por defecto crea una animación de combate anime con poses marcadas e impactos rápidos. Sincroniza cuerpo, arma si corresponde, efectos visuales y cámara sobre una misma línea de tiempo. Elige Blender, Luau o ambos según el rig y el poder. Si el usuario delimita el encargo, respeta ese alcance. Avanza hasta una vista previa local aislada sin editar src/ ni los assets de producción.
+
+Incluye en cada prompt de animación, incluso si el encargo solo pide texto, esta indicación explícita: «Muestra toda la habilidad con cámara isométrica 2.5D fija, elevada y en diagonal trasera al personaje, de modo que se vean su espalda y un costado. Mantén fijos el ángulo y la distancia durante toda la acción, sin órbitas, cortes ni zoom». Si el usuario pide otra cámara expresamente, describe su encuadre con la misma precisión.
+
+Pide en cada prompt que la demostración incluya al menos un enemigo visible en el encuadre. Describe cómo participa según la habilidad. Colócalo en la trayectoria de los proyectiles o desplazamientos, dentro del alcance de los ataques de área, o como oponente durante las transformaciones y los movimientos de apoyo. Usa varios enemigos si la habilidad atraviesa o alcanza a varios objetivos.
 
 ## Coreografiar a partir del contacto
 
@@ -53,7 +57,7 @@ Genera un artefacto reproducible cuando se pida animar. Elige según el rig y la
 
 ## Verificar y entregar
 
-Muestra la previa a velocidad real y revisa fotograma a fotograma el contacto desde el ángulo de juego y una vista lateral. Comprueba acierto, fallo, interrupción y repetición rápida. En Studio verifica también cómo lo ve otro jugador cuando sea posible. Si falta una herramienta, entrega lo generado y distingue una secuencia de poses de una reproducción probada en Studio.
+Muestra la previa principal a velocidad real con el encuadre isométrico 2.5D fijo desde arriba y en diagonal trasera, salvo que el usuario haya pedido otro encuadre. Indica en la entrega si usaste la cámara de juego o una aproximación local. Prueba cada habilidad contra enemigos del juego en Studio cuando esté disponible. Para las habilidades ofensivas, comprueba el acierto y el fallo y revisa que el impacto y la reacción del enemigo se entiendan desde ese encuadre. Revisa el contacto fotograma a fotograma desde esa perspectiva y usa una vista lateral como comprobación adicional. Comprueba interrupción y repetición rápida. En Studio verifica también cómo lo ve otro jugador cuando sea posible. Si la previa solo usa un enemigo simulado, indícalo al entregar.
 
 Presenta la previa local con las tres capas sincronizadas e indica si alguna está simulada o pendiente. Pregunta «¿Apruebas esta versión para integrarla o quieres ajustar el movimiento, los efectos o la cámara?». Espera la respuesta antes de integrar. Si hay ajustes, presenta una nueva previa. La aprobación de la integración local no autoriza una subida.
 

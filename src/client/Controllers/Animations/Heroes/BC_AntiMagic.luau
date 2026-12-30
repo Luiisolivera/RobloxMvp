@@ -1,11 +1,11 @@
 --!strict
 -- Animador procedural y espadón articulado (Motor6D) de Asta (BC_AntiMagic) en cliente:
---   * Construye el Espadón Matademonios con trails reales, filos de energía antimagia y luz (spr).
+--   * Construye el Espadón Matademonios con estelas negras sin brillo (spr).
 --   * Mantiene guardia de combate dinámica en reposo/carrera (postura CaC, Ráfagas y Unión).
 --   * Tajo Antimagia (combo alternante de 2 cortes pesados) y Ráfagas a distancia.
 --   * Skill 1: giro rápido de lanzamiento (0.10 s) que libera el tornado móvil de Antimagia.
 --   * Skill 2 (Cuerno de Toro): Asta se inclina en embestida y CARGA CON SU ESPADA al frente a dos manos + remate.
---   * Ultimate (Unión): alza el espadón al cielo mientras despierta el filo carmesí.
+--   * Ultimate (Unión): alza el espadón al cielo al cambiar de forma.
 -- Propietario: Rol 4 (UI, Cámara, VFX, Animación y Audio).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,8 +21,6 @@ local BLADE_STEEL = Color3.fromRGB(36, 34, 46)
 local BLADE_FULLER = Color3.fromRGB(12, 10, 16)
 local GUARD_IRON = Color3.fromRGB(48, 46, 58)
 local GRIP_WRAP = Color3.fromRGB(28, 22, 26)
-local CRIMSON_NEON = Color3.fromRGB(220, 32, 52)
-local UNION_CRIMSON = Color3.fromRGB(255, 62, 86)
 
 -- Orientación base de la espada empuñada en RightHand (punta hacia -Z de la mano, filo vertical)
 local HAND_REST_C0 = CFrame.new(0, -0.18, -0.10)
@@ -54,13 +52,9 @@ type SwordAssembly = {
 	Model: Model,
 	Grip: BasePart,
 	Motor: Motor6D,
-	AuraL: BasePart,
-	AuraR: BasePart,
-	Light: PointLight,
 	OuterTrail: Trail,
 	EdgeTrail: Trail,
 	TornadoExt: BasePart,
-	TornadoExtEdge: BasePart,
 }
 
 export type AstaRig = {
@@ -124,10 +118,10 @@ local function createDemonSlayerSword(character: Model, handPart: BasePart): Swo
 	local pommel = makeSwordPart("Part", "Pommel", Vector3.new(0.46, 0.32, 0.44), GUARD_IRON, Enum.Material.Metal, 0)
 	weldSwordPart(swordModel, pommel, grip, CFrame.new(0, -0.86, 0))
 
-	local pommelGem = makeSwordPart("Part", "PommelGem", Vector3.new(0.24, 0.16, 0.48), CRIMSON_NEON, Enum.Material.Neon, 0.15)
+	local pommelGem = makeSwordPart("Part", "PommelGem", Vector3.new(0.24, 0.16, 0.48), BLADE_FULLER, Enum.Material.Metal, 0)
 	weldSwordPart(swordModel, pommelGem, grip, CFrame.new(0, -0.88, 0))
 
-	-- Guarda ancha negra/acero con núcleo carmesí
+	-- Guarda ancha negra/acero
 	local guard = makeSwordPart("Part", "Guard", Vector3.new(1.88, 0.34, 0.48), GUARD_IRON, Enum.Material.Metal, 0)
 	weldSwordPart(swordModel, guard, grip, CFrame.new(0, 0.88, 0))
 
@@ -137,7 +131,7 @@ local function createDemonSlayerSword(character: Model, handPart: BasePart): Swo
 	local guardWingR = makeSwordPart("WedgePart", "GuardWingR", Vector3.new(0.44, 0.40, 0.36), BLACK_MATTE, Enum.Material.SmoothPlastic, 0)
 	weldSwordPart(swordModel, guardWingR, grip, CFrame.new(1.02, 0.94, 0) * CFrame.Angles(0, math.rad(-90), 0))
 
-	local guardCore = makeSwordPart("Part", "GuardCore", Vector3.new(0.42, 0.24, 0.54), CRIMSON_NEON, Enum.Material.Neon, 0.12)
+	local guardCore = makeSwordPart("Part", "GuardCore", Vector3.new(0.42, 0.24, 0.54), BLADE_FULLER, Enum.Material.Metal, 0)
 	weldSwordPart(swordModel, guardCore, grip, CFrame.new(0, 0.90, 0))
 
 	-- Cuerpo principal del espadón ancho (eje +Y hacia la punta, X ancho del filo, Z caras planas)
@@ -163,26 +157,9 @@ local function createDemonSlayerSword(character: Model, handPart: BasePart): Swo
 	local tipCore = makeSwordPart("WedgePart", "BladeTipCore", Vector3.new(0.24, 1.55, 0.42), BLACK_MATTE, Enum.Material.SmoothPlastic, 0)
 	weldSwordPart(swordModel, tipCore, grip, CFrame.new(0, 6.40, 0) * CFrame.Angles(0, math.rad(90), 0))
 
-	-- Filos energéticos de Antimagia animados por spr
-	local auraL = makeSwordPart("Part", "BladeAuraL", Vector3.new(0.14, 4.65, 0.10), CRIMSON_NEON, Enum.Material.Neon, 0.86)
-	weldSwordPart(swordModel, auraL, grip, CFrame.new(-0.75, 3.38, 0))
-
-	local auraR = makeSwordPart("Part", "BladeAuraR", Vector3.new(0.14, 4.65, 0.10), CRIMSON_NEON, Enum.Material.Neon, 0.86)
-	weldSwordPart(swordModel, auraR, grip, CFrame.new(0.75, 3.38, 0))
-
 	-- Extensión translúcida de filo para acompañar el radio completo del Tornado de Antimagia
 	local tornadoExt = makeSwordPart("Part", "TornadoBladeExt", Vector3.new(1.35, 3.2, 0.14), BLACK_MATTE, Enum.Material.SmoothPlastic, 1)
 	weldSwordPart(swordModel, tornadoExt, grip, CFrame.new(0, 8.2, 0))
-
-	local tornadoExtEdge = makeSwordPart("Part", "TornadoBladeExtEdge", Vector3.new(1.52, 3.2, 0.08), CRIMSON_NEON, Enum.Material.Neon, 1)
-	weldSwordPart(swordModel, tornadoExtEdge, grip, CFrame.new(0, 8.2, 0))
-
-	local swordLight = Instance.new("PointLight")
-	swordLight.Name = "AntiMagicGlow"
-	swordLight.Color = CRIMSON_NEON
-	swordLight.Range = 9
-	swordLight.Brightness = 0
-	swordLight.Parent = bladeBody
 
 	-- Attachments y Trails reales sobre la hoja para dibujar estelas limpias al tajar, girar o cargar
 	local attBase = Instance.new("Attachment")
@@ -204,7 +181,7 @@ local function createDemonSlayerSword(character: Model, handPart: BasePart): Swo
 	outerTrail.Name = "AntiMagicOuterTrail"
 	outerTrail.Attachment0 = attBase
 	outerTrail.Attachment1 = attTip
-	outerTrail.Color = ColorSequence.new(BLACK_MATTE, CRIMSON_NEON)
+	outerTrail.Color = ColorSequence.new(PURE_BLACK, BLACK_MATTE)
 	outerTrail.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.28),
 		NumberSequenceKeypoint.new(0.65, 0.58),
@@ -213,7 +190,7 @@ local function createDemonSlayerSword(character: Model, handPart: BasePart): Swo
 	outerTrail.WidthScale = NumberSequence.new(1, 0.15)
 	outerTrail.Lifetime = 0.22
 	outerTrail.MinLength = 0.08
-	outerTrail.LightEmission = 0.2
+	outerTrail.LightEmission = 0
 	outerTrail.Enabled = false
 	outerTrail.Parent = grip
 
@@ -221,7 +198,7 @@ local function createDemonSlayerSword(character: Model, handPart: BasePart): Swo
 	edgeTrail.Name = "AntiMagicEdgeTrail"
 	edgeTrail.Attachment0 = attMid
 	edgeTrail.Attachment1 = attTip
-	edgeTrail.Color = ColorSequence.new(UNION_CRIMSON, CRIMSON_NEON)
+	edgeTrail.Color = ColorSequence.new(PURE_BLACK)
 	edgeTrail.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.05),
 		NumberSequenceKeypoint.new(0.7, 0.4),
@@ -230,7 +207,7 @@ local function createDemonSlayerSword(character: Model, handPart: BasePart): Swo
 	edgeTrail.WidthScale = NumberSequence.new(1, 0)
 	edgeTrail.Lifetime = 0.18
 	edgeTrail.MinLength = 0.05
-	edgeTrail.LightEmission = 0.85
+	edgeTrail.LightEmission = 0
 	edgeTrail.Enabled = false
 	edgeTrail.Parent = grip
 
@@ -249,13 +226,9 @@ local function createDemonSlayerSword(character: Model, handPart: BasePart): Swo
 		Model = swordModel,
 		Grip = grip,
 		Motor = motor,
-		AuraL = auraL,
-		AuraR = auraR,
-		Light = swordLight,
 		OuterTrail = outerTrail,
 		EdgeTrail = edgeTrail,
 		TornadoExt = tornadoExt,
-		TornadoExtEdge = tornadoExtEdge,
 	}
 end
 
@@ -354,11 +327,6 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 	for name, motor in (joints :: any) do
 		if motor then tornadoJoints[name] = motor end
 	end
-	local normalOuterTrailColor = sword.OuterTrail.Color
-	local normalOuterLight = sword.OuterTrail.LightEmission
-	local normalEdgeTrailColor = sword.EdgeTrail.Color
-	local normalEdgeLight = sword.EdgeTrail.LightEmission
-	local blackTrail = ColorSequence.new(PURE_BLACK)
 
 	local bullChargeActive = false
 	local bullChargeEndsAt = 0
@@ -366,7 +334,6 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 	local bullFinishStartedAt = -10
 	local bullFinishDuration = 0.28
 
-	local lastAuraKey = ""
 	local lastTrailsEnabled = false
 	local lastTornadoVis = false
 	local swordInRootMode = false
@@ -377,39 +344,13 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 	local backSwordFolder: Instance? = if astaDetails then astaDetails:FindFirstChild("BackDemonSlayerSword") else nil
 	local swordBaseTransparencies: { [BasePart]: number } = {}
 	for _, desc in ipairs(sword.Model:GetDescendants()) do
-		if
-			desc:IsA("BasePart")
-			and desc ~= sword.AuraL
-			and desc ~= sword.AuraR
-			and desc ~= sword.TornadoExt
-			and desc ~= sword.TornadoExtEdge
-		then
+		if desc:IsA("BasePart") and desc ~= sword.TornadoExt then
 			swordBaseTransparencies[desc] = desc.Transparency
 		end
 	end
 
 	local drawnUntil = -10
 	local isSwordDrawn: boolean? = nil
-
-	local function refreshSwordEnergy(modeKey: string, isUnion: boolean, isRanged: boolean, isBursting: boolean)
-		if lastAuraKey == modeKey then
-			return
-		end
-		lastAuraKey = modeKey
-
-		local color = if isUnion then UNION_CRIMSON else CRIMSON_NEON
-		local auraTrans = if isBursting then 0.08 elseif isUnion then 0.20 elseif isRanged then 0.38 else 0.88
-		local lightBrightness = if isBursting then 2.6 elseif isUnion then 2.0 elseif isRanged then 1.1 else 0.15
-
-		sword.AuraL.Color = color
-		sword.AuraR.Color = color
-		sword.Light.Color = color
-		sword.TornadoExtEdge.Color = color
-
-		spr.target(sword.AuraL, 0.72, 18, { Transparency = auraTrans })
-		spr.target(sword.AuraR, 0.72, 18, { Transparency = auraTrans })
-		spr.target(sword.Light, 0.75, 16, { Brightness = lightBrightness })
-	end
 
 	local function setTrails(enabled: boolean)
 		if lastTrailsEnabled == enabled then
@@ -426,16 +367,13 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 			if active then
 				sword.TornadoExt.Color = PURE_BLACK
 				spr.target(sword.TornadoExt, 0.85, 22, { Transparency = 0.22 })
-				spr.target(sword.TornadoExtEdge, 0.9, 24, { Transparency = 1 })
 			else
 				spr.target(sword.TornadoExt, 0.9, 24, { Transparency = 1 })
-				spr.target(sword.TornadoExtEdge, 0.9, 24, { Transparency = 1 })
 			end
 		end
 		if active then
 			local extLen = math.max(1.5, liveRadius - 7.6)
 			sword.TornadoExt.Size = Vector3.new(1.35, extLen, 0.14)
-			sword.TornadoExtEdge.Transparency = 1
 		end
 	end
 
@@ -447,11 +385,6 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 			if motor.Parent then motor.Transform = CFrame.identity end
 		end
 		setTrails(false)
-		sword.OuterTrail.Color = normalOuterTrailColor
-		sword.OuterTrail.LightEmission = normalOuterLight
-		sword.EdgeTrail.Color = normalEdgeTrailColor
-		sword.EdgeTrail.LightEmission = normalEdgeLight
-		lastAuraKey = ""
 		setTornadoVisuals(false, tornadoRadius)
 	end
 
@@ -517,17 +450,8 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 		else
 			setTrails(false)
 			lastTornadoVis = false
-			lastAuraKey = ""
-			spr.stop(sword.AuraL)
-			spr.stop(sword.AuraR)
-			spr.stop(sword.Light)
 			spr.stop(sword.TornadoExt)
-			spr.stop(sword.TornadoExtEdge)
-			sword.AuraL.Transparency = 1
-			sword.AuraR.Transparency = 1
 			sword.TornadoExt.Transparency = 1
-			sword.TornadoExtEdge.Transparency = 1
-			sword.Light.Brightness = 0
 			for part, _ in pairs(swordBaseTransparencies) do
 				part.Transparency = 1
 				part.CastShadow = false
@@ -646,12 +570,6 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 			attachSwordToHand()
 			setTrails(true)
 			setTornadoVisuals(false, tornadoRadius)
-			refreshSwordEnergy(
-				"BullCharge_" .. tostring(isUnion),
-				isUnion,
-				isRanged,
-				true
-			)
 
 			local elapsed = now - bullChargeStartedAt
 			local chargeFade = math.clamp(elapsed / 0.04, 0, 1)
@@ -687,7 +605,6 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 			attachSwordToHand()
 			setTrails(bullFinishElapsed < 0.18)
 			setTornadoVisuals(false, tornadoRadius)
-			refreshSwordEnergy("BullFinish_" .. tostring(isUnion), isUnion, isRanged, true)
 
 			local t = bullFinishElapsed / bullFinishDuration
 			local swing = math.sin(math.clamp(t * 1.15, 0, 1) * math.pi * 0.5)
@@ -708,18 +625,8 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 			attachSwordToHand()
 			local elapsed = math.max(0, now - tornadoStartedAt)
 			local weight = smoothEnvelope(elapsed, tornadoDuration, tornadoSpinDuration, 0.12)
-			sword.OuterTrail.Color = blackTrail
-			sword.OuterTrail.LightEmission = 0
-			sword.EdgeTrail.Color = blackTrail
-			sword.EdgeTrail.LightEmission = 0
 			setTrails(true)
 			setTornadoVisuals(true, tornadoRadius * (if isUnion then 1.2 else 1))
-			if lastAuraKey ~= "TornadoPureBlack" then
-				lastAuraKey = "TornadoPureBlack"
-				spr.target(sword.AuraL, 0.85, 22, { Transparency = 1 })
-				spr.target(sword.AuraR, 0.85, 22, { Transparency = 1 })
-				spr.target(sword.Light, 0.85, 22, { Brightness = 0 })
-			end
 			TornadoClip.Apply(tornadoJoints, elapsed, weight)
 			return
 		end
@@ -731,8 +638,7 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 		-- 3) Activación de Ultimate (Unión)
 		local unionElapsed = now - unionCastStartedAt
 		if unionElapsed >= 0 and unionElapsed < unionCastDuration then
-			setTrails(true)
-			refreshSwordEnergy("UnionCast", true, isRanged, true)
+			setTrails(false)
 
 			local weight = smoothEnvelope(unionElapsed, unionCastDuration, 0.06, 0.14)
 			local lift = math.clamp(unionElapsed / 0.22, 0, 1)
@@ -750,7 +656,6 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 		local swapElapsed = now - swapStartedAt
 		if swapElapsed >= 0 and swapElapsed < swapDuration then
 			setTrails(true)
-			refreshSwordEnergy("Swap_" .. tostring(isUnion) .. "_" .. tostring(isRanged), isUnion, isRanged, true)
 
 			local t = swapElapsed / swapDuration
 			local weight = smoothEnvelope(swapElapsed, swapDuration, 0.04, 0.08)
@@ -764,7 +669,6 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 		local slashElapsed = now - slashStartedAt
 		if slashElapsed >= 0 and slashElapsed < slashDuration then
 			setTrails(slashElapsed >= 0.04 and slashElapsed <= 0.25)
-			refreshSwordEnergy("Slash_" .. tostring(isUnion), isUnion, isRanged, true)
 
 			local windupEnd = 0.06
 			local swingEnd = 0.20
@@ -803,7 +707,6 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 		local burstElapsed = now - burstStartedAt
 		if burstElapsed >= 0 and burstElapsed < burstDuration then
 			setTrails(burstElapsed < 0.14)
-			refreshSwordEnergy("Burst_" .. tostring(isUnion), isUnion, isRanged, true)
 
 			local t = burstElapsed / burstDuration
 			local snap = 1 - (1 - math.clamp(t * 1.4, 0, 1)) ^ 2
@@ -822,7 +725,6 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 		if not shouldBeDrawn then
 			return
 		end
-		refreshSwordEnergy("Idle_" .. tostring(isUnion) .. "_" .. tostring(isRanged), isUnion, isRanged, false)
 
 		if isRanged then
 			-- Guardia elevada frontal para disparar ráfagas
@@ -856,11 +758,7 @@ function AntiMagicAnimator.Mount(character: Model, _player: Player): AstaRig?
 		endTornado()
 		destroyed = true
 		setBackSwordVisible(true)
-		spr.stop(sword.AuraL)
-		spr.stop(sword.AuraR)
-		spr.stop(sword.Light)
 		spr.stop(sword.TornadoExt)
-		spr.stop(sword.TornadoExtEdge)
 		if sword.Motor.Parent then
 			sword.Motor:Destroy()
 		end

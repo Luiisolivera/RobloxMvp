@@ -16,7 +16,7 @@ function Playback.Start(model: Model, label: (string) -> ())
     local mode = 1
     local clientMotion = model:GetAttribute("GalleryMode") ~= nil
     local custom = model:FindFirstChild("GalleryClips")
-    local fps = if model.Name == "BC_AntiMagic_AlterForm" or model.Name == "BC_WindSpirit" or model.Name == "OP_StrawHat" then 30 else 24
+    local fps = if model.Name == "BC_AntiMagic_AlterForm" or model.Name == "BC_WindSpirit" or model.Name == "OP_StrawHat" or model.Name == "BC_DarkCaptain" then 30 else 24
     local clips: {[string]: {{[string]: {number}}}} = {}
     if custom and custom:IsA("Folder") then
         for _, value in custom:GetChildren() do

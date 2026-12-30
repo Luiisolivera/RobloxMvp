@@ -35,6 +35,8 @@ local function build(id: string): Model
 		folder = ReplicatedStorage.Assets.Characters.BC_AntiMagic.BC_AntiMagicMeshData
 	elseif id == "BC_AntiMagic_AlterForm" then
 		folder = ReplicatedStorage.Assets.Skins.BC_AntiMagic_AlterForm.BC_AntiMagic_AlterFormMeshData
+	elseif id == "BC_DarkCaptain" then
+		folder = ReplicatedStorage.Assets.Characters.BC_DarkCaptain.BC_DarkCaptainMeshData
 	elseif id == "OP_StrawHat" then
 		folder = ReplicatedStorage.Assets.Characters.OP_StrawHat.OP_StrawHatMeshData
 	elseif id == "BC_WindSpirit" then
